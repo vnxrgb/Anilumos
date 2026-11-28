@@ -10,7 +10,7 @@ import java.io.IOException
 
 /** Bounded delivery through the same reviewed, isolated session as the parser.
  * Only bounded same-origin or explicitly configured CDN HTTPS redirects are accepted; access denials are not retried. */
-internal class PageDelivery(private val scope: SourceScope, private val session: SourceSession) {
+internal class PageDelivery(private val scope: SourceScope, private val session: SourceSession, private val transform: okhttp3.Interceptor? = null) {
     suspend fun load(url: String): ByteArray = withContext(Dispatchers.IO) {
         for (attempt in 0..1) {
             try {
@@ -29,10 +29,11 @@ internal class PageDelivery(private val scope: SourceScope, private val session:
         repeat(4) { hop ->
             if (!visited.add(current)) throw IOException("Image redirect loop")
             val request = Request.Builder().url(current).header("Accept", imageAccept(Build.VERSION.SDK_INT)).build()
-            session.imageCall(request).execute().use { response ->
+            session.imageCall(request, transform).execute().use { response ->
                 if (response.code !in setOf(301, 302, 303, 307, 308)) return@withContext readImage(response)
                 if (hop == 3) throw IOException("Image redirect limit")
-                current = redirectTarget(scope, current, response.header("Location"))
+                val next = redirectTarget(scope, current, response.header("Location"))
+                current = if (transform != null) next.newBuilder().fragment(current.fragment).build() else next
             }
         }
         throw IOException("Image redirect limit")
