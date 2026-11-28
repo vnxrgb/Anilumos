@@ -12,12 +12,51 @@ import com.anilumos.manga.engine.classifyProviderFailure
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+// User-selected preview cohort from the 33-provider audit. Catalogue usability is
+// not proof of successful image decoding. Other bundled parsers remain installed
+// but are not exposed through the mobile provider directory or title matching.
+internal val mangaPreviewProviderIds: Set<String> = setOf(
+    "ARENASCANS",
+    "ATHREASCANS",
+    "ATSUMOE",
+    "CHIKARI",
+    "CUUTRUYEN",
+    "DEATHTOLLSCANS",
+    "DYNASTYSCANS",
+    "FLAMECOMICS",
+    "HIZOMANGA",
+    "MANGABALL_EN",
+    "MANGABALL_DE",
+    "MANGADOTNET",
+    "MANGAKATANA",
+    "TEAMXNOVEL",
+    "THUNDERSCANS",
+    "WAMANGA",
+    "KOMIIC",
+    "MANGABALL_ZH",
+    "MANGABALL_HI",
+    "MANGABALL_RU",
+    "MANGADEX",
+    "MANGAZIN",
+    "PROJECTSUKI",
+    "ROCKSMANGA",
+    "THAIMANGA",
+    "XCOMIC",
+    "MANGABALL_JA",
+    "AINZSCANS",
+    "LAMIMANGA",
+    "MANGABALL_VI",
+    "TRUYENTRANHDAMMYY",
+    "VORATOON",
+    "MANGACHAN"
+)
+
 internal fun reviewedReaderSupported(): Boolean = true
 internal suspend fun reviewedReaderProviders(context: Context): List<ReviewedReaderProvider> {
     LocalScriptRuntime.initialize(context)
     val revision = ReviewedCatalog.compatibilityRevision()
     val health = MangaProviderHealthCache(context.getSharedPreferences("manga_provider_health_v2", Context.MODE_PRIVATE))
-    return ReviewedCatalog.providers().map { provider ->
+    return ReviewedCatalog.providers().filter { it.id in mangaPreviewProviderIds }.map { provider ->
         ReviewedReaderProvider(reviewedSourceId(provider.id), provider.label, revision) { callback ->
             EngineCatalogSource(provider.id, provider.label, provider.locale, provider.category, health, revision, callback)
         }
