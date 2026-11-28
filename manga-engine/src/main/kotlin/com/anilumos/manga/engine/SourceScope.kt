@@ -6,9 +6,10 @@ import java.io.IOException
 import java.util.Locale
 
 /** A reviewed source's permitted hosts. Not a claim that a parser is available or licensed. */
-internal class SourceScope(val sourceName: String, hosts: Set<String>, delegatedDnsSuffixes: Set<String> = emptySet(), imageRedirectHosts: Set<String> = emptySet(), imageDomainHosts: Set<String> = emptySet()) {
+internal class SourceScope(val sourceName: String, hosts: Set<String>, delegatedDnsSuffixes: Set<String> = emptySet(), imageRedirectHosts: Set<String> = emptySet(), imageDomainHosts: Set<String> = emptySet(), exactImageHosts: Set<String> = emptySet()) {
     private val allowed = hosts.map { it.trim().lowercase(Locale.ROOT) }.toSet()
     private val suffixes = delegatedDnsSuffixes.map { it.lowercase(Locale.ROOT) }.toSet()
+    private val imageHosts = exactImageHosts.map { it.lowercase(Locale.ROOT) }.toSet()
     private val redirectHosts = imageRedirectHosts.map { it.lowercase(Locale.ROOT) }.toSet()
     // Only explicitly declared provider domains, never roots inferred from received URLs.
     private val imageDomains = imageDomainHosts.map { it.lowercase(Locale.ROOT) }.filter { host ->
@@ -16,9 +17,10 @@ internal class SourceScope(val sourceName: String, hosts: Set<String>, delegated
     }.toSet()
     private fun belongsTo(host: String, root: String) = host == root || host.endsWith(".$root")
     private fun secure(url: HttpUrl) = url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty()
-    fun permitsImage(url: HttpUrl): Boolean = permits(url) || (secure(url) && imageDomains.any { belongsTo(url.host, it) })
+    fun permitsImage(url: HttpUrl): Boolean = permits(url) || (secure(url) && (url.host in imageHosts || imageDomains.any { belongsTo(url.host, it) }))
     init {
-        require(redirectHosts.all { it in allowed || suffixes.any { suffix -> it.endsWith("." + suffix) } })
+        require(imageHosts.all { host -> host.matches(Regex("[a-z0-9.-]+")) && "https://$host/".toHttpUrlOrNull()?.topPrivateDomain() != null && !host.startsWith(".") && !host.endsWith(".") })
+        require(redirectHosts.all { it in allowed || it in imageHosts || suffixes.any { suffix -> it.endsWith("." + suffix) } })
         require(suffixes.all { it.matches(Regex("[a-z0-9.-]+")) && it.contains('.') && !it.startsWith(".") && !it.endsWith(".") })
         require(sourceName.isNotBlank() && allowed.isNotEmpty())
         require(allowed.all { it.matches(Regex("[a-z0-9.-]+")) && !it.startsWith(".") && !it.endsWith(".") })
