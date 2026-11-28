@@ -15,6 +15,7 @@ internal class AndroidParserContext(
     override val parsers: ParsersBundle,
     private val session: SourceSession,
     private val sourceConfig: ReviewedSourceConfig = ReviewedSourceConfig(),
+    private val authorizedImageRedraw: Boolean = false,
 ) : MangaLoaderContext() {
     override val cookieJar get() = session.cookies
     override val httpClient get() = session.client
@@ -30,8 +31,10 @@ internal class AndroidParserContext(
         return session.evaluateRemoteDocument(baseUrl, script, timeout)
     }
     override fun redrawImageResponse(response: Response, redraw: (Bitmap) -> Bitmap): Response =
-        throw ProviderFeatureException(UnsupportedFeature.PARSER_IMAGE_TRANSFORM)
+        if (authorizedImageRedraw) AndroidImageRedraw.redraw(response, redraw)
+        else throw ProviderFeatureException(UnsupportedFeature.PARSER_IMAGE_TRANSFORM)
     override fun createBitmap(width: Int, height: Int): Bitmap =
-        throw ProviderFeatureException(UnsupportedFeature.PARSER_IMAGE_TRANSFORM)
+        if (authorizedImageRedraw) AndroidImageRedraw.create(width, height)
+        else throw ProviderFeatureException(UnsupportedFeature.PARSER_IMAGE_TRANSFORM)
 
 }
