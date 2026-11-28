@@ -12,6 +12,18 @@ import java.io.IOException
  * Only bounded same-origin or explicitly configured CDN HTTPS redirects are accepted; access denials are not retried. */
 internal class PageDelivery(private val scope: SourceScope, private val session: SourceSession) {
     suspend fun load(url: String): ByteArray = withContext(Dispatchers.IO) {
+        for (attempt in 0..1) {
+            try {
+                return@withContext loadOnce(url)
+            } catch (e: IOException) {
+                if (attempt == 1 || !retryable(e)) throw e
+                kotlinx.coroutines.delay(750L)
+            }
+        }
+        error("Unreachable image retry state")
+    }
+
+    private suspend fun loadOnce(url: String): ByteArray = withContext(Dispatchers.IO) {
         var current = scope.requireImageUrl(url)
         val visited = mutableSetOf<HttpUrl>()
         repeat(4) { hop ->
@@ -26,6 +38,13 @@ internal class PageDelivery(private val scope: SourceScope, private val session:
         throw IOException("Image redirect limit")
     }
     companion object {
+        internal fun retryable(error: IOException): Boolean = when (error) {
+            is ProviderCompatibilityException -> error.reason == "IMAGE_HTTP_ERROR" &&
+                error.status in setOf(502, 503, 504)
+            is java.net.SocketTimeoutException -> true
+            is java.net.ConnectException -> true
+            else -> false
+        }
         internal fun imageAccept(api: Int): String =
             if (api >= 31) "image/avif,image/webp,image/png,image/jpeg,image/gif"
             else "image/webp,image/png,image/jpeg,image/gif"
