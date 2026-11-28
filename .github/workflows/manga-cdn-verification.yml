@@ -22,6 +22,19 @@ jobs:
               ("LAMIMANGA", "server1.webtoon168.com"),
               ("XCOMIC", "i09.img02.org"),
               ("VORATOON", "cdn.voratoon.com"),
+              ("XCOMIC", "i00.img00.org"),
+              ("XCOMIC", "i00.img01.org"),
+              ("XCOMIC", "i01.img02.org"),
+              ("XCOMIC", "i02.img01.org"),
+              ("XCOMIC", "i02.img02.org"),
+              ("XCOMIC", "i03.img01.org"),
+              ("XCOMIC", "i04.img00.org"),
+              ("XCOMIC", "i04.img01.org"),
+              ("XCOMIC", "i08.img00.org"),
+              ("XCOMIC", "i08.img01.org"),
+              ("XCOMIC", "i08.img02.org"),
+              ("AINZSCANS", "adminv2.ainzscans01.com"),
+              ("AINZSCANS", "gambar.xyz"),
           ]
           context = ssl.create_default_context()
           def verify(candidate):
