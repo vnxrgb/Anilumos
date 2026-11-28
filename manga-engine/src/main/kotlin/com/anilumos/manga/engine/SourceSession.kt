@@ -86,8 +86,13 @@ internal class SourceSession(private val scope: SourceScope, cacheDirectory: Fil
                 result
             }.build()
     }
-    fun imageCall(request: okhttp3.Request): okhttp3.Call =
-        if (scope.permits(request.url)) client.newCall(request) else imageOnlyClient.newCall(request)
+    fun imageCall(request: okhttp3.Request, transform: okhttp3.Interceptor? = null): okhttp3.Call {
+        if (!scope.permitsImage(request.url)) throw scope.denied(request.url)
+        val selected = if (scope.permits(request.url)) client else imageOnlyClient
+        if (transform == null) return selected.newCall(request)
+        // The provider callback runs before the selected client's scope/access guards.
+        return selected.newBuilder().apply { interceptors().add(0, transform) }.build().newCall(request)
+    }
     fun requireBrowserOrigin(baseUrl: String) { scope.requireUrl(baseUrl) }
     suspend fun evaluateRemoteDocument(baseUrl: String, script: String, timeout: Long): String? {
         if (offline || closed.get()) throw ProviderFeatureException(UnsupportedFeature.BROWSER_EXECUTION)
