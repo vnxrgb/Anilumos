@@ -114,19 +114,31 @@ internal class ReaderSessionBridge private constructor(
             }
         }
         onBytesReady()
-        val bitmap = PageDecoder.decode(bytes, width, height)
+        val bitmap = try {
+            PageDecoder.decode(bytes, width, height)
+        } catch (e: Exception) {
+            // Retry must fetch a fresh payload rather than reuse a corrupt cached image.
+            encodedPages.remove(page.raw)?.let { encodedBytes -= it.size }
+            throw e
+        }
         if (closed) { bitmap.recycle(); error("Reader session closed") }
         bitmap
     }
     suspend fun cover(title: Title): Bitmap? = lock.withLock {
         owned(title.owner)
-        if (!covers.containsKey(title.id)) {
-            val bytes = repository.coverBytes(title.raw)?.takeIf { it.size <= 4 * 1024 * 1024 }
-            if (covers.size >= 3) covers.remove(covers.keys.first())
-            if (bytes != null) covers[title.id] = bytes
+        val bytes = covers[title.id] ?: repository.coverBytes(title.raw) ?: return@withLock null
+        val bitmap = try {
+            PageDecoder.decode(bytes, 1024, 1536)
+        } catch (e: Exception) {
+            covers.remove(title.id)
+            throw e
         }
-        val bytes = covers[title.id] ?: return@withLock null
-        val bitmap = PageDecoder.decode(bytes, 1024, 1536)
+        // The encoded cover cache limit is not a delivery limit: larger valid
+        // covers can still be decoded within the bounded PageDecoder limits.
+        if (!closed && bytes.size <= 4 * 1024 * 1024 && !covers.containsKey(title.id)) {
+            if (covers.size >= 3) covers.remove(covers.keys.first())
+            covers[title.id] = bytes
+        }
         if (closed) { bitmap.recycle(); error("Reader session closed") }
         bitmap
     }
