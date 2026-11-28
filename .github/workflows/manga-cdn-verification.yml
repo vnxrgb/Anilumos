@@ -1,0 +1,57 @@
+name: Manga CDN hostname verification
+on:
+  push:
+    branches: [feature/manga-v2]
+    paths: ['.github/workflows/manga-cdn-verification.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/feature/manga-v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check public DNS and verified TLS on reported candidates
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, ipaddress, os, socket, ssl
+          candidates = [
+              ("LAMIMANGA", "ccc.webtoon168.com"),
+              ("LAMIMANGA", "server1.webtoon168.com"),
+              ("XCOMIC", "i09.img02.org"),
+              ("VORATOON", "cdn.voratoon.com"),
+          ]
+          context = ssl.create_default_context()
+          def verify(candidate):
+              provider, host = candidate
+              try:
+                  results = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+              except OSError:
+                  return provider, host, "DNS_FAILED", "NOT_CHECKED"
+              addresses = list(dict.fromkeys((family, address) for family, _, _, _, address in results))
+              if not addresses or any(not ipaddress.ip_address(address[0]).is_global for _, address in addresses):
+                  return provider, host, "NON_PUBLIC_OR_EMPTY", "NOT_CHECKED"
+              # Connect only to a checked public address; no second DNS lookup,
+              # redirects, HTTP requests, cookies, credentials or content retrieval.
+              for family, address in addresses[:4]:
+                  try:
+                      with socket.socket(family, socket.SOCK_STREAM) as connection:
+                          connection.settimeout(5)
+                          connection.connect(address)
+                          with context.wrap_socket(connection, server_hostname=host):
+                              return provider, host, "PUBLIC", "VALID"
+                  except (OSError, ssl.SSLError):
+                      continue
+              return provider, host, "PUBLIC", "FAILED"
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              rows = list(pool.map(verify, candidates))
+          report = ["| Provider | Candidate | DNS | TLS |", "|---|---|---|---|"]
+          report += ["| " + " | ".join(row) + " |" for row in rows]
+          report += ["", "These checks establish network reachability and hostname certificate validity only. They do not establish provider ownership, authorize downloads, or modify the CDN allowlist."]
+          summary = "\n".join(report) + "\n"
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write(summary)
+          PY
