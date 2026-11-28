@@ -24,7 +24,7 @@ internal class ParserRepository(
     private val session: SourceSession,
     config: ReviewedSourceConfig = ReviewedSourceConfig(),
 ) {
-    private val parser = registry.bundle.newParser(registry.requireSource(scope), AndroidParserContext(registry.bundle, session, config))
+    private val parser = registry.bundle.newParser(registry.requireSource(scope), AndroidParserContext(registry.bundle, session, config, authorizedImageRedraw = scope.sourceName == "CUUTRUYEN"))
     init { scope.requireUrl("https://" + parser.domain + "/") }
     val supportsSearch: Boolean get() = parser.filterCapabilities.isSearchSupported
     suspend fun approvedTitle(query: String): ApprovedTitleResult {
@@ -106,7 +106,10 @@ internal class ParserRepository(
     }
     suspend fun decodePage(page: MangaPage, width: Int = 2048, height: Int = 4096) =
         PageDecoder.decode(loadImage(page), width, height)
-    suspend fun loadImage(page: MangaPage): ByteArray = PageDelivery(scope, session).load(imageUrl(page))
+    suspend fun loadImage(page: MangaPage): ByteArray {
+        val transform = if (scope.sourceName == "CUUTRUYEN") okhttp3.Interceptor { chain -> parser.intercept(chain) } else null
+        return PageDelivery(scope, session, transform).load(imageUrl(page))
+    }
     suspend fun imageUrl(page: MangaPage): String = withContext(Dispatchers.IO) {
         require(page.source.name == scope.sourceName)
         scope.requireImageUrl(parser.getPageUrl(page), "https://" + parser.domain + "/").toString()
