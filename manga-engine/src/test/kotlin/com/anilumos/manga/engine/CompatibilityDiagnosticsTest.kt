@@ -44,6 +44,21 @@ class CompatibilityDiagnosticsTest {
             assertFalse(result.message.orEmpty().contains("private"))
         }
     }
+    @Test fun verifiedExternalCdnIsImageOnlyAndProviderSpecific() {
+        val host = "https://i09.img02.org/image.jpg".toHttpUrl()
+        val xcomic = ProviderCdnRegistry.scope("XCOMIC", setOf("xcomic.me"))
+        assertTrue(xcomic.permitsImage(host))
+        assertFalse(xcomic.permits(host))
+        assertFalse(xcomic.permitsImage("https://other.img02.org/image.jpg".toHttpUrl()))
+        assertFalse(xcomic.permitsImage("http://i09.img02.org/image.jpg".toHttpUrl()))
+        assertFalse(xcomic.permitsImage("https://i09.img02.org:8443/image.jpg".toHttpUrl()))
+        assertFalse(xcomic.permitsImage("https://child.i09.img02.org/image.jpg".toHttpUrl()))
+        assertFalse(xcomic.permitsImageRedirect("https://xcomic.me/image.jpg".toHttpUrl(), host))
+        val ainz = ProviderCdnRegistry.scope("AINZSCANS", setOf("ainzscans.com"))
+        assertFalse(ainz.permitsImage(host))
+        assertTrue(ainz.permitsImage("https://adminv2.ainzscans01.com/cover.jpg".toHttpUrl()))
+        assertFalse(ainz.permitsImage("https://gambar.xyz/page.jpg".toHttpUrl()))
+    }
     @Test fun scriptResultsAreBounded() {
         assertEquals("hello", LocalScriptRuntime.decodeResult("\"hello\""))
         assertEquals("42", LocalScriptRuntime.decodeResult("42"))
