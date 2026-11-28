@@ -33,7 +33,7 @@ internal fun providerLanguageMatches(key: String, filter: String, preferred: Set
 @Composable
 internal fun MangaProviderDirectory(state: MangaProviderState, current: String, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("preferred") }
+    var filter by remember { mutableStateOf("all") }
     var editLanguages by remember { mutableStateOf(false) }
     val sources = state.sources.values.toList()
     val languages = sources.map { it.languageKey() }.filter { it.isNotBlank() }.distinct().sortedBy(::languageName)
