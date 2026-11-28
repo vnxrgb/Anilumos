@@ -120,6 +120,49 @@ class PinnedProviderAuditDeviceTest {
         report("TOTAL", "33 requested; observations only")
     }
 
+    @Test fun auditRocksMangaPageParser() = runBlocking {
+        assumeTrue("RocksManga audit not requested",
+            InstrumentationRegistry.getArguments().getString("rocksAudit") == "true")
+        val registry = ParserRegistry()
+        val profile = LiveProviderProfiles.all.single { it.scope.sourceName == "ROCKSMANGA" }
+        val completed = withTimeoutOrNull(90_000L) {
+            var samples = 0
+            SourceSession(profile.scope).use { session ->
+                val repository = ParserRepository(registry, profile.scope, session)
+                val catalogue = repository.browse("", 0, SortOrder.POPULARITY)
+                for (title in catalogue.titles.filter { it.contentRating == ContentRating.SAFE }.take(3)) {
+                    val detailed = repository.details(title)
+                    if (detailed.contentRating != ContentRating.SAFE) continue
+                    for (chapter in detailed.chapters.orEmpty().take(2)) {
+                        samples++
+                        try {
+                            val pages = repository.pages(detailed, chapter)
+                            report("ROCKSMANGA", "sample=$samples pageList=${if (pages.isEmpty()) "EMPTY" else "OK"} count=${pages.size}")
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: ProviderAccessException) {
+                            report("ROCKSMANGA", "sample=$samples ACCESS_RESTRICTED status=${e.status}")
+                            return@withTimeoutOrNull true
+                        } catch (e: org.koitharu.kotatsu.parsers.exception.ParseException) {
+                            val message = e.shortMessage.orEmpty()
+                            val reason = when {
+                                message.startsWith("Page container 'div#ch-images' not found") -> "EXPECTED_CONTAINER_MISSING"
+                                message.startsWith("No images found with selector 'img.preload-image'") -> "EXPECTED_IMAGE_SELECTOR_EMPTY"
+                                else -> "OTHER_PARSE_FAILURE"
+                            }
+                            report("ROCKSMANGA", "sample=$samples pageList=$reason")
+                        } catch (e: Exception) {
+                            report("ROCKSMANGA", "sample=$samples pageList=${compatibilityFailure(ProbeStage.PAGE_LIST, e).reason}")
+                        }
+                    }
+                }
+            }
+            report("ROCKSMANGA", "samples=$samples; metadata only")
+            true
+        }
+        if (completed == null) report("ROCKSMANGA", "AUDIT_TIMEOUT")
+    }
+
     private fun report(provider: String, message: String) {
         android.util.Log.i("MangaPinnedAudit", "$provider | $message")
     }
