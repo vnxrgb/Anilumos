@@ -16,6 +16,34 @@ class CompatibilityDiagnosticsTest {
         assertEquals("RATE_LIMIT", compatibilityFailure(ProbeStage.SELECT_TITLE, ProviderAccessException(429)).reason)
         assertEquals("BROWSER_EXECUTION", compatibilityFailure(ProbeStage.DETAILS, ProviderFeatureException(UnsupportedFeature.BROWSER_EXECUTION)).reason)
     }
+    @Test fun transientImageFailuresOnlyAreRetried() {
+        assertTrue(PageDelivery.retryable(java.net.SocketTimeoutException()))
+        assertTrue(PageDelivery.retryable(java.net.ConnectException()))
+        for (code in listOf(502, 503, 504)) {
+            assertTrue(PageDelivery.retryable(ProviderCompatibilityException("IMAGE_HTTP_ERROR", "PAGE_DOWNLOAD", code)))
+        }
+        for (code in listOf(401, 403, 404, 429, 451)) {
+            assertFalse(PageDelivery.retryable(ProviderCompatibilityException("IMAGE_HTTP_ERROR", "PAGE_DOWNLOAD", code)))
+        }
+        assertFalse(PageDelivery.retryable(ProviderAccessException(429)))
+        assertFalse(PageDelivery.retryable(SourceScopeException()))
+        assertFalse(PageDelivery.retryable(javax.net.ssl.SSLException("private")))
+        assertFalse(PageDelivery.retryable(ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", "PAGE_DOWNLOAD")))
+    }
+    @Test fun networkDiagnosticsAreSpecificAndSanitized() {
+        val failures = listOf(
+            java.net.UnknownHostException("private") to "DNS_FAILURE",
+            java.net.SocketTimeoutException("private") to "NETWORK_TIMEOUT",
+            java.net.ConnectException("private") to "CONNECTION_FAILURE",
+            javax.net.ssl.SSLException("private") to "TLS_FAILURE"
+        )
+        failures.forEach { (exception, expected) ->
+            val result = compatibilityFailure(ProbeStage.PAGE_DOWNLOAD, exception)
+            assertEquals(expected, result.reason)
+            assertEquals("PAGE_DOWNLOAD", result.stage)
+            assertFalse(result.message.orEmpty().contains("private"))
+        }
+    }
     @Test fun scriptResultsAreBounded() {
         assertEquals("hello", LocalScriptRuntime.decodeResult("\"hello\""))
         assertEquals("42", LocalScriptRuntime.decodeResult("42"))
