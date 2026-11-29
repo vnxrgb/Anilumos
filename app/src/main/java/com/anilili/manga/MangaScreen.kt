@@ -423,11 +423,14 @@ private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: Co
         }
     }
     val source = LocalMangaRegistry.current.byId(title.sourceId)
+    var artworkFinished by remember(source, title.id) { mutableStateOf(false) }
     val model by produceState<Any?>(null, source, title.id) {
         value = null
+        artworkFinished = false
         try { value = source?.artwork(title.id) }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { value = null }
+        artworkFinished = true
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
         when (val art = model) {
@@ -436,8 +439,7 @@ private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: Co
             else -> {
                 val providerState = LocalMangaProviderState.current
                 val context = LocalContext.current
-                val diagnostic = providerState.diagnostics[title.sourceId]
-                if (diagnostic != null && diagnostic.stage in setOf("THUMBNAIL", "PAGE_DOWNLOAD", "IMAGE_DECODE")) {
+                if (artworkFinished && title.sourceId in providerState.sources) {
                     IconButton(onClick = { ProviderDiagnosticJournal.copy(context, providerState, title.sourceId) }) {
                         Icon(Icons.Default.Info, "Copy thumbnail diagnostics")
                     }
@@ -610,6 +612,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
             }
             val overview: @Composable () -> Unit = {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (error != null && !source.metadataOnly) CopyProviderDiagnostics(source.id)
                     if (details.genres.isNotEmpty()) GenreRow(details.genres.distinct())
                     if (details.unrated) Text("This provider has not supplied a content rating for this title.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Description(cleanMangaDescription(details.description))
