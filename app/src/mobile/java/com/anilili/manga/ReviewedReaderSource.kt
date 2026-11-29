@@ -109,11 +109,13 @@ private class EngineCatalogSource(
         health?.record(id, revision, false, reason)
         withContext(Dispatchers.Main.immediate) { if (!closed) onHealth(reason, diagnostic) }
     }
-    private fun journal(stage: String, outcome: String, error: Exception? = null, width: Int? = null, height: Int? = null, elapsed: Long? = null) {
+    private suspend fun journal(stage: String, outcome: String, error: Exception? = null, width: Int? = null, height: Int? = null, elapsed: Long? = null) {
         val context = diagnosticContext ?: return
-        runCatching {
-            ProviderDiagnosticJournal.record(context, id, revision, stage, outcome,
-                error?.let { providerDiagnostic(classifyProviderFailure(stage, it)) }, error, width, height, elapsed)
+        withContext(Dispatchers.IO) {
+            runCatching {
+                ProviderDiagnosticJournal.record(context, id, revision, stage, outcome,
+                    error?.let { providerDiagnostic(classifyProviderFailure(stage, it)) }, error, width, height, elapsed)
+            }
         }
     }
     private suspend fun <T> checked(stage: String, accessOnly: Boolean = false, block: suspend () -> T): T {
