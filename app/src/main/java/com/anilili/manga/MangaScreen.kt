@@ -333,12 +333,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                     if (loading) item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
                     error?.let { message -> item {
                         MangaError(message) { retry++ }
-                        providerState.diagnostics[provider.id]?.let { diagnostic ->
-                            TextButton(onClick = {
-                                val clipboard = reportContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Manga provider diagnostics", providerCompatibilityReport(mapOf(provider.id to diagnostic))))
-                            }) { Text("Copy error report") }
-                        }
+                        CopyProviderDiagnostics(provider.id)
                     } }
                     if (!loading && error == null && filtered.isEmpty()) item { MangaEmpty("No titles found", if (provider.id == LocalMangaSource.ID) "Import a comic archive from My List." else "Try another search or genre.") }
                     if (home && provider.metadataOnly) item("catalog-notice") { Text("Discovery metadata from AniList · reading availability varies by title", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -438,7 +433,16 @@ private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: Co
         when (val art = model) {
             is android.graphics.Bitmap -> Image(art.asImageBitmap(), title.title, Modifier.fillMaxSize(), contentScale = contentScale)
             is android.net.Uri -> AsyncImage(model = art, contentDescription = title.title, modifier = Modifier.fillMaxSize(), contentScale = contentScale, imageLoader = MangaNetwork.imageLoader(LocalContext.current))
-            else -> Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), modifier = Modifier.size(32.dp))
+            else -> {
+                val providerState = LocalMangaProviderState.current
+                val context = LocalContext.current
+                val diagnostic = providerState.diagnostics[title.sourceId]
+                if (diagnostic != null && diagnostic.stage in setOf("THUMBNAIL", "PAGE_DOWNLOAD", "IMAGE_DECODE")) {
+                    IconButton(onClick = { ProviderDiagnosticJournal.copy(context, providerState, title.sourceId) }) {
+                        Icon(Icons.Default.Info, "Copy thumbnail diagnostics")
+                    }
+                } else Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), modifier = Modifier.size(32.dp))
+            }
         }
     }
 }
@@ -638,8 +642,8 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                     }
                     PageSearchField(chapterQuery, { chapterQuery = it }, "Search chapters", "Clear chapter search")
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    error?.let { MangaError(it) { retry++ } }
-                    if (!loading && error == null && chapters.isEmpty()) Text(if (source.sampleOnly) "No chapters authorized for in-app reading for this title." else "No readable chapters in this language.")
+                    error?.let { MangaError(it) { retry++ }; CopyProviderDiagnostics(source.id) }
+                    if (!loading && error == null && chapters.isEmpty()) { Text(if (source.sampleOnly) "No chapters authorized for in-app reading for this title." else "No readable chapters in this language."); CopyProviderDiagnostics(source.id) }
                 }
             }
             val chapterRow: @Composable (MangaChapter) -> Unit = { entry ->
@@ -750,7 +754,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             }
         }
         if (loading) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else if (error != null) Surface(color = MaterialTheme.colorScheme.surface) { MangaError(error.orEmpty()) { retry++ } }
+        else if (error != null) Surface(color = MaterialTheme.colorScheme.surface) { Column(horizontalAlignment = Alignment.CenterHorizontally) { MangaError(error.orEmpty()) { retry++ }; CopyProviderDiagnostics(source.id) } }
         else if (pages.isEmpty()) Surface(color = MaterialTheme.colorScheme.surface) { Text("No pages available.", Modifier.padding(16.dp)) }
         else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val double = mode != ReadingMode.WEBTOON && when(options.layout) { ReaderLayout.SINGLE -> false; ReaderLayout.DOUBLE -> true; ReaderLayout.AUTO -> maxWidth > maxHeight }
@@ -1112,17 +1116,19 @@ private fun EnginePageBitmap(page: MangaPage, modifier: Modifier, scale: Content
                 TextButton(onClick = { retry++ }) { Text("Retry page") }
                 val id = page.sourceId
                 val diagnostic = id?.let { providerState.diagnostics[it] }
-                if (id != null && diagnostic != null) {
-                    Text(diagnostic.reason.replace('_', ' '), style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = {
-                        val clipboard = reportContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Manga provider diagnostics", providerCompatibilityReport(mapOf(id to diagnostic))))
-                    }) { Text("Copy error report") }
-                }
+                diagnostic?.let { Text(it.reason.replace('_', ' '), style = MaterialTheme.typography.labelSmall) }
+                if (id != null) CopyProviderDiagnostics(id)
             }
         }
         else -> Box(modifier.heightIn(min = 100.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
+}
+
+@Composable
+private fun CopyProviderDiagnostics(id: String) {
+    val context = LocalContext.current
+    val state = LocalMangaProviderState.current
+    if (id in state.sources) TextButton(onClick = { ProviderDiagnosticJournal.copy(context, state, id) }) { Text("Copy diagnostics") }
 }
 
 @Composable
