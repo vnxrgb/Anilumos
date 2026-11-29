@@ -58,14 +58,14 @@ internal suspend fun reviewedReaderProviders(context: Context): List<ReviewedRea
     val health = MangaProviderHealthCache(context.getSharedPreferences("manga_provider_health_v2", Context.MODE_PRIVATE))
     return ReviewedCatalog.providers().filter { it.id in mangaPreviewProviderIds }.map { provider ->
         ReviewedReaderProvider(reviewedSourceId(provider.id), provider.label, revision) { callback ->
-            EngineCatalogSource(provider.id, provider.label, provider.locale, provider.category, health, revision, callback)
+            EngineCatalogSource(provider.id, provider.label, provider.locale, provider.category, health, revision, callback, context.applicationContext)
         }
     }
 }
 private fun reviewedSourceId(id: String) = if (id == "ATSUMOE") REVIEWED_SOURCE_ID else "engine:" + id
 internal suspend fun openReviewedReader(): MangaSource {
     val provider = ReviewedCatalog.providers().single { it.id == "ATSUMOE" }
-    return EngineCatalogSource(provider.id, provider.label, provider.locale, provider.category, null, ReviewedCatalog.compatibilityRevision()) { _, _ -> }
+    return EngineCatalogSource(provider.id, provider.label, provider.locale, provider.category, null, ReviewedCatalog.compatibilityRevision(), { _, _ -> })
 }
 
 private class EngineCatalogSource(
@@ -76,6 +76,7 @@ private class EngineCatalogSource(
     private val health: MangaProviderHealthCache?,
     private val revision: String,
     private val onHealth: (String, ProviderDiagnostic?) -> Unit,
+    private val diagnosticContext: Context? = null,
 ) : MangaSource, Closeable {
     override val id = reviewedSourceId(provider)
     @Volatile private var catalog: ReviewedCatalog? = null
@@ -108,26 +109,43 @@ private class EngineCatalogSource(
         health?.record(id, revision, false, reason)
         withContext(Dispatchers.Main.immediate) { if (!closed) onHealth(reason, diagnostic) }
     }
-    private suspend fun <T> checked(stage: String, accessOnly: Boolean = false, block: suspend () -> T): T = try {
-        block()
-    } catch (e: CancellationException) { throw e }
-    catch (e: Exception) {
-        val classified = classifyProviderFailure(stage, e)
-        if (!accessOnly || classified.reason in setOf("RATE_LIMIT", "ACCESS_RESTRICTED")) failure(classified)
-        throw classified
+    private fun journal(stage: String, outcome: String, error: Exception? = null, width: Int? = null, height: Int? = null, elapsed: Long? = null) {
+        val context = diagnosticContext ?: return
+        runCatching {
+            ProviderDiagnosticJournal.record(context, id, revision, stage, outcome,
+                error?.let { providerDiagnostic(classifyProviderFailure(stage, it)) }, error, width, height, elapsed)
+        }
+    }
+    private suspend fun <T> checked(stage: String, accessOnly: Boolean = false, block: suspend () -> T): T {
+        val started = android.os.SystemClock.elapsedRealtime()
+        return try {
+            val result = block()
+            val empty = result == null || (result is Collection<*> && result.isEmpty()) || (result is Int && result == 0)
+            journal(stage, if (empty) "EMPTY" else "OK",
+                width = (result as? android.graphics.Bitmap)?.width, height = (result as? android.graphics.Bitmap)?.height,
+                elapsed = android.os.SystemClock.elapsedRealtime() - started)
+            result
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            val classified = classifyProviderFailure(stage, e)
+            journal(stage, "FAIL", e, elapsed = android.os.SystemClock.elapsedRealtime() - started)
+            if (!accessOnly || classified.reason in setOf("RATE_LIMIT", "ACCESS_RESTRICTED")) failure(classified)
+            else withContext(Dispatchers.Main.immediate) { if (!closed) onHealth(health?.read(id, revision)?.reason ?: "CATALOGUE", providerDiagnostic(classified)) }
+            throw classified
+        }
     }
     override suspend fun findTitleMatch(reference: MangaTitle): MangaTitleMatch? {
         // A lookup is not an active reader session. Dispose immediately after each match.
-        return EngineCatalogSource(provider, displayName, languageTag, sourceCategory, health, revision, onHealth).use { lookup ->
+        return EngineCatalogSource(provider, displayName, languageTag, sourceCategory, health, revision, onHealth, diagnosticContext).use { lookup ->
             matchProviderTitle(lookup, reference)
         }
     }
     override val hasNativeCatalogue = true
     override suspend fun genreOptions(): List<String> = checked("SELECT_TITLE", accessOnly = true) { session().genres() }
     override suspend fun kindOptions(): List<MangaKind> = checked("SELECT_TITLE", accessOnly = true) { session().kinds() }.mapNotNull { value -> MangaKind.entries.firstOrNull { it.name == value } }
-    override suspend fun prepareTitle(title: MangaTitle): MangaTitle {
+    override suspend fun prepareTitle(title: MangaTitle): MangaTitle = checked("DETAILS", accessOnly = true) {
         check(session().restore(title.id, title.title)) { "Saved title could not be resolved" }
-        return session().detail(title.id)?.let(::convert) ?: title
+        session().detail(title.id)?.let(::convert) ?: title
     }
     override val chapterLanguages = listOf("und")
     private val covers = object : android.util.LruCache<String, android.graphics.Bitmap>(24 * 1024 * 1024) {
@@ -138,7 +156,7 @@ private class EngineCatalogSource(
         // Saved-list thumbnails must not open a new provider session in the background.
         val active = catalog ?: return@withLock null
         if (covers.get(mangaId) == null) {
-            val image = try { active.cover(mangaId) }
+            val image = try { checked("THUMBNAIL", accessOnly = true) { active.cover(mangaId) } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 val classified = classifyProviderFailure("PAGE_DOWNLOAD", e)
@@ -158,6 +176,7 @@ private class EngineCatalogSource(
     override suspend fun catalogPage(query: String, kind: MangaKind, order: MangaOrder, genre: String?, offset: Int, limit: Int): MangaCatalogPage {
         val initial = query.isBlank() && offset == 0 && genre == null && kind == MangaKind.ALL && order == MangaOrder.POPULAR
         val result = checked("SELECT_TITLE", accessOnly = !initial) { session().list(query.take(200), offset, limit, genre, order == MangaOrder.RECENT, kind.name.takeUnless { kind == MangaKind.ALL || kind == MangaKind.OTHER }) }
+        if (result.items.isEmpty()) journal("SELECT_TITLE", "EMPTY")
         if (initial && result.items.isNotEmpty()) success(false)
         return MangaCatalogPage(result.items.map { convert(it).copy(kind = if (kind == MangaKind.ALL) MangaKind.OTHER else kind) }, result.nextOffset)
     }
