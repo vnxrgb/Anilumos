@@ -3,7 +3,10 @@ package com.anilumos.manga.engine
 import java.io.IOException
 
 /** Only stable categories; never expose raw parser exceptions, headers, cookies or URLs. */
-public class ProviderCompatibilityException(public val reason: String, public val stage: String, public val status: Int? = null, public val candidateHost: String? = null) :
+public class ProviderCompatibilityException(public val reason: String, public val stage: String, public val status: Int? = null, public val candidateHost: String? = null,
+    public val imageFormat: String? = null, public val imageBytes: Long? = null,
+    public val sourceWidth: Int? = null, public val sourceHeight: Int? = null,
+    public val transform: String? = null) :
     IOException("Provider compatibility: " + reason + " at " + stage)
 
 internal fun compatibilityFailure(stage: ProbeStage, error: Exception): ProviderCompatibilityException = when (error) {
