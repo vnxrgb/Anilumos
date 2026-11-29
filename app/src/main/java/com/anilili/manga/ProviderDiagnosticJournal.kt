@@ -33,6 +33,11 @@ internal object ProviderDiagnosticJournal {
             put("failureStage", token(diagnostic?.stage.orEmpty(), 60))
             put("host", host(diagnostic?.host))
             diagnostic?.status?.takeIf { it in 100..599 }?.let { put("http", it) }
+            diagnostic?.imageFormat?.takeIf { it in setOf("jpeg", "png", "webp", "gif", "avif", "unknown", "non_image") }?.let { put("imageFormat", it) }
+            diagnostic?.imageBytes?.takeIf { it >= 0 }?.let { put("imageBytes", it) }
+            diagnostic?.sourceWidth?.takeIf { it in 1..65536 }?.let { put("sourceWidth", it) }
+            diagnostic?.sourceHeight?.takeIf { it in 1..65536 }?.let { put("sourceHeight", it) }
+            diagnostic?.transform?.takeIf { it in setOf("FAILED", "UNSUPPORTED", "LIMIT") }?.let { put("transform", it) }
             width?.takeIf { it in 1..65536 }?.let { put("width", it) }
             height?.takeIf { it in 1..65536 }?.let { put("height", it) }
             elapsedMs?.coerceIn(0, 300000)?.let { put("elapsedMs", it) }
