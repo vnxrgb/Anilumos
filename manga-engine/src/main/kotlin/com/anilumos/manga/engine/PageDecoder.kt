@@ -59,6 +59,15 @@ internal object PageDecoder {
         }
         return sample
     }
+    internal fun diagnostic(bytes: ByteArray, error: Exception): ProviderCompatibilityException {
+        if (error is ProviderCompatibilityException) return error
+        val format = listOf("avif", "webp", "jpeg", "png", "gif").firstOrNull { PageDelivery.matchesImageHeader(bytes, it) } ?: "unknown"
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+        return ProviderCompatibilityException("IMAGE_DECODE", "IMAGE_DECODE",
+            imageFormat = format, imageBytes = bytes.size.toLong(),
+            sourceWidth = bounds.outWidth.takeIf { it > 0 }, sourceHeight = bounds.outHeight.takeIf { it > 0 }).also { it.initCause(error) }
+    }
     suspend fun decode(bytes: ByteArray, targetWidth: Int = 2048, targetHeight: Int = 4096): Bitmap =
         withContext(Dispatchers.Default) {
             require(targetWidth > 0 && targetHeight > 0)
