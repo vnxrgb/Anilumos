@@ -32,6 +32,7 @@ internal fun providerLanguageMatches(key: String, filter: String, preferred: Set
 
 @Composable
 internal fun MangaProviderDirectory(state: MangaProviderState, current: String, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+    val diagnosticContext = androidx.compose.ui.platform.LocalContext.current
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
     var editLanguages by remember { mutableStateOf(false) }
@@ -93,7 +94,7 @@ internal fun MangaProviderDirectory(state: MangaProviderState, current: String, 
                 if (!state.discovering && visible.isEmpty()) item("empty") { Text("No matching providers", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
             }
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+    }, dismissButton = { TextButton(onClick = { ProviderDiagnosticJournal.copy(diagnosticContext, state) }) { Text("Copy full report") } }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
 @Composable
