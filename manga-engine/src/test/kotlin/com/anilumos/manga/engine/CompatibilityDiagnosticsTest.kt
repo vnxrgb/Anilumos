@@ -59,6 +59,16 @@ class CompatibilityDiagnosticsTest {
         assertTrue(ainz.permitsImage("https://adminv2.ainzscans01.com/cover.jpg".toHttpUrl()))
         assertFalse(ainz.permitsImage("https://gambar.xyz/page.jpg".toHttpUrl()))
     }
+    @Test fun structuredImageDiagnosticsArePreserved() {
+        val diagnostic = ProviderCompatibilityException("IMAGE_DECODE", "IMAGE_DECODE",
+            imageFormat = "webp", imageBytes = 12345L, sourceWidth = 800, sourceHeight = 3200)
+        val classified = compatibilityFailure(ProbeStage.PAGE_DOWNLOAD, diagnostic)
+        assertSame(diagnostic, classified)
+        assertEquals("webp", classified.imageFormat)
+        assertEquals(12345L, classified.imageBytes)
+        assertEquals(800, classified.sourceWidth)
+        assertEquals(3200, classified.sourceHeight)
+    }
     @Test fun scriptResultsAreBounded() {
         assertEquals("hello", LocalScriptRuntime.decodeResult("\"hello\""))
         assertEquals("42", LocalScriptRuntime.decodeResult("42"))
