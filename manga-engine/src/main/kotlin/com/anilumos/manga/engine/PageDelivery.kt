@@ -27,16 +27,16 @@ internal class PageDelivery(private val scope: SourceScope, private val session:
         var current = scope.requireImageUrl(url)
         val visited = mutableSetOf<HttpUrl>()
         repeat(4) { hop ->
-            if (!visited.add(current)) throw IOException("Image redirect loop")
+            if (!visited.add(current)) throw ProviderCompatibilityException("IMAGE_REDIRECT_LOOP", ProbeStage.PAGE_DOWNLOAD.name)
             val request = Request.Builder().url(current).header("Accept", imageAccept(Build.VERSION.SDK_INT)).build()
             session.imageCall(request, transform).execute().use { response ->
                 if (response.code !in setOf(301, 302, 303, 307, 308)) return@withContext readImage(response)
-                if (hop == 3) throw IOException("Image redirect limit")
+                if (hop == 3) throw ProviderCompatibilityException("IMAGE_REDIRECT_LIMIT", ProbeStage.PAGE_DOWNLOAD.name)
                 val next = redirectTarget(scope, current, response.header("Location"))
                 current = if (transform != null) next.newBuilder().fragment(current.fragment).build() else next
             }
         }
-        throw IOException("Image redirect limit")
+        throw ProviderCompatibilityException("IMAGE_REDIRECT_LIMIT", ProbeStage.PAGE_DOWNLOAD.name)
     }
     companion object {
         internal fun retryable(error: IOException): Boolean = when (error) {
@@ -51,7 +51,7 @@ internal class PageDelivery(private val scope: SourceScope, private val session:
             else "image/webp,image/png,image/jpeg,image/gif"
         private const val MAX_BYTES = 16 * 1024 * 1024
         internal fun redirectTarget(scope: SourceScope, from: HttpUrl, location: String?): HttpUrl {
-            val next = scope.requireImageUrl(location ?: throw IOException("Missing redirect location"), from.toString())
+            val next = scope.requireImageUrl(location ?: throw ProviderCompatibilityException("IMAGE_REDIRECT_MISSING", ProbeStage.PAGE_DOWNLOAD.name), from.toString())
             if (!scope.permitsImageRedirect(from, next)) throw scope.denied(next)
             return next
         }
@@ -60,18 +60,19 @@ internal class PageDelivery(private val scope: SourceScope, private val session:
             val body = response.body
             val type = body.contentType()
             val format = type?.takeIf { it.type == "image" }?.subtype
+            val length = body.contentLength().takeIf { it >= 0 }
             val genericBinary = type == null || (type.type == "application" && type.subtype == "octet-stream")
             if (!genericBinary && format !in setOf("jpeg", "png", "webp", "gif", "avif"))
-                throw ProviderCompatibilityException("IMAGE_CONTENT_TYPE", ProbeStage.PAGE_DOWNLOAD.name)
-            if (body.contentLength() > MAX_BYTES) throw ProviderCompatibilityException("IMAGE_SIZE_LIMIT", ProbeStage.PAGE_DOWNLOAD.name)
+                throw ProviderCompatibilityException("IMAGE_CONTENT_TYPE", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format ?: "non_image", imageBytes = length)
+            if (body.contentLength() > MAX_BYTES) throw ProviderCompatibilityException("IMAGE_SIZE_LIMIT", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format, imageBytes = length)
             val input = body.source()
             input.request(MAX_BYTES.toLong() + 1)
-            if (input.buffer.size > MAX_BYTES) throw ProviderCompatibilityException("IMAGE_SIZE_LIMIT", ProbeStage.PAGE_DOWNLOAD.name)
+            if (input.buffer.size > MAX_BYTES) throw ProviderCompatibilityException("IMAGE_SIZE_LIMIT", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format, imageBytes = input.buffer.size)
             val bytes = input.readByteArray()
             if (bytes.isEmpty()) throw ProviderCompatibilityException("EMPTY_IMAGE", ProbeStage.PAGE_DOWNLOAD.name)
             if (genericBinary) {
-                if (listOf("jpeg", "png", "webp", "gif", "avif").none { matchesImageHeader(bytes, it) }) throw ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", ProbeStage.PAGE_DOWNLOAD.name)
-            } else if (!matchesImageHeader(bytes, requireNotNull(format))) throw ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", ProbeStage.PAGE_DOWNLOAD.name)
+                if (listOf("jpeg", "png", "webp", "gif", "avif").none { matchesImageHeader(bytes, it) }) throw ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format, imageBytes = bytes.size.toLong())
+            } else if (!matchesImageHeader(bytes, requireNotNull(format))) throw ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format, imageBytes = bytes.size.toLong())
             return bytes
         }
         // Header validation is not a substitute for full Android image decoding.
