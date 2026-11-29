@@ -1,7 +1,9 @@
 package com.anilili.manga
 
 /** Diagnostic metadata only. No content URLs, credentials, titles or paths. */
-internal data class ProviderDiagnostic(val reason: String, val stage: String, val host: String? = null, val status: Int? = null)
+internal data class ProviderDiagnostic(val reason: String, val stage: String, val host: String? = null, val status: Int? = null,
+    val imageFormat: String? = null, val imageBytes: Long? = null, val sourceWidth: Int? = null,
+    val sourceHeight: Int? = null, val transform: String? = null)
 internal fun providerCompatibilityReport(rows: Map<String, ProviderDiagnostic>): String = buildString {
     appendLine("AniLumos manga compatibility report")
     appendLine("Provider ID\tReason\tStage\tCandidate hostname (unverified)\tHTTP status")
