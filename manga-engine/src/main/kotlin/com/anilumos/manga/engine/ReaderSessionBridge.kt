@@ -119,7 +119,8 @@ internal class ReaderSessionBridge private constructor(
         } catch (e: Exception) {
             // Retry must fetch a fresh payload rather than reuse a corrupt cached image.
             encodedPages.remove(page.raw)?.let { encodedBytes -= it.size }
-            throw e
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            throw PageDecoder.diagnostic(bytes, e)
         }
         if (closed) { bitmap.recycle(); error("Reader session closed") }
         bitmap
@@ -131,7 +132,8 @@ internal class ReaderSessionBridge private constructor(
             PageDecoder.decode(bytes, 1024, 1536)
         } catch (e: Exception) {
             covers.remove(title.id)
-            throw e
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            throw PageDecoder.diagnostic(bytes, e)
         }
         // The encoded cover cache limit is not a delivery limit: larger valid
         // covers can still be decoded within the bounded PageDecoder limits.
