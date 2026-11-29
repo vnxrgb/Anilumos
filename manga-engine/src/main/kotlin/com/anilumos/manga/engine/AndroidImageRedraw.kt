@@ -51,7 +51,11 @@ internal object AndroidImageRedraw {
     fun redraw(response: Response, transform: (Bitmap) -> Bitmap): Response = synchronized(lock) {
         response.use {
             val bytes = PageDelivery.readImage(response)
-            val rendered = render(bytes, transform)
+            val rendered = try { render(bytes, transform) } catch (e: Exception) {
+                val format = listOf("avif", "webp", "jpeg", "png", "gif").firstOrNull { PageDelivery.matchesImageHeader(bytes, it) } ?: "unknown"
+                throw ProviderCompatibilityException("IMAGE_TRANSFORM", "IMAGE_DECODE",
+                    imageFormat = format, imageBytes = bytes.size.toLong(), transform = "FAILED").also { it.initCause(e) }
+            }
             response.newBuilder()
                 .removeHeader("Content-Encoding").removeHeader("Transfer-Encoding")
                 .header("Content-Type", "image/png").header("Content-Length", rendered.size.toString())
