@@ -53,11 +53,14 @@ class PinnedProviderAuditDeviceTest {
     )
 
     @Test fun auditPinnedProviders() = runBlocking {
-        assumeTrue("Pinned audit not requested", InstrumentationRegistry.getArguments().getString("pinnedAudit") == "true")
+        val args = InstrumentationRegistry.getArguments()
+        val remaining = args.getString("remainingAudit") == "true"
+        assumeTrue("Pinned audit not requested", remaining || args.getString("pinnedAudit") == "true")
         val registry = ParserRegistry()
         val profiles = LiveProviderProfiles.all
         check(labels.size == 33 && labels.distinct().size == 33)
-        for (label in labels) {
+        val selected = if (remaining) labels.filter { it in setOf("Manga Ball (Chinese)", "Mangadotnet", "MangaZin", "Манга-тян", "Тruyện Tranh Đam Mỹ", "Truyện Tranh Đam Mỹ") } else labels
+        for (label in selected) {
             val profile = profiles.singleOrNull { it.label.equals(label, ignoreCase = true) }
             if (profile == null) {
                 report(label, "UNRESOLVED_LABEL")
@@ -112,12 +115,12 @@ class PinnedProviderAuditDeviceTest {
                 throw e
             } catch (e: Exception) {
                 val reason = compatibilityFailure(stage, e)
-                report(provider, "ERROR stage=${reason.stage} reason=${reason.reason}")
+                report(provider, "ERROR stage=${reason.stage} reason=${reason.reason} host=${reason.candidateHost.orEmpty()} http=${reason.status ?: ""}")
                 false
             }
             report(provider, "catalogue=$catalogue details=$details chapters=$chapters pages=$pages coverHosts=${covers.joinToString(",")} pageHosts=${images.joinToString(",")} result=${if (completed == null) "TIMEOUT" else if (completed) "OBSERVED" else "ERROR"}")
         }
-        report("TOTAL", "33 requested; observations only")
+        report("TOTAL", "${selected.size} requested; observations only")
     }
 
     @Test fun auditRocksMangaPageParser() = runBlocking {
