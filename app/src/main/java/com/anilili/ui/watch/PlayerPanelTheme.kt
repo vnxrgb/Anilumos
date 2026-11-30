@@ -28,7 +28,10 @@ import com.anilili.ui.theme.LocalMidnightAccent
  * the theme's accent. Off by default, for the reasons above; it is a choice, not a regression.
  */
 @Composable
-fun PlayerPanelTheme(content: @Composable () -> Unit) {
+fun PlayerPanelTheme(content: @Composable () -> Unit) = PlayerPanelTheme(false, content)
+
+@Composable
+internal fun PlayerPanelTheme(useAppAccent: Boolean, content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     val colors = LocalAppColors.current
     if (base.background.luminance() > .5f) {
@@ -37,18 +40,20 @@ fun PlayerPanelTheme(content: @Composable () -> Unit) {
         }
         return
     }
-    CompositionLocalProvider(LocalMidnightAccent provides colors.playerAccent) {
+    val accent = if (useAppAccent) base.primary else colors.playerAccent
+    val onAccent = if (useAppAccent) base.onPrimary else colors.onPlayerAccent
+    CompositionLocalProvider(LocalMidnightAccent provides accent) {
     MaterialTheme(
         colorScheme = base.copy(
-            primary = colors.playerAccent,
-            onPrimary = colors.onPlayerAccent,
-            primaryContainer = PlayerPanelSelected,
-            onPrimaryContainer = Color.White,
+            primary = accent,
+            onPrimary = onAccent,
+            primaryContainer = if (useAppAccent) base.primaryContainer else PlayerPanelSelected,
+            onPrimaryContainer = if (useAppAccent) base.onPrimaryContainer else Color.White,
             secondary = Color.White,
             onSecondary = Color.Black,
             // What Material fills a *selected* FilterChip with.
-            secondaryContainer = PlayerPanelSelected,
-            onSecondaryContainer = Color.White,
+            secondaryContainer = if (useAppAccent) base.primaryContainer else PlayerPanelSelected,
+            onSecondaryContainer = if (useAppAccent) base.onPrimaryContainer else Color.White,
             tertiary = Color.White,
             surface = PlayerPanelSurface,
             onSurface = Color.White,
