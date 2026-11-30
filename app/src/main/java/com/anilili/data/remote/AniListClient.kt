@@ -264,7 +264,7 @@ class AniListClient(
                 media(type: MANGA, format: MANGA, isAdult: false, search: ${'$'}search, countryOfOrigin: ${'$'}country, genre: ${'$'}genre, sort: ${'$'}sort) {
                   id title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
-                  genres status chapters startDate { year } siteUrl
+                  genres status chapters averageScore popularity startDate { year } siteUrl
                   externalLinks { site url type }
                 }
               }
