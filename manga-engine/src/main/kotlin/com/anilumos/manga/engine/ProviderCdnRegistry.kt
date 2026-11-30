@@ -23,11 +23,11 @@ internal object ProviderCdnRegistry {
         // Device report for build 6527af638348: exact image host observed by each provider.
         // Runtime HTTPS, public DNS, certificate checks and image validation still apply.
         id == "VORATOON" -> SourceScope(id, declared, imageDomainHosts = declared,
-            exactImageHosts = setOf("cvr.voratoon.id"))
+            exactImageHosts = setOf("cvr.voratoon.id"), imageRedirectHosts = setOf("cvr.voratoon.id"))
         id == "LAMIMANGA" -> SourceScope(id, declared, imageDomainHosts = declared,
-            exactImageHosts = setOf("bbb.webtoon168.com"))
+            exactImageHosts = setOf("bbb.webtoon168.com"), imageRedirectHosts = setOf("bbb.webtoon168.com"))
         id == "THAIMANGA" -> SourceScope(id, declared, imageDomainHosts = declared,
-            exactImageHosts = setOf("img.thaimanga.net"))
+            exactImageHosts = setOf("img.thaimanga.net"), imageRedirectHosts = setOf("img.thaimanga.net"))
         id == "XCOMIC" -> SourceScope(id, declared, imageDomainHosts = declared,
             exactImageHosts = xcomicImageHosts)
         id == "AINZSCANS" -> SourceScope(id, declared, imageDomainHosts = declared,
