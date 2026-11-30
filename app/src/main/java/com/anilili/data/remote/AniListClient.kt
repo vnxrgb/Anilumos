@@ -264,7 +264,7 @@ class AniListClient(
                 media(type: MANGA, format: MANGA, isAdult: false, search: ${'$'}search, countryOfOrigin: ${'$'}country, genre: ${'$'}genre, sort: ${'$'}sort) {
                   id title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
-                  genres status chapters averageScore popularity startDate { year } siteUrl
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
                   externalLinks { site url type }
                 }
               }
@@ -282,6 +282,45 @@ class AniListClient(
         return parseMangaDiscovery(post(query, vars))
     }
 
+    /** Bounded refresh of explicitly saved manga, through the existing shared rate gate. */
+    suspend fun mangaSavedUpdates(ids: List<Int>): JsonObject {
+        require(ids.size in 1..30 && ids.all { it > 0 })
+        val query = """
+            query (${'$'}ids: [Int]) {
+              Page(page: 1, perPage: 30) {
+                media(type: MANGA, isAdult: false, id_in: ${'$'}ids) {
+                  id title { userPreferred romaji english native } isAdult countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                }
+              }
+            }
+        """.trimIndent()
+        return parseMangaDiscovery(post(query, buildJsonObject {
+            put("ids", buildJsonArray { ids.distinct().forEach { add(it) } })
+        }))
+    }
+
+    /** First publication dates, not a chapter airing schedule. */
+    suspend fun mangaPublicationMonth(after: Int, before: Int, page: Int): JsonObject {
+        require(after < before && page in 1..5)
+        val query = """
+            query (${'$'}after: FuzzyDateInt, ${'$'}before: FuzzyDateInt, ${'$'}page: Int) {
+              Page(page: ${'$'}page, perPage: 30) {
+                pageInfo { hasNextPage currentPage }
+                media(type: MANGA, format: MANGA, isAdult: false, startDate_greater: ${'$'}after, startDate_lesser: ${'$'}before, sort: [START_DATE, ID]) {
+                  id title { userPreferred romaji english native } isAdult countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                }
+              }
+            }
+        """.trimIndent()
+        return parseMangaDiscovery(post(query, buildJsonObject {
+            put("after", after); put("before", before); put("page", page)
+        }))
+    }
+
     /** Related manga metadata is loaded only when the related tab is opened. */
     suspend fun mangaRelations(id: Int): JsonObject {
         require(id > 0)
@@ -291,7 +330,7 @@ class AniListClient(
                 relations { nodes {
                   id type title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
-                  genres status chapters averageScore popularity startDate { year } siteUrl
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
                   externalLinks { site url type }
                 } }
               }
