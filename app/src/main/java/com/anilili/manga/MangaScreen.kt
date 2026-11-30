@@ -170,7 +170,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     }
     homeTool?.let { tool ->
         MangaHomeToolSheet(tool, kind, saved, inbox, onClose = { homeTool = null },
-            onChoose = { entry -> homeTool = null; readImmediately = false; selected = entry },
+            onChoose = { entry -> homeTool = null; readImmediately = tool == MangaHomeTool.DISCOVER; selected = entry },
             onInboxChanged = { unread = inbox.unread() })
     }
     val openSaved: (MangaSaved, Boolean) -> Unit = { entry, resume ->
@@ -1165,7 +1165,7 @@ private fun MangaReaderSettings(mode: ReadingMode, background: ReaderBackground,
     var tab by rememberSaveable { mutableStateOf(ReaderSettingsTab.GENERAL) }
     PlayerModalSheet(title = "Reader settings", closeDescription = "Close reader settings", onDismiss = onDismiss, kicker = "READING", useAppAccent = true) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ReaderSettingsTab.entries.forEach { option -> FilterChip(selected = tab == option, onClick = { tab = option }, label = { Text(option.label) }, shape = CircleShape, colors = cinematicFilterChipColors()) }
+            ReaderSettingsTab.entries.forEach { option -> FilterChip(selected = tab == option, onClick = { tab = option }, label = { Text(option.label) }, shape = CircleShape, colors = readerChoiceColors()) }
         }
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             when(tab) {
@@ -1232,12 +1232,19 @@ private fun ReaderToggle(label: String, checked: Boolean, change: (Boolean) -> U
     }
 }
 
+@Composable
+private fun readerChoiceColors() = FilterChipDefaults.filterChipColors(
+    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ReaderChoices(label: String, choices: List<T>, selected: T, name: (T) -> String, change: (T) -> Unit) {
     Text(label, style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        choices.forEach { choice -> FilterChip(selected = choice == selected, onClick = { change(choice) }, label = { Text(name(choice)) }, shape = CircleShape, colors = cinematicFilterChipColors()) }
+        choices.forEach { choice -> FilterChip(selected = choice == selected, onClick = { change(choice) }, label = { Text(name(choice)) }, shape = CircleShape, colors = readerChoiceColors()) }
     }
 }
 
