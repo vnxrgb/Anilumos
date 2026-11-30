@@ -198,7 +198,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
     var activeHero by remember(results) { mutableStateOf(results.firstOrNull()) }
     val homeArtwork = activeHero?.let { catalogueImage(it.largeCoverUrl ?: it.coverUrl) }
-    var browseFilters by rememberSaveable { mutableStateOf(false) }
+    var browseFilters by rememberSaveable { mutableStateOf(true) }
     val back: () -> Unit = {
         if (chapter != null) { chapter = null; saved = store.all() }
         else if (selected != null) { selected = discoveryParent; discoveryParent = null; readImmediately = false; saved = store.all(); if (selected == null) revealChrome() }
@@ -230,9 +230,9 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val activeChapter = chapter
     val titleSource = title?.let { entry -> registry.byId(entry.sourceId) }
     if (title != null && titleSource != null) {
-        SideEffect { onHeroUnderBarsChanged(false) }
-        AppChromeTakeoverEffect()
         if (activeChapter != null) {
+            SideEffect { onHeroUnderBarsChanged(false) }
+            AppChromeTakeoverEffect()
             val distinct = availableChapters.distinctBy { it.chapterNumber ?: it.id }
             val index = distinct.indexOfFirst { it.id == activeChapter.id || it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
             MangaReader(title, activeChapter, titleSource, store, availableChapters, onBack = back,
@@ -244,7 +244,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 onBookmark = { value -> store.bookmark(title, value); saved = store.all() },
                 onChapter = { entry, entries -> readImmediately = false; availableChapters = entries; chapter = entry },
                 onProvider = { entry -> discoveryParent = title; readImmediately = false; selected = entry },
-                onRelated = { entry -> discoveryParent = null; readImmediately = false; selected = entry })
+                onRelated = { entry -> discoveryParent = null; readImmediately = false; selected = entry }, onHeroUnderBarsChanged = onHeroUnderBarsChanged)
         }
         return
     }
@@ -509,14 +509,15 @@ private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topI
 }
 
 @Composable
-private fun MangaDetailHero(title: MangaTitle, source: MangaSource) {
+private fun MangaDetailHero(title: MangaTitle, source: MangaSource, topInset: androidx.compose.ui.unit.Dp) {
     val device = LocalAppDeviceProfile.current
-    val height = if (device.isExpanded) 330.dp else if (device.isTablet) 300.dp else 272.dp
+    val height = topInset + if (device.isExpanded) 330.dp else if (device.isTablet) 300.dp else 272.dp
     Box(Modifier.fillMaxWidth().height(height)) {
         MangaArtwork(title, modifier = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
             drawRect(Brush.verticalGradient(0f to Color.White, .54f to Color.White, .75f to Color.White.copy(alpha = .78f), .92f to Color.White.copy(alpha = .22f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }, contentScale = ContentScale.Crop, large = true)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .40f), .35f to Color.Transparent, .55f to Color.Black.copy(alpha = .22f), .85f to Color.Black.copy(alpha = .72f), 1f to Color.Transparent)))
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = device.pagePadding, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
             MangaArtwork(title, modifier = Modifier.width(if (device.isTablet) 120.dp else 96.dp).aspectRatio(2f/3f).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
             Column(Modifier.weight(1f).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -607,7 +608,7 @@ private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: ()
 }
 
 @Composable
-private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit, onRelated: (MangaTitle) -> Unit) {
+private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit, onRelated: (MangaTitle) -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val detailContext = LocalContext.current
     var linkError by remember { mutableStateOf(false) }
@@ -618,7 +619,6 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     var retry by remember { mutableIntStateOf(0) }
     var language by rememberSaveable(title.sourceId, title.id) { mutableStateOf(source.chapterLanguages.firstOrNull() ?: "und") }
     var ascending by rememberSaveable(title.id) { mutableStateOf(true) }
-    var expanded by rememberSaveable(title.id) { mutableStateOf(false) }
     var details by remember(title) { mutableStateOf(title) }
     var tab by rememberSaveable(title.sourceId, title.id, openChapters, readImmediately) { mutableStateOf(if (source.metadataOnly && readImmediately) MangaDetailTab.PROVIDERS else if (openChapters) MangaDetailTab.CHAPTERS else MangaDetailTab.OVERVIEW) }
     var chapterQuery by rememberSaveable(title.id) { mutableStateOf("") }
@@ -632,13 +632,20 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     val resume = chapters.firstOrNull { it.matchesSaved(saved?.chapterId) }
     val first = resume ?: chapters.lastOrNull()
     LaunchedEffect(readImmediately, first?.id) { if (readImmediately && first != null) onChapter(first, chapters) }
+    val detailListState = rememberLazyListState()
+    val device = LocalAppDeviceProfile.current
+    val bottomInset = LocalAppChromeBottomInset.current
+    val heroThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 100.dp.roundToPx() }
+    val overDetailHero = detailListState.firstVisibleItemIndex == 0 && detailListState.firstVisibleItemScrollOffset < heroThreshold
+    SideEffect { onHeroUnderBarsChanged(overDetailHero) }
+    val iconTint = if (overDetailHero) Color.White else MaterialTheme.colorScheme.onSurface
     Scaffold(modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = Color.Transparent,
-        topBar = { PageTitleBar("", leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") } }, trailing = { if (source.metadataOnly) IconButton(onClick = { val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://anilist.co/manga/${title.id}") }; runCatching { detailContext.startActivity(android.content.Intent.createChooser(share, title.title)) } }) { Icon(Icons.Default.Share, "Share title") } }) }) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+        topBar = { ScrollAwareTopBar { PageTitleBar("", modifier = if (overDetailHero) Modifier.chromeFade(true) else Modifier.browseHeaderGlass(null), leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = iconTint) } }, trailing = { if (source.metadataOnly) IconButton(onClick = { val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://anilist.co/manga/${title.id}") }; runCatching { detailContext.startActivity(android.content.Intent.createChooser(share, title.title)) } }) { Icon(Icons.Default.Share, "Share title", tint = iconTint) } }) } }) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(catalogueImage(details.largeCoverUrl ?: details.coverUrl), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
             val tablet = maxWidth >= 720.dp
             val hero: @Composable () -> Unit = {
-                MangaDetailHero(details, source)
+                MangaDetailHero(details, source, padding.calculateTopPadding())
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { onBookmark(saved?.bookmarked != true) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), colors = cinematicSecondaryButtonColors(), border = cinematicSecondaryButtonBorder(), shape = CircleShape) {
                         Icon(if (saved?.bookmarked == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(if (saved?.bookmarked == true) "In My List" else "My List", maxLines = 1)
@@ -706,12 +713,12 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
             }
-            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(state = detailListState, modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize(), contentPadding = PaddingValues(bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { hero() } }
-                if (tab == MangaDetailTab.OVERVIEW) { item { overview() }; if (source.metadataOnly) item { MangaTitleProviders(title, onProvider) } }
-                else if (tab == MangaDetailTab.PROVIDERS && source.metadataOnly) item { MangaTitleProviders(title, onProvider) }
+                if (tab == MangaDetailTab.OVERVIEW) item("details") { overview() }
+                if (source.metadataOnly && (tab == MangaDetailTab.OVERVIEW || tab == MangaDetailTab.PROVIDERS)) item("title-providers") { MangaTitleProviders(title, onProvider) }
                 else if (tab == MangaDetailTab.RELATED && source.metadataOnly) item { MangaRelatedTitles(title, onRelated) }
-                else {
+                else if (tab == MangaDetailTab.CHAPTERS) {
                     item { Box(Modifier.padding(horizontal = 16.dp)) { chapterHeader() } }
                     items(sorted, key = { it.id }) { entry -> Box(Modifier.padding(horizontal = 16.dp)) { chapterRow(entry) } }
                 }
