@@ -242,6 +242,12 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         confirmButton = { TextButton(onClick = { attribution = false }) { Text("Close") } })
     val title = selected
     val activeChapter = chapter
+    val journalReport = com.anilili.ui.journal.LocalJournalReport.current
+    val journalTitle = discoveryParent ?: title
+    SideEffect { journalReport(com.anilili.ui.journal.JournalContext(
+        title = journalTitle?.title.orEmpty(), episode = activeChapter?.let { it.chapterNumber ?: it.id }.orEmpty(),
+        artwork = journalTitle?.takeIf { it.sourceId == MangaDiscoverySource.ID }?.catalogueArtworkCandidates(false, true)?.firstOrNull(),
+        isManga = true, mangaKey = journalTitle?.identity())) }
     val titleSource = title?.let { entry -> registry.byId(entry.sourceId) }
     if (title != null && titleSource != null) {
         if (activeChapter != null) {
@@ -827,6 +833,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     val haptic = LocalHapticFeedback.current
     val pageBackground = when (background) { ReaderBackground.THEME -> MaterialTheme.colorScheme.background; ReaderBackground.LIGHT -> Color.White; ReaderBackground.DARK -> Color(0xFF17171C); ReaderBackground.BLACK -> Color.Black }
     val chromeInk = when (background) { ReaderBackground.LIGHT -> Color(0xFF20212A); ReaderBackground.DARK, ReaderBackground.BLACK -> Color.White; else -> MaterialTheme.colorScheme.onSurface }
+    val openJournal = com.anilili.ui.journal.LocalOpenJournal.current
     val chromeSurface = if (background == ReaderBackground.THEME) MaterialTheme.colorScheme.surface else pageBackground
     LaunchedEffect(background, ambient, fullscreen, awake) {
         prefs.edit().putString("background", background.name).putBoolean("ambient", ambient).putBoolean("fullscreen", fullscreen).putBoolean("awake", awake).apply()
@@ -857,6 +864,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     Text(title.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = chromeInk)
                     Text(chapter.label(), style = MaterialTheme.typography.labelMedium, color = chromeInk.copy(alpha = .75f))
                 }
+                IconButton(onClick = openJournal) { Icon(Icons.Default.Edit, "Open chapter journal", tint = chromeInk) }
                 IconButton(onClick = { chapterMenu = true }) { Icon(Icons.Default.List, "Select chapter", tint = chromeInk) }
                 IconButton(onClick = { fullscreen = !fullscreen; haptic.performHapticFeedback(HapticFeedbackType.LongPress); controls = !fullscreen; magnify = false }) { Icon(if (fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, "Fullscreen", tint = chromeInk) }
                 IconButton(onClick = { modeMenu = true }) { Icon(Icons.Default.Settings, "Reader settings", tint = chromeInk) }
