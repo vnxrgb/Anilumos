@@ -5,7 +5,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,8 +87,6 @@ import coil.compose.SubcomposeAsyncImage
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import okhttp3.Headers.Companion.toHeaders
-import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
-import me.saket.telephoto.zoomable.rememberZoomableImageState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
@@ -1189,6 +1192,7 @@ private fun MangaReaderSettings(mode: ReadingMode, background: ReaderBackground,
                         ReaderToggle("Reverse double pages", options.reverseSpread) { options.reverseSpread = it }
                         ReaderToggle("Animate page transitions", options.animate) { options.animate = it }
                     }
+                    Text("Pinch or double-tap to zoom. Swipe normally at 1× to turn pages or scroll.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ReaderChoices("Tap zones", ReaderTapZones.entries, options.zones, { it.label }) { options.zones = it }
                     ReaderToggle("Invert tap zones", options.invertZones) { options.invertZones = it }
                     Text("Side padding · ${options.padding.roundToInt()} dp", style = MaterialTheme.typography.titleSmall)
@@ -1248,82 +1252,80 @@ private fun <T> ReaderChoices(label: String, choices: List<T>, selected: T, name
     }
 }
 
-/** Paged reading delegates zoom and pan to Telephoto; vertical reading retains natural-height Coil pages. */
+/** All reading modes share zoom arbitration without blocking ordinary scrolling. */
 @Composable
 private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap: (Float, Float) -> Unit, magnifierActive: Boolean, options: ReaderPreferences, onLoaded: () -> Unit) {
-    if (page.decode != null) {
-        val context = LocalContext.current
-        val lowMemory = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
-        var zoom by remember(page) { mutableFloatStateOf(1f) }
-        var pan by remember(page) { mutableStateOf(Offset.Zero) }
-        var measured by remember(page) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-        val transformed = modifier.onSizeChanged { measured = it }
-            .then(if (fit && !magnifierActive) Modifier.pointerInput(page) {
-                detectTransformGestures { _, drag, scale, _ ->
-                    zoom = (zoom * scale).coerceIn(1f, 4f)
-                    val maxX = measured.width * (zoom - 1f) / 2f
-                    val maxY = measured.height * (zoom - 1f) / 2f
-                    pan = Offset((pan.x + drag.x).coerceIn(-maxX, maxX), (pan.y + drag.y).coerceIn(-maxY, maxY))
-                }
-            } else Modifier)
-            .pointerInput(page) { detectTapGestures { tap -> onTap(tap.x / measured.width.coerceAtLeast(1), tap.y / measured.height.coerceAtLeast(1)) } }
-            .drawWithContent {
-                if (!options.grayscale && !options.invert && options.warm == 0f) drawContent() else {
-                    val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(options.matrix()) }
-                    drawContext.canvas.saveLayer(Rect(Offset.Zero, size), paint)
-                    try { drawContent() } finally { drawContext.canvas.restore() }
-                }
-            }
-        Box(transformed.clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.Center) {
-            EnginePageBitmap(page, (if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y },
-                if (fit) options.scale.scale else ContentScale.FillWidth, if (lowMemory) 2048 else 3072, if (lowMemory) 4096 else 8192, onLoaded)
-        }
-        return
-    }
-    var retry by remember(page.imageUrl) { mutableIntStateOf(0) }
+    var zoom by remember(page) { mutableFloatStateOf(1f) }
+    var pan by remember(page) { mutableStateOf(Offset.Zero) }
+    var measured by remember(page) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val tap by rememberUpdatedState(onTap)
     val loaded by rememberUpdatedState(onLoaded)
     val context = LocalContext.current
-    val request = remember(context, page, retry) { ImageRequest.Builder(context).data(page.imageUrl).headers(page.headers.toHeaders()).build() }
-    var measured by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val imageModifier = modifier.then(Modifier.onSizeChanged { measured = it }).drawWithContent {
-        if (!options.grayscale && !options.invert && options.warm == 0f) drawContent() else {
-            val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(options.matrix()) }
-            drawContext.canvas.saveLayer(Rect(Offset.Zero, size), paint)
-            try { drawContent() } finally { drawContext.canvas.restore() }
-        }
+    LaunchedEffect(page, magnifierActive) { if (magnifierActive) { zoom = 1f; pan = Offset.Zero } }
+    fun applyZoom(next: Float, focus: Offset, drag: Offset) {
+        val old = zoom
+        val target = next.coerceIn(1f, 4f)
+        pan = Offset(
+            readerZoomAxis(pan.x, old, target, focus.x, measured.width.toFloat(), drag.x),
+            readerZoomAxis(pan.y, old, target, focus.y, measured.height.toFloat(), drag.y),
+        )
+        zoom = target
     }
-    val handleTap: (Offset) -> Unit = { offset -> tap(offset.x / measured.width.coerceAtLeast(1), offset.y / measured.height.coerceAtLeast(1)) }
-    key(page.imageUrl, retry) {
-        if (fit && !magnifierActive) {
-            val state = rememberZoomableImageState()
-            LaunchedEffect(state.isImageDisplayed) { if (state.isImageDisplayed) loaded() }
-            Box(imageModifier, contentAlignment = Alignment.Center) {
-                ZoomableAsyncImage(
-                    model = request,
-                    imageLoader = MangaNetwork.imageLoader(context),
-                    contentDescription = "Page ${page.index + 1}",
-                    modifier = Modifier.fillMaxSize(),
-                    state = state,
-                    onClick = { offset -> handleTap(offset) },
-                    contentScale = options.scale.scale,
-                )
-                if (!state.isImageDisplayed && !state.isPlaceholderDisplayed) {
-                    var timedOut by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { delay(15000); timedOut = true }
-                    if (timedOut) OutlinedButton(onClick = { retry++ }, colors = cinematicSecondaryButtonColors()) { Text("Retry page") }
-                    else CircularProgressIndicator()
+    // A page at its natural scale must not consume a one-finger swipe: Compose's parent
+    // pager or LazyColumn owns that gesture. Pinches and zoomed panning remain local.
+    val transforms = if (!magnifierActive) Modifier.pointerInput(page) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            var captured = false
+            var accumulated = Offset.Zero
+            do {
+                val event = awaitPointerEvent()
+                if (event.changes.any { it.isConsumed && it.position != it.previousPosition }) break
+                val count = event.changes.count { it.pressed }
+                if (count == 0) break
+                if (readerOwnsTransform(count, zoom)) {
+                    val drag = event.calculatePan()
+                    accumulated += drag
+                    if (count >= 2 || captured || accumulated.getDistance() > viewConfiguration.touchSlop) {
+                        captured = true
+                        val focus = event.calculateCentroid(useCurrent = false)
+                        if (focus != Offset.Unspecified) applyZoom(zoom * event.calculateZoom(), focus, drag)
+                        event.changes.forEach { if (it.position != it.previousPosition) it.consume() }
+                    }
                 }
+            } while (event.changes.any { it.pressed })
+        }
+    } else Modifier
+    val imageModifier = modifier.onSizeChanged { measured = it }.clipToBounds().then(transforms)
+        .pointerInput(page, magnifierActive) {
+            detectTapGestures(
+                onDoubleTap = if (magnifierActive) null else ({ point ->
+                    applyZoom(if (zoom > 1.001f) 1f else 2f, point, Offset.Zero)
+                }),
+                onTap = { point -> tap(point.x / measured.width.coerceAtLeast(1), point.y / measured.height.coerceAtLeast(1)) },
+            )
+        }
+        .drawWithContent {
+            if (!options.grayscale && !options.invert && options.warm == 0f) drawContent() else {
+                val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(options.matrix()) }
+                drawContext.canvas.saveLayer(Rect(Offset.Zero, size), paint)
+                try { drawContent() } finally { drawContext.canvas.restore() }
             }
+        }
+    val contentModifier = (if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+        .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y }
+    Box(imageModifier, contentAlignment = Alignment.Center) {
+        if (page.decode != null) {
+            val lowMemory = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
+            EnginePageBitmap(page, contentModifier, if (fit) options.scale.scale else ContentScale.FillWidth,
+                if (lowMemory) 2048 else 3072, if (lowMemory) 4096 else 8192, onLoaded)
         } else {
+            var retry by remember(page.imageUrl) { mutableIntStateOf(0) }
+            val request = remember(context, page, retry) { ImageRequest.Builder(context).data(page.imageUrl).headers(page.headers.toHeaders()).build() }
             SubcomposeAsyncImage(
-                model = request,
-                imageLoader = MangaNetwork.imageLoader(context),
-                onSuccess = { loaded() },
-                contentDescription = "Page ${page.index + 1}",
-                modifier = imageModifier.then(Modifier.pointerInput(Unit) { detectTapGestures(onTap = { handleTap(it) }) }),
-                contentScale = if (fit) options.scale.scale else ContentScale.FillWidth,
+                model = request, imageLoader = MangaNetwork.imageLoader(context),
+                onSuccess = { loaded() }, contentDescription = "Page ${page.index + 1}",
+                modifier = contentModifier, contentScale = if (fit) options.scale.scale else ContentScale.FillWidth,
                 loading = { Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
                 error = { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { Button(onClick = { retry++ }) { Text("Retry page") } } },
             )
