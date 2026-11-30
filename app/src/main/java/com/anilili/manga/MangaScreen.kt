@@ -295,7 +295,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         if (activeChapter != null) {
             SideEffect { onHeroUnderBarsChanged(false) }
             AppChromeTakeoverEffect()
-            val distinct = availableChapters.distinctBy { it.chapterNumber ?: it.id }
+            val distinct = if (openedFromDownloads) availableChapters.filter { it.language == activeChapter.language }.distinctBy { it.id } else availableChapters.distinctBy { it.chapterNumber ?: it.id }
             val index = distinct.indexOfFirst { it.id == activeChapter.id || it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
             MangaReader(title, activeChapter, titleSource, store, availableChapters, onBack = back,
                 onReaderBottomSpace = { readerBottomSpace = it },
@@ -820,7 +820,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
         }
     }
     val chapterRow: @Composable (MangaChapter) -> Unit = { entry ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (selecting) { selection = if (entry.id in selection) selection - entry.id else if (selection.size < 10) selection + entry.id else selection } else onChapter(entry, chapters) }.padding(vertical = 12.dp, horizontal = 8.dp),
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (selecting) { if (eligibleOfflineChapter(entry) && downloads.none { it.key == offlineChapterKey(entry) && it.state == OfflineState.COMPLETE }) selection = if (entry.id in selection) selection - entry.id else if (selection.size < 10) selection + entry.id else selection } else onChapter(entry, chapters) }.padding(vertical = 12.dp, horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(listOf(entry.label(), entry.title.takeUnless { it.equals(entry.label(), true) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1014,7 +1014,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     var position by remember(chapter.id) { mutableIntStateOf(store.saved(title)?.takeIf { chapter.matchesSaved(it.chapterId) }?.page ?: 0) }
     LaunchedEffect(chapter.id, retry) {
         loading = true; error = null
-        resultOf { val local = offlineStore?.let { localStore -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { localStore.pages(offlineChapterKey(chapter)) } }.orEmpty(); if (local.isNotEmpty()) local else source.pages(chapter.id) }.onSuccess { pages = it; if (it.isNotEmpty()) position = position.coerceIn(0, it.lastIndex) }.onFailure { error = healthError(it) }
+        resultOf { val local = offlineStore?.let { localStore -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { localStore.pages(offlineChapterKey(chapter)) } }.orEmpty(); if (local.isNotEmpty()) local else if (source is DownloadedMangaSource) error("Downloaded files missing. Re-download the chapter.") else source.pages(chapter.id) }.onSuccess { pages = it; if (it.isNotEmpty()) position = position.coerceIn(0, it.lastIndex) }.onFailure { error = healthError(it) }
         loading = false
     }
     if (chapterMenu) MangaChapterPicker(chapters, chapter, store, title, onDismiss = { chapterMenu = false }, onSelect = { chapterMenu = false; onChapter(it) })
