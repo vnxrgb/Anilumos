@@ -273,10 +273,12 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val activeChapter = chapter
     val journalReport = com.anilili.ui.journal.LocalJournalReport.current
     val journalTitle = discoveryParent ?: title?.let { store.linkedCatalogue(it) ?: it }
+    var readerBottomSpace by remember(activeChapter != null) { mutableStateOf(128.dp) }
     SideEffect { journalReport(com.anilili.ui.journal.JournalContext(
         title = journalTitle?.title.orEmpty(), episode = activeChapter?.let { it.chapterNumber ?: it.id }.orEmpty(),
         artwork = journalTitle?.takeIf { it.sourceId == MangaDiscoverySource.ID }?.catalogueArtworkCandidates(false, true)?.firstOrNull(),
-        isManga = true, mangaKey = journalTitle?.identity())) }
+        isManga = true, mangaKey = journalTitle?.identity(),
+        readerBottomSpace = readerBottomSpace.takeIf { activeChapter != null })) }
     val titleSource = title?.let { entry -> registry.byId(entry.sourceId) }
     if (title != null && titleSource != null) {
         if (activeChapter != null) {
@@ -285,6 +287,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             val distinct = availableChapters.distinctBy { it.chapterNumber ?: it.id }
             val index = distinct.indexOfFirst { it.id == activeChapter.id || it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
             MangaReader(title, activeChapter, titleSource, store, availableChapters, onBack = back,
+                onReaderBottomSpace = { readerBottomSpace = it },
                 onFinished = { val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null && tracking != null) scope.launch { resultOf { tracking.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure { android.widget.Toast.makeText(healthContext, "Chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show() } } },
                 onChapter = { chapter = it },
                 previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
@@ -858,7 +861,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaSource, store: MangaReadingStore, chapters: List<MangaChapter>, onBack: () -> Unit, onFinished: () -> Unit, onChapter: (MangaChapter) -> Unit, previousChapter: (() -> Unit)? = null, nextChapter: (() -> Unit)? = null) {
+private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaSource, store: MangaReadingStore, chapters: List<MangaChapter>, onBack: () -> Unit, onFinished: () -> Unit, onReaderBottomSpace: (androidx.compose.ui.unit.Dp) -> Unit, onChapter: (MangaChapter) -> Unit, previousChapter: (() -> Unit)? = null, nextChapter: (() -> Unit)? = null) {
     var pages by remember(chapter.id) { mutableStateOf<List<MangaPage>>(emptyList()) }
     var loading by remember(chapter.id) { mutableStateOf(true) }
     var error by remember(chapter.id) { mutableStateOf<String?>(null) }
@@ -903,6 +906,13 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     val pageBackground = when (background) { ReaderBackground.THEME -> MaterialTheme.colorScheme.background; ReaderBackground.LIGHT -> Color.White; ReaderBackground.DARK -> Color(0xFF17171C); ReaderBackground.BLACK -> Color.Black }
     val chromeInk = when (background) { ReaderBackground.LIGHT -> Color(0xFF20212A); ReaderBackground.DARK, ReaderBackground.BLACK -> Color.White; else -> MaterialTheme.colorScheme.onSurface }
     val openJournal = com.anilili.ui.journal.LocalOpenJournal.current
+    val floatingJournalEnabled by com.anilili.data.journal.JournalStore.floatingEnabled.collectAsState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var measuredPanelHeight by remember { mutableStateOf(0.dp) }
+    val reserve = if (!loading && error == null && pages.isNotEmpty()) {
+        maxOf(measuredPanelHeight, if (controls) 120.dp else 0.dp) + 8.dp
+    } else 8.dp
+    SideEffect { onReaderBottomSpace(reserve) }
     val chromeSurface = if (background == ReaderBackground.THEME) MaterialTheme.colorScheme.surface else pageBackground
     LaunchedEffect(background, ambient, fullscreen, awake) {
         prefs.edit().putString("background", background.name).putBoolean("ambient", ambient).putBoolean("fullscreen", fullscreen).putBoolean("awake", awake).apply()
@@ -933,7 +943,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     Text(title.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = chromeInk)
                     Text(chapter.label(), style = MaterialTheme.typography.labelMedium, color = chromeInk.copy(alpha = .75f))
                 }
-                IconButton(onClick = openJournal) { Icon(Icons.Default.Edit, "Open chapter journal", tint = chromeInk) }
+                // Only retain a toolbar entry point when the user explicitly disables the floating journal.
+                if (!floatingJournalEnabled) IconButton(onClick = openJournal) { Icon(Icons.Default.Edit, "Open chapter journal", tint = chromeInk) }
                 IconButton(onClick = { chapterMenu = true }) { Icon(Icons.Default.List, "Select chapter", tint = chromeInk) }
                 IconButton(onClick = { fullscreen = !fullscreen; haptic.performHapticFeedback(HapticFeedbackType.LongPress); controls = !fullscreen; magnify = false }) { Icon(if (fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, "Fullscreen", tint = chromeInk) }
                 IconButton(onClick = { modeMenu = true }) { Icon(Icons.Default.Settings, "Reader settings", tint = chromeInk) }
@@ -1033,7 +1044,9 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 if (options.pageNumber && !controls) Text("${position + 1} / ${pages.size}", color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = .65f)).padding(horizontal = 9.dp, vertical = 3.dp))
 
             }
-            AnimatedVisibility(visible = controls) {
+            AnimatedVisibility(visible = controls, modifier = Modifier.onSizeChanged { size ->
+                measuredPanelHeight = with(density) { size.height.toDp() }
+            }) {
                 val panel = Color(0xFF16171C)
                 val ink = Color.White
                 Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
