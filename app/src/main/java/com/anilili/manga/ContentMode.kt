@@ -28,7 +28,7 @@ import com.anilili.ui.dialogs.popupGlass
 import com.anilili.ui.dialogs.rememberPopupBackdrop
 
 enum class ContentMode { ANIME, MANGA }
-enum class MangaSection { HOME, BROWSE, LIBRARY }
+enum class MangaSection { HOME, BROWSE, LIBRARY, DOWNLOADS }
 
 val LocalContentMode = staticCompositionLocalOf { ContentMode.ANIME }
 val LocalSelectContentMode = staticCompositionLocalOf<(ContentMode) -> Unit> { {} }
