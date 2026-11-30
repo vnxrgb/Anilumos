@@ -36,6 +36,8 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
     private val root = File(app.noBackupFilesDir, "manga_offline/" + profileKey)
     private fun dir(number: Int): File { require(number in 1..250); return File(root, number.toString()) }
     private fun page(number: Int, index: Int): File { require(index in 0..100); return File(dir(number), "page-" + index.toString().padStart(3, '0') + ".jpg") }
+    fun wifiOnly(): Boolean = prefs.getBoolean("wifi_only", true)
+    fun setWifiOnly(value: Boolean) { prefs.edit().putBoolean("wifi_only", value).apply() }
     fun read(number: Int): OfflineChapter? = synchronized(lock) {
         require(number in 1..250)
         runCatching {
