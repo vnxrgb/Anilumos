@@ -37,6 +37,18 @@ class PageDeliveryTest {
         )
         cases.forEach { it.use { r -> assertTrue(runCatching { PageDelivery.readImage(r) }.exceptionOrNull() is IOException) } }
     }
+    @Test fun retryableNetworkFailuresRetainHostname() {
+        val failure = PageDelivery.withImageHost(java.net.ConnectException("private path"), "cdn.example.org") as ProviderCompatibilityException
+        assertEquals("CONNECTION_FAILURE", failure.reason)
+        assertEquals("cdn.example.org", failure.candidateHost)
+        assertTrue(PageDelivery.retryable(failure))
+        assertFalse(failure.message.orEmpty().contains("private path"))
+        val tls = PageDelivery.withImageHost(javax.net.ssl.SSLException("private"), "cdn.example.org")
+        assertFalse(PageDelivery.retryable(tls))
+        val access = ProviderAccessException(403)
+        assertSame(access, PageDelivery.withImageHost(access, "cdn.example.org"))
+        assertFalse(PageDelivery.retryable(access))
+    }
     @Test fun redirectsStayOnReviewedOrigin() {
         val scope = SourceScope("FIXTURE", setOf("example.org", "cdn.example.org"))
         val from = "https://example.org/page".toHttpUrl()
