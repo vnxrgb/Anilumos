@@ -54,7 +54,15 @@ internal object ProviderDiagnosticJournal {
         val next = JSONArray()
         // Reserve half the history for failures, so scrolling successful pages doesn't erase them.
         val all = (0 until prior.length()).mapNotNull { prior.optJSONObject(it) } + event
-        val failures = all.filter { it.optString("outcome") == "FAIL" }.takeLast(LIMIT / 2)
+        // Coalesce identical failures instead of letting one broken CDN evict every other provider.
+        val failures = all.filter { it.optString("outcome") == "FAIL" }
+            .groupBy { item -> listOf("provider", "revision", "build", "operation", "reason", "failureStage", "host", "http", "imageFormat", "transform").map { item.optString(it) } }
+            .values.map { group ->
+                val latest = group.last()
+                latest.put("occurrences", group.sumOf { it.optLong("occurrences", 1L).coerceIn(1L, 1000000L) }.coerceAtMost(1000000L))
+                latest.put("firstSeen", group.minOf { it.optLong("firstSeen", it.optLong("time")) })
+                latest
+            }.sortedBy { it.optLong("time") }.takeLast(LIMIT / 2)
         val others = all.filter { it.optString("outcome") != "FAIL" }.takeLast(LIMIT / 2)
         (failures + others).sortedBy { it.optLong("time") }.forEach { next.put(it) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("events", next.toString()).apply()
