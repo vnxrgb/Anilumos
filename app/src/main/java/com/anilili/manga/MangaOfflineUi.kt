@@ -2,6 +2,14 @@ package com.anilili.manga
 
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.activity.compose.BackHandler
+import com.anilili.ui.components.PageSearch
+import com.anilili.ui.components.PageFilterPill
+import com.anilili.ui.components.PageFilterOption
+import com.anilili.ui.components.PageFilterRow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,96 +69,123 @@ internal fun MangaOfflineLibrary(store: MangaOfflineStore, onBrowse: () -> Unit,
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
     val entries by rememberOfflineEntries(store)
-    val complete = entries.filter { it.state == OfflineState.COMPLETE }
-    val active = entries.filter { it.state != OfflineState.COMPLETE }
+    val groups = entries.groupBy { it.manga.sourceId to it.manga.id }
+    var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("All downloads") }
+    var language by remember { mutableStateOf<String?>(null) }
+    var sort by remember { mutableStateOf("Title") }
+    var settings by remember { mutableStateOf(false) }
     var wifi by remember(store) { mutableStateOf(store.wifiOnly()) }
     var autoNext by remember(store) { mutableStateOf(store.autoNext()) }
-    var delete by remember { mutableStateOf<OfflineChapter?>(null) }
-    var deleteAll by remember { mutableStateOf(false) }
-    var collapsed by remember { mutableStateOf<Set<Pair<String, String>>>(emptySet()) }
-    delete?.let { row ->
-        AlertDialog(onDismissRequest = { delete = null }, title = { Text(if (row.state == OfflineState.COMPLETE) "Delete chapter?" else "Cancel download?") },
-            text = { Text("This removes the saved pages for Chapter ${row.number}. Reading history and journal notes are kept.") },
-            confirmButton = { TextButton(onClick = { deleteMangaOffline(context, store, row.key); delete = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { delete = null }) { Text("Keep") } })
+    var delete by remember { mutableStateOf<List<OfflineChapter>?>(null) }
+    val running = entries.filter { it.state == OfflineState.QUEUED || it.state == OfflineState.DOWNLOADING }
+    val paused = entries.filter { it.state == OfflineState.PAUSED }
+    val failed = entries.filter { it.state == OfflineState.FAILED }
+    val detail = groups[selected]
+    val languages = entries.map { it.chapter().language }.distinct().sorted()
+    val visible = groups.values.filter { rows ->
+        rows.first().manga.title.contains(query, true) && rows.any { row ->
+            (language == null || row.chapter().language == language) && when (filter) {
+                "Downloaded" -> row.state == OfflineState.COMPLETE
+                "Active" -> row in running
+                "Paused" -> row in paused
+                "Need attention" -> row in failed
+                else -> true
+            }
+        }
+    }.let { rows -> if (sort == "Size") rows.sortedByDescending { it.sumOf { row -> row.bytes } } else rows.sortedBy { it.first().manga.title.lowercase() } }
+    fun size(rows: List<OfflineChapter>) = Formatter.formatFileSize(context, rows.sumOf { it.bytes })
+    fun count(rows: List<OfflineChapter>) = "${rows.count { it.state == OfflineState.COMPLETE }} chapters"
+    BackHandler(selected != null) { selected = null }
+    LaunchedEffect(detail, selected) { if (selected != null && detail == null) selected = null }
+    delete?.let { rows ->
+        AlertDialog(onDismissRequest = { delete = null }, title = { Text(if (rows.size == 1) "Remove chapter download?" else "Remove downloads?") },
+            text = { Text("Offline files and queued downloads will be removed. Reading history and notes are kept.") },
+            confirmButton = { TextButton(onClick = { rows.forEach { deleteMangaOffline(context, store, it.key) }; delete = null }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } })
     }
-    if (deleteAll) AlertDialog(onDismissRequest = { deleteAll = false }, title = { Text("Delete all manga downloads?") },
-        text = { Text("Only offline files and the download queue are removed.") }, confirmButton = { TextButton(onClick = { entries.forEach { deleteMangaOffline(context, store, it.key) }; deleteAll = false }) { Text("Delete all") } },
-        dismissButton = { TextButton(onClick = { deleteAll = false }) { Text("Cancel") } })
+    if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Download settings") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(size(entries) + " used · " + Formatter.formatFileSize(context, DownloadStorage.freeBytes(context)) + " available")
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Wi-Fi only", Modifier.weight(1f)); Switch(wifi, { wifi = it; store.setWifiOnly(it) }) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Smart download next chapter", Modifier.weight(1f)); Switch(autoNext, { autoNext = it; store.setAutoNext(it) }) }
+            TextButton(onClick = { settings = false; onBrowse() }) { Text("Browse Pepper & Carrot") }
+            Text("David Revoy and contributors · CC BY 4.0", style = MaterialTheme.typography.labelSmall)
+            TextButton(onClick = { settings = false; delete = entries }, enabled = entries.isNotEmpty()) { Text("Remove all downloads", color = MaterialTheme.colorScheme.error) }
+        } }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
     Scaffold(modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = { PageTitleBar("Downloads", subtitle = "Manga · Offline library", trailing = {
-            IconButton(onClick = { deleteAll = true }, enabled = entries.isNotEmpty()) { Icon(Icons.Default.DeleteOutline, "Delete all downloads") }
-        }) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = com.anilili.ui.components.LocalAppChromeBottomInset.current + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(Formatter.formatFileSize(context, entries.sumOf { it.bytes }) + " used", style = MaterialTheme.typography.titleMedium)
-                    Text(Formatter.formatFileSize(context, DownloadStorage.freeBytes(context)) + " available", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Wi-Fi only", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = wifi, onCheckedChange = { wifi = it; store.setWifiOnly(it) })
+        topBar = {
+            if (detail != null) PageTitleBar(detail.first().manga.title, subtitle = count(detail) + " · " + size(detail),
+                leading = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Back") } })
+            else PageTitleBar("Downloads", subtitle = "${groups.size} manga · " + count(entries) + " · " + size(entries),
+                trailing = { IconButton(onClick = { settings = true }) { Icon(Icons.Default.Settings, "Download settings") } })
+        }) { padding ->
+        val insets = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = com.anilili.ui.components.LocalAppChromeBottomInset.current + 24.dp)
+        if (detail != null) LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = insets, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(detail, key = { it.key }) { row ->
+                Row(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(20.dp)).clickable(enabled = row.state == OfflineState.COMPLETE) {
+                    if (store.completedFiles(row.key).isNotEmpty()) onRead(row, detail.filter { store.completedFiles(it.key).isNotEmpty() }.map { it.chapter() })
+                    else android.widget.Toast.makeText(context, "Files missing. Delete and download again.", android.widget.Toast.LENGTH_SHORT).show()
+                }.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MangaArtwork(row.manga, Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val label = row.chapter().chapterNumber?.let { "Chapter $it" } ?: row.title.ifBlank { "Special chapter" }
+                        Text(label, style = MaterialTheme.typography.titleSmall)
+                        if (row.title.isNotBlank() && !row.title.equals(label, true) && row.title != row.number) Text(row.title, style = MaterialTheme.typography.labelMedium)
+                        Text(listOf(row.chapter().language.uppercase(), row.chapter().scanlationGroups.joinToString(", ")).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                        Text(row.label() + " · " + size(listOf(row)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (row.state != OfflineState.COMPLETE && row.total > 0) LinearProgressIndicator(progress = { (row.done.toFloat() / row.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        if (row.state == OfflineState.COMPLETE) Text("${row.total} pages", style = MaterialTheme.typography.labelSmall)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Smart download next chapter", style = MaterialTheme.typography.bodyMedium)
-                            Text("Only after finishing an eligible chapter", style = MaterialTheme.typography.labelSmall)
+                    OfflineChapterAction(row.manga, row.chapter(), store, row, wifi)
+                    IconButton(onClick = { delete = listOf(row) }) { Icon(Icons.Default.DeleteOutline, "Remove chapter") }
+                }
+            }
+            item { TextButton(onClick = { delete = detail }) { Icon(Icons.Default.DeleteOutline, null); Spacer(Modifier.width(8.dp)); Text("Remove all chapters") } }
+        } else LazyVerticalGrid(columns = GridCells.Adaptive(device.gridMinWidth), modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = insets, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(20.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Download queue", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); Icon(Icons.Default.Download, null) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                        listOf("Active" to running.size, "Paused" to paused.size, "Need attention" to failed.size).forEach { (label, number) ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(number.toString(), style = MaterialTheme.typography.headlineMedium); Text(label, style = MaterialTheme.typography.labelMedium) }
                         }
-                        Switch(checked = autoNext, onCheckedChange = { autoNext = it; store.setAutoNext(it) })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (running.isNotEmpty()) OutlinedButton(onClick = { running.forEach { pauseMangaOffline(context, store, it.key) } }) { Icon(Icons.Default.Pause, null); Text("Pause all") }
+                        if (paused.isNotEmpty() || failed.isNotEmpty()) OutlinedButton(onClick = { (paused + failed).forEach { requestOffline(context, store, it.manga, it.chapter(), wifi) } }) { Icon(Icons.Default.PlayArrow, null); Text("Resume / retry") }
                     }
                 }
             }
-            item {
-                OutlinedButton(onClick = onBrowse, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.MenuBook, null); Spacer(Modifier.width(8.dp)); Text("Browse Pepper & Carrot") }
-                Text("Openly licensed by David Revoy and contributors · CC BY 4.0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (active.isNotEmpty()) item { Text("Download queue", style = MaterialTheme.typography.titleLarge) }
-            items(active, key = { "queue-" + it.key }) { row ->
-                Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("${row.manga.title} · Chapter ${row.number}", style = MaterialTheme.typography.titleSmall)
-                            Text(row.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        OfflineChapterAction(row.manga, row.chapter(), store, row, wifi)
-                        IconButton(onClick = { delete = row }) { Icon(Icons.Default.Close, "Cancel download") }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PageSearch(value = query, onValueChange = { query = it }, placeholder = "Search downloads", clearLabel = "Clear search", resultSummary = "${visible.size} manga")
+                    PageFilterRow {
+                        PageFilterPill(filter, listOf("All downloads", "Downloaded", "Active", "Paused", "Need attention").map { PageFilterOption(it, it) }, { filter = it ?: "All downloads" }, Modifier.weight(1f))
+                        PageFilterPill(language?.uppercase() ?: "Any language", listOf(PageFilterOption(null, "Any language")) + languages.map { PageFilterOption(it, it.uppercase()) }, { language = it }, Modifier.weight(1f))
+                        IconButton(onClick = { sort = if (sort == "Title") "Size" else "Title" }) { Icon(Icons.Default.Sort, "Sort by $sort") }
                     }
-                    if (row.total > 0) LinearProgressIndicator(progress = { (row.done.toFloat() / row.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    if (visible.isEmpty()) Text("No matching downloads", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            item { Text("Downloaded", style = MaterialTheme.typography.titleLarge) }
-            if (complete.isEmpty()) item { Text("No offline chapters yet. Download a chapter from the chapter list.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            complete.groupBy { it.manga.sourceId to it.manga.id }.forEach { (groupKey, rows) ->
-                val groupId = rows.first().key
-                val expanded = groupKey !in collapsed
-                item("group-" + groupId) {
-                    Row(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(18.dp)).clickable {
-                        collapsed = if (expanded) collapsed + groupKey else collapsed - groupKey
-                    }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.MenuBook, null)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(rows.first().manga.title, style = MaterialTheme.typography.titleMedium)
-                            Text(rows.first().manga.sourceId.substringAfter("engine:").replace('_', ' '), style = MaterialTheme.typography.labelSmall)
-                            Text("${rows.size} chapters · " + Formatter.formatFileSize(context, rows.sumOf { it.bytes }), style = MaterialTheme.typography.labelMedium)
+            items(visible, key = { it.first().manga.sourceId + ":" + it.first().manga.id }) { rows ->
+                val manga = rows.first().manga
+                Column(Modifier.fillMaxWidth().clickable { selected = manga.sourceId to manga.id }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp))) {
+                        MangaArtwork(manga, Modifier.fillMaxSize())
+                        Surface(Modifier.align(Alignment.TopStart).padding(6.dp), shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = .75f)) {
+                            Text("${rows.count { it.state == OfflineState.COMPLETE }} ch", Modifier.padding(6.dp), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
                         }
-                        Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "Show downloaded chapters")
-                    }
-                }
-                if (expanded) items(rows, key = { "complete-" + it.key }) { row ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        if (store.completedFiles(row.key).isNotEmpty()) onRead(row, rows.filter { store.completedFiles(it.key).isNotEmpty() }.map { it.chapter() })
-                        else android.widget.Toast.makeText(context, "Files missing. Delete and download again.", android.widget.Toast.LENGTH_SHORT).show()
-                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CheckCircle, "Downloaded", tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Chapter ${row.number} · ${row.title}", style = MaterialTheme.typography.titleSmall)
-                            Text("${row.total} pages · " + Formatter.formatFileSize(context, row.bytes), style = MaterialTheme.typography.labelSmall)
+                        Surface(Modifier.align(Alignment.BottomStart).padding(6.dp), shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = .75f)) {
+                            Text(size(rows), Modifier.padding(6.dp), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
                         }
-                        IconButton(onClick = { delete = row }) { Icon(Icons.Default.DeleteOutline, "Delete downloaded chapter") }
+                        IconButton(onClick = { delete = rows }, modifier = Modifier.align(Alignment.TopEnd)) { Surface(shape = RoundedCornerShape(20.dp), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = .75f)) { Icon(Icons.Default.DeleteOutline, "Remove title downloads", Modifier.padding(8.dp), tint = androidx.compose.ui.graphics.Color.White) } }
+                        val pending = rows.count { it.state != OfflineState.COMPLETE }
+                        if (pending > 0) Surface(Modifier.align(Alignment.BottomEnd).padding(6.dp), shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = .75f)) { Text("↓ $pending", Modifier.padding(6.dp), color = androidx.compose.ui.graphics.Color.White) }
                     }
+                    Text(manga.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
