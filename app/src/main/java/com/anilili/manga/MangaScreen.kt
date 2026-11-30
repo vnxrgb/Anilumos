@@ -189,6 +189,15 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             dismissButton = { TextButton(onClick = { store.setCategory(entry, null); collectionGeneration++; collectionEdit = null }) { Text("Remove") } })
     }
     val scope = rememberCoroutineScope()
+    val aniToken by com.anilili.data.auth.AuthManager.token.collectAsState()
+    val malLoggedIn by com.anilili.data.auth.MalAuthManager.loggedIn.collectAsState()
+    val account = if (aniToken != null) com.anilili.data.auth.AccountService.ANILIST else if (malLoggedIn) com.anilili.data.auth.AccountService.MAL else null
+    val tracking = remember(account, aniToken, profile) { account?.let { MangaAccountTracking(it, profile) } }
+    var accountDialog by remember(tracking) { mutableStateOf(false) }
+    var accountTitle by remember(tracking) { mutableStateOf<MangaTitle?>(null) }
+    if (accountDialog && account != null && tracking != null) MangaAccountDialog(account, tracking, accountTitle,
+        onDismiss = { accountDialog = false }, onOpen = { entry -> accountDialog = false; readImmediately = false; selected = entry },
+        onImport = { titles -> titles.forEach { store.bookmark(it, true) }; saved = store.all(); accountDialog = false })
     var importBusy by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     val importArchive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -243,7 +252,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val title = selected
     val activeChapter = chapter
     val journalReport = com.anilili.ui.journal.LocalJournalReport.current
-    val journalTitle = discoveryParent ?: title
+    val journalTitle = discoveryParent ?: title?.let { store.linkedCatalogue(it) ?: it }
     SideEffect { journalReport(com.anilili.ui.journal.JournalContext(
         title = journalTitle?.title.orEmpty(), episode = activeChapter?.let { it.chapterNumber ?: it.id }.orEmpty(),
         artwork = journalTitle?.takeIf { it.sourceId == MangaDiscoverySource.ID }?.catalogueArtworkCandidates(false, true)?.firstOrNull(),
@@ -256,6 +265,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             val distinct = availableChapters.distinctBy { it.chapterNumber ?: it.id }
             val index = distinct.indexOfFirst { it.id == activeChapter.id || it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
             MangaReader(title, activeChapter, titleSource, store, availableChapters, onBack = back,
+                onFinished = { val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null && tracking != null) scope.launch { resultOf { tracking.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure { android.widget.Toast.makeText(healthContext, "Chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show() } } },
                 onChapter = { chapter = it },
                 previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
                 nextChapter = distinct.getOrNull(index - 1)?.let { entry -> { chapter = entry } })
@@ -263,7 +273,8 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             MangaDetails(title, titleSource, store, saved.firstOrNull { it.title.identity() == title.identity() }, readImmediately, openChapters = discoveryParent != null, onBack = back,
                 onBookmark = { value -> store.bookmark(title, value); saved = store.all() },
                 onChapter = { entry, entries -> readImmediately = false; availableChapters = entries; chapter = entry },
-                onProvider = { entry -> discoveryParent = title; readImmediately = false; selected = entry },
+                onProvider = { entry -> store.linkCatalogue(entry, title); discoveryParent = title; readImmediately = false; selected = entry },
+                onTrack = if (tracking != null && title.sourceId == MangaDiscoverySource.ID) { { accountTitle = title; accountDialog = true } } else null,
                 onRelated = { entry -> discoveryParent = null; readImmediately = false; selected = entry }, onHeroUnderBarsChanged = onHeroUnderBarsChanged)
         }
         return
@@ -324,6 +335,9 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                             onDetails = { readImmediately = false; selected = it },
                             onRead = { readImmediately = true; selected = it }, onActive = { activeHero = it })
                     }
+                }
+                if (library && account != null) item("account-manga-list") {
+                    OutlinedButton(onClick = { accountTitle = null; accountDialog = true }, modifier = Modifier.fillMaxWidth()) { Text(account.label + " manga list") }
                 }
                 if (browse || library) item("search") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -647,7 +661,7 @@ private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: ()
 }
 
 @Composable
-private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit, onRelated: (MangaTitle) -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit) {
+private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit, onTrack: (() -> Unit)?, onRelated: (MangaTitle) -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val detailContext = LocalContext.current
     var linkError by remember { mutableStateOf(false) }
@@ -719,6 +733,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                         Icon(Icons.Default.Book, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(if (source.metadataOnly) "Read Now" else if (resume != null) "Continue" else "Read Now", maxLines = 1)
                     }
                 }
+                if (onTrack != null) TextButton(onClick = onTrack, modifier = Modifier.fillMaxWidth()) { Text("Account tracking") }
                 if (saved != null && saved.chapterId != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val progress = if (saved.pageCount > 0) ((saved.page + 1f) / saved.pageCount).coerceIn(0f, 1f) else 0f
                     Row(verticalAlignment = Alignment.CenterVertically) { Text(saved.readLabel(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text("${(progress * 100).toInt()}%", color = MaterialTheme.colorScheme.primary) }
@@ -789,7 +804,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaSource, store: MangaReadingStore, chapters: List<MangaChapter>, onBack: () -> Unit, onChapter: (MangaChapter) -> Unit, previousChapter: (() -> Unit)? = null, nextChapter: (() -> Unit)? = null) {
+private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaSource, store: MangaReadingStore, chapters: List<MangaChapter>, onBack: () -> Unit, onFinished: () -> Unit, onChapter: (MangaChapter) -> Unit, previousChapter: (() -> Unit)? = null, nextChapter: (() -> Unit)? = null) {
     var pages by remember(chapter.id) { mutableStateOf<List<MangaPage>>(emptyList()) }
     var loading by remember(chapter.id) { mutableStateOf(true) }
     var error by remember(chapter.id) { mutableStateOf<String?>(null) }
@@ -989,7 +1004,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) IconButton(onClick = { magnify = !magnify }) { Icon(Icons.Default.ZoomIn, "Magnifier", tint = if (magnify) MaterialTheme.colorScheme.primaryContainer else ink) }
                             if (options.pageBookmarkShortcut) IconButton(onClick = { val add = position !in pageBookmarks; store.bookmarkPage(title, chapter.id, position, add); pageBookmarks = if (add) pageBookmarks + position else pageBookmarks - position }) { Icon(if (position in pageBookmarks) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, "Bookmark page") }
                             if (options.bookmarkShortcut) IconButton(onClick = toggleBookmark) { Icon(if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, "Chapter bookmark") }
-                            IconButton(enabled = nextChapter != null, onClick = { nextChapter?.invoke() }) { Icon(Icons.Default.SkipNext, "Next chapter") }
+                            IconButton(enabled = nextChapter != null, onClick = { if (!options.incognito && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))) onFinished(); nextChapter?.invoke() }) { Icon(Icons.Default.SkipNext, "Next chapter") }
+                            if (nextChapter == null && !options.incognito && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))) IconButton(onClick = onFinished) { Icon(Icons.Default.Check, "Mark chapter finished") }
                         }
                         if (magnify) Text("Touch and hold, then drag to magnify · swipe normally to read", color = ink.copy(alpha = .8f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(6.dp))
                     }
