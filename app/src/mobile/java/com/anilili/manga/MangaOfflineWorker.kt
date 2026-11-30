@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 internal fun mangaOfflineSupported(): Boolean = true
 private fun workName(key: String, number: Int) = "manga-offline-" + key + "-" + number
 internal fun scheduleMangaOffline(context: Context, store: MangaOfflineStore, chapter: MangaChapter, wifi: Boolean) {
+    val prior = store.read(chapter.id.toInt())
     val entry = store.queue(chapter, wifi)
     if (entry.state !in setOf(OfflineState.QUEUED, OfflineState.DOWNLOADING)) return
     val request = OneTimeWorkRequestBuilder<MangaOfflineWorker>()
@@ -27,7 +28,7 @@ internal fun scheduleMangaOffline(context: Context, store: MangaOfflineStore, ch
         .setConstraints(Constraints.Builder().setRequiredNetworkType(if (entry.wifi) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
         .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
         .build()
-    WorkManager.getInstance(context).enqueueUniqueWork(workName(store.profileKey, entry.number), ExistingWorkPolicy.KEEP, request)
+    WorkManager.getInstance(context).enqueueUniqueWork(workName(store.profileKey, entry.number), if (prior?.token == entry.token) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, request)
 }
 internal fun pauseMangaOffline(context: Context, store: MangaOfflineStore, number: Int) {
     store.pause(number)
@@ -66,7 +67,7 @@ class MangaOfflineWorker(context: Context, params: WorkerParameters) : Coroutine
             try {
                 store.update(number, token) { it.copy(state = OfflineState.DOWNLOADING, error = "") }
                 setForeground(notification(number, 0, 0))
-                OpenComicReader.open().use { reader ->
+                OpenComicReader.open(probe = false).use { reader ->
                     val episode = reader.episodes.singleOrNull { it.number == number } ?: error("Chapter is no longer listed by the publisher")
                     require(episode.pageCount in 1..101)
                     var bytes = 0L
