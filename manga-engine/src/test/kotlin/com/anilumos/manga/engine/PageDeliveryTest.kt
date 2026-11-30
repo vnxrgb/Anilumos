@@ -20,6 +20,13 @@ class PageDeliveryTest {
         val bytes = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS1sAAAAASUVORK5CYII=")
         response(bytes, "image/png").use { assertArrayEquals(bytes, PageDelivery.readImage(it)) }
     }
+    @Test fun supportedImageMislabeledAsJpegIsAccepted() {
+        val bytes = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS1sAAAAASUVORK5CYII=")
+        response(bytes, "image/jpeg").use { assertArrayEquals(bytes, PageDelivery.readImage(it)) }
+        response("<html>error</html>".toByteArray(), "image/jpeg").use {
+            assertThrows(ProviderCompatibilityException::class.java) { PageDelivery.readImage(it) }
+        }
+    }
     @Test fun htmlEmptyRedirectAndOversizedBodiesAreRejected() {
         val cases = listOf(
             response(byteArrayOf(1), "text/html"),
