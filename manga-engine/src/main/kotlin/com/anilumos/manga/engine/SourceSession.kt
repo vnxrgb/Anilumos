@@ -44,11 +44,7 @@ internal class SourceSession(private val scope: SourceScope, cacheDirectory: Fil
     val cookies = ScopedCookies(scope)
     val client = OkHttpClient.Builder()
         .cookieJar(cookies)
-        .dns(Dns { hostname ->
-            val addresses = Dns.SYSTEM.lookup(hostname)
-            if (addresses.isEmpty() || addresses.any { !publicProviderAddress(it) }) throw UnknownHostException("Provider resolved to a non-public address")
-            addresses
-        })
+        .dns(Dns { hostname -> resolveProviderAddresses(hostname) { Dns.SYSTEM.lookup(it) } })
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -156,4 +152,22 @@ internal fun publicProviderAddress(address: InetAddress): Boolean {
     }
     return b.size == 16 && b[0] in 0x20..0x3f &&
         !(b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8)
+}
+
+/** Retry a transient resolver failure once using the same system resolver. Never retry or accept a
+ * private address, use an alternate DNS service, or override certificate validation. */
+internal class ProviderDnsException(val hostname: String?, val blockedAddress: Boolean) :
+    UnknownHostException(if (blockedAddress) "Provider resolved to a non-public address" else "Provider DNS lookup failed")
+
+internal fun resolveProviderAddresses(hostname: String, lookup: (String) -> List<InetAddress>): List<InetAddress> {
+    val safeHost = LiveProviderProfiles.domain(hostname)
+    for (attempt in 0..1) {
+        val addresses = try { lookup(hostname) } catch (e: UnknownHostException) {
+            if (attempt == 1) throw ProviderDnsException(safeHost, false)
+            continue
+        }
+        if (addresses.any { !publicProviderAddress(it) }) throw ProviderDnsException(safeHost, true)
+        if (addresses.isNotEmpty()) return addresses
+    }
+    throw ProviderDnsException(safeHost, false)
 }
