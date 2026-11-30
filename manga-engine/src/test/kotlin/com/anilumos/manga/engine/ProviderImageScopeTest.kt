@@ -25,6 +25,20 @@ class ProviderImageScopeTest {
         val publicSuffix = SourceScope("FIXTURE", setOf("co.uk"), imageDomainHosts = setOf("co.uk"))
         assertFalse(publicSuffix.permitsImage("https://other.co.uk/a.png".toHttpUrl()))
     }
+    @Test fun testerReportedHostsAreExactAndImageOnly() {
+        val hosts = mapOf("VORATOON" to "cvr.voratoon.id", "LAMIMANGA" to "bbb.webtoon168.com", "THAIMANGA" to "img.thaimanga.net")
+        hosts.forEach { (id, host) ->
+            val scope = ProviderCdnRegistry.scope(id, setOf("example.org"))
+            val url = "https://$host/image.png".toHttpUrl()
+            assertTrue(scope.permitsImage(url))
+            assertFalse(scope.permits(url))
+            assertFalse(scope.permitsImage("https://other.$host/image.png".toHttpUrl()))
+            assertFalse(scope.permitsImage("http://$host/image.png".toHttpUrl()))
+            hosts.filterKeys { it != id }.values.forEach { other ->
+                assertFalse(scope.permitsImage("https://$other/image.png".toHttpUrl()))
+            }
+        }
+    }
     @Test fun highQualityKeepsMoreOriginalPixelsWithinBudget() {
         assertEquals(2, PageDecoder.sampleSize(2000, 3500, 2048, 4096))
         assertEquals(1, PageDecoder.sampleSize(2000, 3500, 3072, 8192))
