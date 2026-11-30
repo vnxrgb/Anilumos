@@ -26,6 +26,21 @@ class MangaReadingStore(context: Context, profileId: String?) {
         }.getOrNull()
     }.filter { it.title.sourceId == MangaDiscoverySource.ID || it.title.sourceId == LocalMangaSource.ID || it.title.sourceId.startsWith("engine:") || it.title.sourceId == OPEN_COMIC_SOURCE_ID }.map { if (it.title.sourceId == MangaDiscoverySource.ID) it.copy(title = it.title.copy(coverUrl = catalogueImage(it.title.coverUrl), largeCoverUrl = catalogueImage(it.title.largeCoverUrl), bannerUrl = catalogueImage(it.title.bannerUrl))) else it.copy(title = it.title.copy(coverUrl = null, largeCoverUrl = null, bannerUrl = null)) }.sortedByDescending { it.updated }.distinctBy { key(it.title) }
 
+    // Store only the exact catalogue identity explicitly selected before entering a provider.
+    fun linkCatalogue(provider: MangaTitle, catalogue: MangaTitle) {
+        if (catalogue.sourceId != MangaDiscoverySource.ID || provider.sourceId == catalogue.sourceId) return
+        val id = catalogue.id.toIntOrNull()?.takeIf { it > 0 } ?: return
+        prefs.edit().putString("catalogue_link:" + key(provider), "$id:" + (catalogue.malId ?: 0)).apply()
+    }
+    fun linkedCatalogue(provider: MangaTitle): MangaTitle? {
+        if (provider.sourceId == MangaDiscoverySource.ID) return provider
+        val raw = prefs.getString("catalogue_link:" + key(provider), null) ?: return null
+        val id = raw.substringBefore(':').toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val malId = raw.substringAfter(':', "").toIntOrNull()?.takeIf { it > 0 }
+        return all().firstOrNull { it.title.sourceId == MangaDiscoverySource.ID && it.title.id == id.toString() }?.title
+            ?: MangaTitle(MangaDiscoverySource.ID, id.toString(), provider.title, "", null, malId = malId)
+    }
+
     fun saved(title: MangaTitle): MangaSaved? = all().firstOrNull { it.title.sourceId == title.sourceId && it.title.id == title.id }
 
     fun bookmark(title: MangaTitle, value: Boolean) {
