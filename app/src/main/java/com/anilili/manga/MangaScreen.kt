@@ -501,7 +501,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
 }
 
 @Composable
-private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop, large: Boolean = false) {
+private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop, large: Boolean = false, continueBadge: Boolean = false) {
     val linked = LocalReadingStore.current?.let { store -> remember(store, title) { store.linkedCatalogue(title) } }
     val catalogue = if (title.sourceId == MangaDiscoverySource.ID) title else linked
     if (catalogue != null) {
@@ -516,8 +516,12 @@ private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: Co
             // Let Coil decode to the actual measured display size, not a tiny thumbnail or
             // an unbounded original bitmap. The CDN supplies the highest available cover.
             val request = remember(url, context) { ImageRequest.Builder(context).data(url).diskCachePolicy(coil.request.CachePolicy.DISABLED).precision(coil.size.Precision.EXACT).build() }
-            AsyncImage(model = request, contentDescription = title.title, modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer), contentScale = contentScale, imageLoader = MangaNetwork.catalogueImageLoader(context),
-                onError = { if (candidateIndex < candidates.size) candidateIndex++ })
+            var imageReady by remember(url) { mutableStateOf(false) }
+            Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
+                AsyncImage(model = request, contentDescription = title.title, modifier = Modifier.fillMaxSize(), contentScale = contentScale, imageLoader = MangaNetwork.catalogueImageLoader(context),
+                    onSuccess = { imageReady = true }, onError = { if (candidateIndex < candidates.size) candidateIndex++ })
+                if (continueBadge && imageReady) ContinueReadingBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            }
             return
         }
     }
@@ -527,23 +531,32 @@ private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: Co
     val model by produceState<Any?>(null, source, title.id, artworkRetry) {
         value = null
         artworkFinished = false
-        try { value = source?.artwork(title.id) }
+        try {
+            // Only an explicit Retry may restore an old provider session from reading history.
+            if (artworkRetry > 0) source?.prepareTitle(title)
+            value = source?.artwork(title.id)
+        }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { value = null }
         artworkFinished = true
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
         when (val art = model) {
-            is android.graphics.Bitmap -> Image(art.asImageBitmap(), title.title, Modifier.fillMaxSize(), contentScale = contentScale)
-            is android.net.Uri -> AsyncImage(model = art, contentDescription = title.title, modifier = Modifier.fillMaxSize(), contentScale = contentScale, imageLoader = MangaNetwork.imageLoader(LocalContext.current))
+            is android.graphics.Bitmap -> {
+                Image(art.asImageBitmap(), title.title, Modifier.fillMaxSize(), contentScale = contentScale)
+                if (continueBadge) ContinueReadingBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            }
+            is android.net.Uri -> {
+                var ready by remember(art) { mutableStateOf(false) }
+                AsyncImage(model = art, contentDescription = title.title, modifier = Modifier.fillMaxSize(), contentScale = contentScale, imageLoader = MangaNetwork.imageLoader(LocalContext.current), onSuccess = { ready = true })
+                if (continueBadge && ready) ContinueReadingBadge(Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            }
             else -> {
                 val providerState = LocalMangaProviderState.current
                 val context = LocalContext.current
                 if (artworkFinished && title.sourceId in providerState.sources) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { artworkRetry++ }) { Icon(Icons.Default.Refresh, "Retry cover") }
-                        IconButton(onClick = { ProviderDiagnosticJournal.copy(context, providerState, title.sourceId) }) { Icon(Icons.Default.Info, "Copy thumbnail diagnostics") }
-                    }
+                    IconButton(onClick = { artworkRetry++ }, modifier = Modifier.align(Alignment.Center)) { Icon(Icons.Default.Refresh, "Retry cover") }
+                    IconButton(onClick = { ProviderDiagnosticJournal.copy(context, providerState, title.sourceId) }, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) { Icon(Icons.Default.Info, "Copy thumbnail diagnostics", modifier = Modifier.size(18.dp)) }
                 } else Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), modifier = Modifier.size(32.dp))
             }
         }
@@ -678,8 +691,8 @@ private fun MangaPoster(title: MangaTitle, modifier: Modifier = Modifier, subtit
             title.averageScore?.let { score -> Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = CircleShape, color = Color.Black.copy(alpha = .75f)) { Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Star, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary); Text("$score%", color = Color.White, style = MaterialTheme.typography.labelSmall) } } }
             if (progress != null) LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title.title, Modifier.weight(1f).heightIn(min = 38.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.Top) {
+            Text(title.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, minLines = if (onMenu != null) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (onMenu != null) IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.MoreVert, "Manage list entry") }
         }
         val label = subtitle ?: listOfNotNull(title.kind.label.takeUnless { title.kind == MangaKind.OTHER }, title.year?.toString(), title.knownChapterCount?.let { "$it CH" }).joinToString(" · ")
@@ -699,13 +712,17 @@ private fun MangaRail(label: String, titles: List<MangaTitle>, onClick: (MangaTi
 }
 
 @Composable
+private fun ContinueReadingBadge(modifier: Modifier = Modifier) {
+    Box(modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = .65f)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.Book, "Continue reading", tint = Color.White, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
 private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(14.dp))) {
-            MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.align(Alignment.Center).size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = .58f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Book, "Continue reading", tint = Color.White)
-            }
+            MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, continueBadge = true)
             if (entry.pageCount > 0) LinearProgressIndicator(progress = { ((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         }
         Text(entry.title.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1146,9 +1163,9 @@ private fun MangaReaderWindow(fullscreen: Boolean, awake: Boolean, brightness: F
 @Composable
 private fun MangaReaderSettings(mode: ReadingMode, background: ReaderBackground, ambient: Boolean, fullscreen: Boolean, magnify: Boolean, awake: Boolean, brightness: Float, ambientStrength: Float, options: ReaderPreferences, onMode: (ReadingMode) -> Unit, onBackground: (ReaderBackground) -> Unit, onAmbient: (Boolean) -> Unit, onFullscreen: (Boolean) -> Unit, onMagnify: (Boolean) -> Unit, onAwake: (Boolean) -> Unit, onBrightness: (Float) -> Unit, onAmbientStrength: (Float) -> Unit, onDismiss: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(ReaderSettingsTab.GENERAL) }
-    PlayerModalSheet(title = "Reader settings", closeDescription = "Close reader settings", onDismiss = onDismiss) {
+    PlayerModalSheet(title = "Reader settings", closeDescription = "Close reader settings", onDismiss = onDismiss, kicker = "READING", useAppAccent = true) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ReaderSettingsTab.entries.forEach { option -> FilterChip(selected = tab == option, onClick = { tab = option }, label = { Text(option.label) }, shape = CircleShape) }
+            ReaderSettingsTab.entries.forEach { option -> FilterChip(selected = tab == option, onClick = { tab = option }, label = { Text(option.label) }, shape = CircleShape, colors = cinematicFilterChipColors()) }
         }
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             when(tab) {
@@ -1220,7 +1237,7 @@ private fun ReaderToggle(label: String, checked: Boolean, change: (Boolean) -> U
 private fun <T> ReaderChoices(label: String, choices: List<T>, selected: T, name: (T) -> String, change: (T) -> Unit) {
     Text(label, style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        choices.forEach { choice -> FilterChip(selected = choice == selected, onClick = { change(choice) }, label = { Text(name(choice)) }, shape = CircleShape) }
+        choices.forEach { choice -> FilterChip(selected = choice == selected, onClick = { change(choice) }, label = { Text(name(choice)) }, shape = CircleShape, colors = cinematicFilterChipColors()) }
     }
 }
 
