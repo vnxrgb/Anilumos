@@ -10,7 +10,7 @@ import java.io.IOException
 import java.util.Locale
 
 /** Publisher-documented Pepper&Carrot API. The existing bounded image delivery is reused;
- * no scraping, parser impersonation, AI-derived artwork, or bulk downloads. */
+ * no scraping, parser impersonation or AI-derived artwork. Explicit CC BY offline copies are supported. */
 public class OpenComicReader private constructor(
     private val session: SourceSession,
     public val episodes: List<Episode>,
@@ -22,6 +22,12 @@ public class OpenComicReader private constructor(
         val episode = episodes.firstOrNull { it.number == episodeNumber } ?: error("Episode unavailable")
         require(index in 0 until episode.pageCount && width in 1..2048 && height in 1..4096)
         return PageDecoder.decode(delivery.load(pageUrl(episode, index)), width, height)
+    }
+    /** Original publisher JPEG, including credits. Only the CC BY source exposes this capability. */
+    public suspend fun offlinePage(episodeNumber: Int, index: Int): ByteArray {
+        val episode = episodes.firstOrNull { it.number == episodeNumber } ?: error("Episode unavailable")
+        require(index in 0 until episode.pageCount)
+        return delivery.load(pageUrl(episode, index))
     }
     public suspend fun cover(): Bitmap = decode(episodes.first().number, 0, 768, 1152)
     override fun close() = session.close()
