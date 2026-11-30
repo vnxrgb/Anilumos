@@ -244,7 +244,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     var browseFilters by rememberSaveable { mutableStateOf(true) }
     val back: () -> Unit = {
         if (chapter != null) { chapter = null; saved = store.all() }
-        else if (selected != null) { selected = discoveryParent; discoveryParent = null; readImmediately = false; saved = store.all(); if (selected == null) revealChrome() }
+        else if (selected != null) { val parent = discoveryParent; selected = parent; discoveryParent = null; readImmediately = parent != null; saved = store.all(); if (selected == null) revealChrome() }
         else onBack()
     }
     BackHandler(selected != null || chapter != null) { back() }
@@ -732,7 +732,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     LaunchedEffect(title.id, language, retry) {
         chapters = emptyList(); loading = true; error = null
         if (source.metadataOnly) { loading = false; return@LaunchedEffect }
-        resultOf { val prepared = source.prepareTitle(title); val entries = source.chapters(prepared.id, language); prepared to entries }.onSuccess { (prepared, entries) -> chapters = entries; details = source.enrichedTitle(prepared); Unit }.onFailure { error = healthError(it) }
+        resultOf { val prepared = source.prepareTitle(title); val entries = source.chapters(prepared.id, language); prepared to entries }.onSuccess { (prepared, entries) -> chapters = entries; Unit }.onFailure { error = healthError(it) }
         loading = false
     }
     val sorted = (if (ascending) chapters.reversed() else chapters).filter { chapterQuery.isBlank() || it.label().contains(chapterQuery, true) || it.title.contains(chapterQuery, true) }
@@ -742,6 +742,67 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     val detailListState = rememberLazyListState()
     val device = LocalAppDeviceProfile.current
     val bottomInset = LocalAppChromeBottomInset.current
+    // A reading provider is a chapter destination, never another catalogue details page.
+    val chapterHeader: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MangaHeading(if (loading) "Chapters" else "${chapters.size} chapters")
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { ascending = !ascending }) { Icon(Icons.Default.Sort, null); Text(if (ascending) "Oldest" else "Newest") }
+            }
+            if (source.chapterLanguages.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                source.chapterLanguages.forEach { code ->
+                    val label = if (code == "und") "All languages" else java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { code }
+                    FilterChip(selected = language == code, onClick = { language = code }, label = { Text(label) }, colors = cinematicFilterChipColors(), shape = CircleShape)
+                }
+            }
+            PageSearchField(chapterQuery, { chapterQuery = it }, "Search chapters", "Clear chapter search")
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { MangaError(it) { retry++ }; CopyProviderDiagnostics(source.id) }
+            if (!loading && error == null && chapters.isEmpty()) { Text(if (source.sampleOnly) "No chapters authorized for in-app reading for this title." else "No readable chapters in this language."); CopyProviderDiagnostics(source.id) }
+        }
+    }
+    val chapterRow: @Composable (MangaChapter) -> Unit = { entry ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChapter(entry, chapters) }.padding(vertical = 12.dp, horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(listOf(entry.label(), entry.title.takeUnless { it.equals(entry.label(), true) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(entry.scanlationGroups.joinToString(", ").ifBlank { source.displayName }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (entry.matchesSaved(saved?.chapterId)) Text("Resume · Page ${(saved?.page ?: 0) + 1}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            }
+            Icon(if (entry.matchesSaved(saved?.chapterId)) Icons.Default.Book else Icons.Default.ChevronRight, "Open chapter", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+    }
+
+    if (!source.metadataOnly) {
+        SideEffect { onHeroUnderBarsChanged(false) }
+        AppChromeTakeoverEffect()
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                PageTitleBar(title.title, subtitle = source.displayName,
+                    leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back to providers") } })
+            }
+        ) { padding ->
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+                LazyColumn(
+                    state = detailListState,
+                    modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 920.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    item("chapter-controls") { chapterHeader() }
+                    if (!loading && error == null && chapters.isNotEmpty() && sorted.isEmpty()) {
+                        item("no-match") { Text("No matching chapters", style = MaterialTheme.typography.bodyMedium) }
+                    }
+                    items(sorted, key = { it.id }) { entry -> chapterRow(entry) }
+                }
+            }
+        }
+        return
+    }
     val heroThreshold = with(androidx.compose.ui.platform.LocalDensity.current) { 100.dp.roundToPx() }
     val overDetailHero = detailListState.firstVisibleItemIndex == 0 && detailListState.firstVisibleItemScrollOffset < heroThreshold
     SideEffect { onHeroUnderBarsChanged(overDetailHero) }
@@ -814,46 +875,12 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
 
                 }
             }
-            val chapterHeader: @Composable () -> Unit = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MangaHeading("Chapters")
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { ascending = !ascending }) { Icon(Icons.Default.Sort, null); Text(if (ascending) "Oldest" else "Newest") }
-                    }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        source.chapterLanguages.forEach { code ->
-                            val label = if (code == "und") "All languages" else java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { code }
-                            FilterChip(selected = language == code, onClick = { language = code }, label = { Text(label) }, colors = cinematicFilterChipColors(), shape = CircleShape)
-                        }
-                    }
-                    PageSearchField(chapterQuery, { chapterQuery = it }, "Search chapters", "Clear chapter search")
-                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    error?.let { MangaError(it) { retry++ }; CopyProviderDiagnostics(source.id) }
-                    if (!loading && error == null && chapters.isEmpty()) { Text(if (source.sampleOnly) "No chapters authorized for in-app reading for this title." else "No readable chapters in this language."); CopyProviderDiagnostics(source.id) }
-                }
-            }
-            val chapterRow: @Composable (MangaChapter) -> Unit = { entry ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChapter(entry, chapters) }.padding(vertical = 12.dp, horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(listOf(entry.label(), entry.title.takeUnless { it.equals(entry.label(), true) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(entry.scanlationGroups.joinToString(", ").ifBlank { source.displayName }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (entry.matchesSaved(saved?.chapterId)) Text("Resume · Page ${(saved?.page ?: 0) + 1}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Icon(if (entry.matchesSaved(saved?.chapterId)) Icons.Default.Book else Icons.Default.ChevronRight, "Open chapter", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
-            }
             LazyColumn(state = detailListState, modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize(), contentPadding = PaddingValues(bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { hero() } }
                 if (tab == MangaDetailTab.OVERVIEW) item("details") { overview() }
                 if (source.metadataOnly && tab == MangaDetailTab.PROVIDERS) item("title-providers") { MangaTitleProviders(title, onProvider) }
                 else if (tab == MangaDetailTab.RELATED && source.metadataOnly) item { MangaRelatedTitles(title, onRelated) }
-                else if (tab == MangaDetailTab.CHAPTERS) {
-                    item { Box(Modifier.padding(horizontal = 16.dp)) { chapterHeader() } }
-                    items(sorted, key = { it.id }) { entry -> Box(Modifier.padding(horizontal = 16.dp)) { chapterRow(entry) } }
-                }
+
             }
         }
     }
