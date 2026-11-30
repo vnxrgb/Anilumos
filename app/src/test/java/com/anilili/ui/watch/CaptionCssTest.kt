@@ -68,6 +68,19 @@ class CaptionCssTest {
     }
 
     @Test
+    fun `nested caption spans receive both regular and bold overrides`() {
+        for (bold in listOf(false, true)) {
+            val css = captionCss(CaptionStyle(boldText = bold, font = CaptionFont.SERIF))
+            val nested = css.lines().last()
+            assertTrue(nested.contains(".jw-text-track-cue *"))
+            assertTrue(nested.contains(".vjs-text-track-cue > div *"))
+            assertTrue(nested.contains("font-weight: ${if (bold) 700 else 400} !important;"))
+            assertTrue(nested.contains("font-family: serif !important;"))
+            assertFalse(nested.contains("background:"))
+        }
+    }
+
+    @Test
     fun `a chosen font reaches both embed stylesheets, and the default leaves the player's own`() {
         val serif = CaptionStyle(font = CaptionFont.SERIF)
         assertTrue(captionCss(serif).contains("font-family: serif !important"))
