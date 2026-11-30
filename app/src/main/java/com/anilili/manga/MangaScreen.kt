@@ -612,6 +612,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val detailContext = LocalContext.current
     var linkError by remember { mutableStateOf(false) }
+    var linksMenu by remember(title.sourceId, title.id) { mutableStateOf(false) }
     if (linkError) AlertDialog(onDismissRequest = { linkError = false }, title = { Text("Couldn't open link") }, confirmButton = { TextButton(onClick = { linkError = false }) { Text("OK") } })
     var chapters by remember(title) { mutableStateOf<List<MangaChapter>>(emptyList()) }
     var loading by remember(title) { mutableStateOf(true) }
@@ -640,7 +641,32 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     SideEffect { onHeroUnderBarsChanged(overDetailHero) }
     val iconTint = if (overDetailHero) Color.White else MaterialTheme.colorScheme.onSurface
     Scaffold(modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = Color.Transparent,
-        topBar = { ScrollAwareTopBar { PageTitleBar("", modifier = if (overDetailHero) Modifier.chromeFade(true) else Modifier.browseHeaderGlass(null), leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = iconTint) } }, trailing = { if (source.metadataOnly) IconButton(onClick = { val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://anilist.co/manga/${title.id}") }; runCatching { detailContext.startActivity(android.content.Intent.createChooser(share, title.title)) } }) { Icon(Icons.Default.Share, "Share title", tint = iconTint) } }) } }) { padding ->
+        topBar = { ScrollAwareTopBar { PageTitleBar("", modifier = if (overDetailHero) Modifier.chromeFade(true) else Modifier.browseHeaderGlass(null), leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = iconTint) } }, trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (source.metadataOnly) IconButton(onClick = {
+                    val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, "https://anilist.co/manga/${title.id}")
+                    }
+                    runCatching { detailContext.startActivity(android.content.Intent.createChooser(share, title.title)) }
+                }) { Icon(Icons.Default.Share, "Share title", tint = iconTint) }
+                if (details.officialLinks.isNotEmpty()) Box {
+                    IconButton(onClick = { linksMenu = true }) {
+                        Icon(Icons.Default.MoreVert, "Official links", tint = iconTint)
+                    }
+                    DropdownMenu(expanded = linksMenu, onDismissRequest = { linksMenu = false }) {
+                        details.officialLinks.forEach { link ->
+                            DropdownMenuItem(text = { Text(link.label) },
+                                trailingIcon = { Icon(Icons.Default.OpenInNew, null) },
+                                onClick = {
+                                    linksMenu = false
+                                    runCatching { uriHandler.openUri(link.url) }.onFailure { linkError = true }
+                                })
+                        }
+                    }
+                }
+            }
+        }) } }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(catalogueImage(details.largeCoverUrl ?: details.coverUrl), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
             val tablet = maxWidth >= 720.dp
@@ -668,18 +694,13 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                     if (details.genres.isNotEmpty()) GenreRow(details.genres.distinct())
                     if (details.unrated) Text("This provider has not supplied a content rating for this title.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Description(cleanMangaDescription(details.description), heading = "Details")
-                    Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf("Authors" to details.authors.joinToString(", "), "Alternative titles" to details.alternativeTitles.joinToString(" · "), (if (source.sampleOnly) "Reviewed chapters" else "Chapters") to (details.knownChapterCount ?: chapters.size.takeIf { it > 0 })?.toString().orEmpty()).filter { it.second.isNotBlank() }.forEach { (name, value) ->
+                    val extraMetadata = listOf("Authors" to details.authors.joinToString(", "), "Alternative titles" to details.alternativeTitles.joinToString(" · ")).filter { it.second.isNotBlank() }
+                    if (extraMetadata.isNotEmpty()) Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        extraMetadata.forEach { (name, value) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(.4f)); Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(.6f)) }
                         }
                     }
-                    if (source.metadataOnly) {
-                        TextButton(onClick = { tab = MangaDetailTab.PROVIDERS }) { Text("Find reading providers"); Icon(Icons.Default.ChevronRight, null) }
-                        details.officialLinks.forEach { link -> TextButton(onClick = { runCatching { uriHandler.openUri(link.url) }.onFailure { linkError = true } }) { Text(link.label); Icon(Icons.Default.OpenInNew, null) } }
-                    } else {
-                        details.officialLinks.forEach { link -> TextButton(onClick = { runCatching { uriHandler.openUri(link.url) }.onFailure { linkError = true } }) { Text(link.label); Icon(Icons.Default.OpenInNew, null) } }
-                        TextButton(onClick = { tab = MangaDetailTab.CHAPTERS }) { Text("View chapters"); Icon(Icons.Default.ChevronRight, null) }
-                    }
+
                 }
             }
             val chapterHeader: @Composable () -> Unit = {
@@ -716,7 +737,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
             LazyColumn(state = detailListState, modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize(), contentPadding = PaddingValues(bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { hero() } }
                 if (tab == MangaDetailTab.OVERVIEW) item("details") { overview() }
-                if (source.metadataOnly && (tab == MangaDetailTab.OVERVIEW || tab == MangaDetailTab.PROVIDERS)) item("title-providers") { MangaTitleProviders(title, onProvider) }
+                if (source.metadataOnly && tab == MangaDetailTab.PROVIDERS) item("title-providers") { MangaTitleProviders(title, onProvider) }
                 else if (tab == MangaDetailTab.RELATED && source.metadataOnly) item { MangaRelatedTitles(title, onRelated) }
                 else if (tab == MangaDetailTab.CHAPTERS) {
                     item { Box(Modifier.padding(horizontal = 16.dp)) { chapterHeader() } }
