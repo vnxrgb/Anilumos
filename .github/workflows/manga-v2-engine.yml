@@ -168,6 +168,7 @@ jobs:
       - name: Run isolated Android instrumentation tests
         shell: bash
         env:
+          CAPTION_TEST: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Run caption rendering regression on Android' }}
           LIVE_SOURCE: ${{ inputs.live_source }}
           LIVE_HOSTS: ${{ inputs.live_hosts }}
           LIVE_TITLE: ${{ inputs.live_title }}
@@ -250,6 +251,12 @@ jobs:
           if [ "$PINNED_AUDIT" = true ] || [ "$ROCKS_AUDIT" = true ] || [ "$REMAINING_AUDIT" = true ]; then
             adb logcat -d -s MangaPinnedAudit:I '*:S' | tee "$RUNNER_TEMP/manga-pinned-audit.log"
           fi
+          if [ "$result" -eq 0 ] && [ "$CAPTION_TEST" = true ]; then
+            set +e
+            ./gradlew :app:connectedMobileDebugAndroidTest --max-workers=2 --no-configuration-cache --console=plain --stacktrace '-Pandroid.testInstrumentationRunnerArguments.class=com.anilili.ui.watch.CaptionSafeAreaTest'
+            result=$?
+            set -e
+          fi
           exit "$result"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -258,6 +265,8 @@ jobs:
           path: |
             manga-engine/build/reports/androidTests/
             manga-engine/build/outputs/androidTest-results/
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
             ${{ runner.temp }}/manga-pinned-audit.log
             ${{ runner.temp }}/manga-emulator.log
             ${{ runner.temp }}/manga-emulator-libraries.log
