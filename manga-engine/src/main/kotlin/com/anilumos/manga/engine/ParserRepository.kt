@@ -84,7 +84,17 @@ internal class ParserRepository(
     suspend fun pages(title: Manga, chapter: MangaChapter): List<MangaPage> = withContext(Dispatchers.IO) {
         require(title.source.name == scope.sourceName && PrimaryProviderProfiles.permitsRating(title.contentRating))
         require(chapter.source.name == scope.sourceName && title.chapters.orEmpty().any { it == chapter })
-        parser.getPages(chapter).also { pages -> check(pages.all { it.source.name == scope.sourceName }) }
+        val pages = try {
+            parser.getPages(chapter)
+        } catch (e: org.koitharu.kotatsu.parsers.exception.ParseException) {
+            if (scope.sourceName != "ROCKSMANGA" || e.shortMessage.orEmpty().let {
+                    !it.startsWith("Page container 'div#ch-images' not found") &&
+                        !it.startsWith("No images found with selector 'img.preload-image'")
+                }) throw e
+            RocksMangaPageFallback.load(chapter, parser.domain, scope, session).ifEmpty { throw e }
+        }
+        check(pages.all { it.source.name == scope.sourceName })
+        pages
     }
     suspend fun coverBytes(title: Manga): ByteArray? = withContext(Dispatchers.IO) {
         require(title.source.name == scope.sourceName && PrimaryProviderProfiles.permitsRating(title.contentRating))
