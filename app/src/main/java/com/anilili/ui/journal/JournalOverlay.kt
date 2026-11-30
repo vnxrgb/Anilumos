@@ -222,10 +222,11 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         val animatedX by animateFloatAsState(fx, spring(dampingRatio = .85f, stiffness = 450f), label = "journal dock")
         val dockProgress by animateFloatAsState(if (minimized) 1f else 0f, spring(dampingRatio = .86f, stiffness = 390f), label = "journal minimize")
         val dockT = dockProgress.coerceIn(0f, 1f)
-        val dockWidth = (54f - 10f * dockT).dp
+        val readerDock = anime.readerBottomSpace != null
+        val dockWidth = (54f - (if (readerDock) 2f else 10f) * dockT).dp
         val dockHeight = (54f - 26f * dockT).dp
         val dockX = with(density) { (maxWidth - dockWidth - 12.dp).toPx().coerceAtLeast(0f) }
-        val dockY = with(density) { (maxHeight - 48.dp - 12.dp).toPx().coerceAtLeast(0f) }
+        val dockY = with(density) { (maxHeight - 48.dp - (if (readerDock) 4.dp else 12.dp)).toPx().coerceAtLeast(0f) }
         val dockShape = RoundedCornerShape(50)
         if (floatingEnabled && expansion < .98f) {
             Box(Modifier.offset { IntOffset(((if (dragging) fx else animatedX) * maxX * (1f-dockT) + dockX * dockT).roundToInt(), (fy * maxY * (1f-dockT) + dockY * dockT).roundToInt()) }
@@ -242,9 +243,10 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                     onLongClick = if (minimized) null else ({ haptics.performHapticFeedback(HapticFeedbackType.LongPress); JournalStore.setMinimized(true) }),
                     onClick = { if (minimized) { JournalStore.setMinimized(false) } else begin() }),
                 contentAlignment = Alignment.Center) {
-                Box(Modifier.size(dockWidth, dockHeight).opticalGlass(dockShape, navigation = true)
+                val dockSurface = if (readerDock && minimized) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .96f), dockShape) else Modifier.opticalGlass(dockShape, navigation = true)
+                Box(Modifier.size(dockWidth, dockHeight).then(dockSurface)
                     .border(.75.dp, rim, dockShape), contentAlignment = Alignment.Center) {
-                    Icon(if (minimized) Icons.Default.KeyboardArrowUp else Icons.Default.Edit, contentDescription = if (minimized) "Restore journal" else if (anime.isManga) "Manga Journal" else "Anime Journal", tint = colors.onSurface,
+                    Icon(if (minimized) Icons.Default.KeyboardArrowUp else Icons.Default.Edit, contentDescription = if (minimized) "Restore journal" else if (anime.isManga) "Manga Journal" else "Anime Journal", tint = if (readerDock && minimized) MaterialTheme.colorScheme.onPrimaryContainer else colors.onSurface,
                         modifier = Modifier.size(if (minimized) 18.dp else 24.dp))
                 }
             }
