@@ -197,7 +197,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val listState = rememberLazyListState()
     val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
     var activeHero by remember(results) { mutableStateOf(results.firstOrNull()) }
-    val homeArtwork = activeHero?.let { catalogueImage(it.largeCoverUrl ?: it.coverUrl) }
+    val homeArtwork = activeHero?.catalogueArtworkCandidates(hero = true, portrait = !device.isTablet && !device.isExpanded && !device.isTv)?.firstOrNull()
     var browseFilters by rememberSaveable { mutableStateOf(true) }
     val back: () -> Unit = {
         if (chapter != null) { chapter = null; saved = store.all() }
@@ -413,10 +413,18 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
 private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop, large: Boolean = false) {
     if (title.sourceId == MangaDiscoverySource.ID) {
         val context = LocalContext.current
-        val url = catalogueImage(if (large) title.largeCoverUrl ?: title.coverUrl else title.coverUrl ?: title.largeCoverUrl)
+        val device = LocalAppDeviceProfile.current
+        val candidates = remember(title, large, device.isTablet, device.isExpanded, device.isTv) {
+            title.catalogueArtworkCandidates(hero = large, portrait = !device.isTablet && !device.isExpanded && !device.isTv)
+        }
+        var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
+        val url = candidates.getOrNull(candidateIndex)
         if (url != null) {
-            val request = remember(url, context) { ImageRequest.Builder(context).data(url).diskCachePolicy(coil.request.CachePolicy.DISABLED).build() }
-            AsyncImage(model = request, contentDescription = title.title, modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer), contentScale = contentScale, imageLoader = MangaNetwork.catalogueImageLoader(context))
+            // Let Coil decode to the actual measured display size, not a tiny thumbnail or
+            // an unbounded original bitmap. The CDN supplies the highest available cover.
+            val request = remember(url, context) { ImageRequest.Builder(context).data(url).diskCachePolicy(coil.request.CachePolicy.DISABLED).precision(coil.size.Precision.EXACT).build() }
+            AsyncImage(model = request, contentDescription = title.title, modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer), contentScale = contentScale, imageLoader = MangaNetwork.catalogueImageLoader(context),
+                onError = { if (candidateIndex < candidates.size) candidateIndex++ })
             return
         }
     }
@@ -668,7 +676,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
             }
         }) } }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(catalogueImage(details.largeCoverUrl ?: details.coverUrl), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
+            if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(details.catalogueArtworkCandidates(hero = true, portrait = !device.isTablet && !device.isExpanded && !device.isTv).firstOrNull(), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
             val tablet = maxWidth >= 720.dp
             val hero: @Composable () -> Unit = {
                 MangaDetailHero(details, source, padding.calculateTopPadding())
