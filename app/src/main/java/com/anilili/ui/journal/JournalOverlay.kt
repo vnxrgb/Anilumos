@@ -66,7 +66,7 @@ import com.anilili.data.journal.JournalEntry
 import com.anilili.data.journal.JournalStore
 import kotlin.math.roundToInt
 
-data class JournalContext(val animeId: Int? = null, val title: String = "", val episode: String = "", val fullscreen: Boolean = false, val artwork: String? = null, val isManga: Boolean = false, val mangaKey: String? = null)
+data class JournalContext(val animeId: Int? = null, val title: String = "", val episode: String = "", val fullscreen: Boolean = false, val artwork: String? = null, val isManga: Boolean = false, val mangaKey: String? = null, val readerBottomSpace: androidx.compose.ui.unit.Dp? = null)
 val LocalJournalReport = compositionLocalOf<(JournalContext) -> Unit> { {} }
 val LocalOpenJournal = compositionLocalOf<() -> Unit> { {} }
 
