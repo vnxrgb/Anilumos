@@ -95,6 +95,44 @@ class CaptionSafeAreaTest {
         assertNotNull(inkBounds(unboxed(edgeMarginPercent = 60), isTv = false))
     }
 
+    /** Toggle the actual player style without replacing the view or waiting for the next cue. */
+    @Test
+    @UnstableApi
+    fun switchingCaptionWeightRepaintsTheExistingCue() {
+        val ink = IntArray(2)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val context = ContextThemeWrapper(
+                ApplicationProvider.getApplicationContext(),
+                android.R.style.Theme_Material,
+            )
+            val player = PlayerView(context)
+            player.useController = false
+            player.layoutAt(WIDTH, HEIGHT)
+            val cue = Cue.Builder().setText("The quick brown fox jumps").build()
+            player.subtitleView?.setCues(listOf(cue))
+            for ((index, bold) in listOf(false, true).withIndex()) {
+                player.applyCaptionStyle(unboxed().copy(
+                    font = com.anilili.data.settings.CaptionFont.SERIF,
+                    boldText = bold,
+                ))
+                player.layoutAt(WIDTH, HEIGHT)
+                val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+                try {
+                    player.draw(Canvas(bitmap))
+                    val row = IntArray(WIDTH)
+                    var count = 0
+                    for (y in 0 until HEIGHT) {
+                        bitmap.getPixels(row, 0, WIDTH, 0, y, WIDTH, 1)
+                        count += row.count { ((it shr 16) and 0xFF) > INK_THRESHOLD }
+                    }
+                    ink[index] = count
+                } finally { bitmap.recycle() }
+            }
+        }
+        assertTrue("regular serif caption should be visible", ink[0] > 0)
+        assertTrue("bold serif should paint more ink: regular=${ink[0]} bold=${ink[1]}", ink[1] > ink[0])
+    }
+
     /** No background behind the text, so every lit pixel is a letter rather than its box. */
     private fun unboxed(
         textScalePercent: Int = CaptionStyle.DEFAULT_TEXT_SCALE_PERCENT,
