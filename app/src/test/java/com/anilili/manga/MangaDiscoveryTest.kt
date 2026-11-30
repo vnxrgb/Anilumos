@@ -51,6 +51,26 @@ class MangaDiscoveryTest {
         assertEquals(listOf(large), title.copy(bannerUrl = null, largeCoverUrl = "https://untrusted.example/cover.jpg").catalogueArtworkCandidates(true, false))
     }
 
+    @Test fun publicationCalendarRejectsPartialAndInvalidDates() {
+        val page = Json.parseToJsonElement("""{"media":[
+            {"id":1,"isAdult":false,"title":{"english":"Complete"},"startDate":{"year":2026,"month":12,"day":8}},
+            {"id":2,"isAdult":false,"title":{"english":"Partial"},"startDate":{"year":2026,"month":12}},
+            {"id":3,"isAdult":false,"title":{"english":"Invalid"},"startDate":{"year":2026,"month":2,"day":30}}
+        ]}""").jsonObject
+        val titles = decodeDiscoveryPage(page, 0, 24).items
+        assertEquals("2026-12-08", titles[0].publicationDate)
+        assertNull(titles[1].publicationDate)
+        assertNull(titles[2].publicationDate)
+    }
+
+    @Test fun mangaNotificationsOnlyReportKnownMetadataChanges() {
+        assertNull(mangaUpdateMessage(null, 12, null, "RELEASING"))
+        assertNull(mangaUpdateMessage(12, null, "RELEASING", "RELEASING"))
+        assertNull(mangaUpdateMessage(12, 11, "RELEASING", "RELEASING"))
+        assertNotNull(mangaUpdateMessage(12, 13, "RELEASING", "RELEASING"))
+        assertNotNull(mangaUpdateMessage(12, 12, "RELEASING", "FINISHED"))
+    }
+
     @Test fun scopedImageAndPublisherLinks() {
         assertNotNull(catalogueImage("https://s4.anilist.co/file/cover.jpg"))
         assertNull(catalogueImage("https://s4.anilist.co.example/cover.jpg"))
