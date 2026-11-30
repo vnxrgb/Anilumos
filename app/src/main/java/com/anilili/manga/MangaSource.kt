@@ -65,6 +65,7 @@ data class MangaTitle(
     val popularity: Int? = null,
     val bannerUrl: String? = null,
     val publicationDate: String? = null,
+    val malId: Int? = null,
 )
 
 data class MangaOfficialLink(val label: String, val url: String)
