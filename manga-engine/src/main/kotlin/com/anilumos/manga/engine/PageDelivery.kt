@@ -29,22 +29,34 @@ internal class PageDelivery(private val scope: SourceScope, private val session:
         repeat(4) { hop ->
             if (!visited.add(current)) throw ProviderCompatibilityException("IMAGE_REDIRECT_LOOP", ProbeStage.PAGE_DOWNLOAD.name)
             val request = Request.Builder().url(current).header("Accept", imageAccept(Build.VERSION.SDK_INT)).build()
-            session.imageCall(request, transform).execute().use { response ->
-                if (response.code !in setOf(301, 302, 303, 307, 308)) return@withContext readImage(response)
-                if (hop == 3) throw ProviderCompatibilityException("IMAGE_REDIRECT_LIMIT", ProbeStage.PAGE_DOWNLOAD.name)
-                val next = redirectTarget(scope, current, response.header("Location"))
-                current = if (transform != null) next.newBuilder().fragment(current.fragment).build() else next
+            try {
+                session.imageCall(request, transform).execute().use { response ->
+                    if (response.code !in setOf(301, 302, 303, 307, 308)) return@withContext readImage(response)
+                    if (hop == 3) throw ProviderCompatibilityException("IMAGE_REDIRECT_LIMIT", ProbeStage.PAGE_DOWNLOAD.name)
+                    val next = redirectTarget(scope, current, response.header("Location"))
+                    current = if (transform != null) next.newBuilder().fragment(current.fragment).build() else next
+                }
+            } catch (e: IOException) {
+                throw withImageHost(e, request.url.host)
             }
         }
         throw ProviderCompatibilityException("IMAGE_REDIRECT_LIMIT", ProbeStage.PAGE_DOWNLOAD.name)
     }
     companion object {
         internal fun retryable(error: IOException): Boolean = when (error) {
-            is ProviderCompatibilityException -> error.reason == "IMAGE_HTTP_ERROR" &&
-                error.status in setOf(502, 503, 504)
+            is ProviderCompatibilityException -> error.reason in setOf("NETWORK_TIMEOUT", "CONNECTION_FAILURE") ||
+                (error.reason == "IMAGE_HTTP_ERROR" && error.status in setOf(502, 503, 504))
             is java.net.SocketTimeoutException -> true
             is java.net.ConnectException -> true
             else -> false
+        }
+        internal fun withImageHost(error: IOException, host: String): IOException {
+            if (error is SourceScopeException || error is ProviderAccessException) return error
+            val failure = compatibilityFailure(ProbeStage.PAGE_DOWNLOAD, error)
+            if (failure.candidateHost != null) return failure
+            return ProviderCompatibilityException(failure.reason, failure.stage, failure.status,
+                LiveProviderProfiles.domain(host), failure.imageFormat, failure.imageBytes,
+                failure.sourceWidth, failure.sourceHeight, failure.transform).also { it.initCause(error) }
         }
         internal fun imageAccept(api: Int): String =
             if (api >= 31) "image/avif,image/webp,image/png,image/jpeg,image/gif"
