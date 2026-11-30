@@ -30,15 +30,17 @@ class MangaReadingStore(context: Context, profileId: String?) {
     fun linkCatalogue(provider: MangaTitle, catalogue: MangaTitle) {
         if (catalogue.sourceId != MangaDiscoverySource.ID || provider.sourceId == catalogue.sourceId) return
         val id = catalogue.id.toIntOrNull()?.takeIf { it > 0 } ?: return
-        prefs.edit().putString("catalogue_link:" + key(provider), "$id:" + (catalogue.malId ?: 0)).apply()
+        prefs.edit().putString("catalogue_link:" + key(provider), "$id:" + (catalogue.malId ?: 0))
+            .putString("catalogue_cover:" + key(provider), catalogueImage(catalogue.largeCoverUrl ?: catalogue.coverUrl).orEmpty()).apply()
     }
+    fun linkedCover(provider: MangaTitle): String? = catalogueImage(prefs.getString("catalogue_cover:" + key(provider), null))
     fun linkedCatalogue(provider: MangaTitle): MangaTitle? {
         if (provider.sourceId == MangaDiscoverySource.ID) return provider
         val raw = prefs.getString("catalogue_link:" + key(provider), null) ?: return null
         val id = raw.substringBefore(':').toIntOrNull()?.takeIf { it > 0 } ?: return null
         val malId = raw.substringAfter(':', "").toIntOrNull()?.takeIf { it > 0 }
         return all().firstOrNull { it.title.sourceId == MangaDiscoverySource.ID && it.title.id == id.toString() }?.title
-            ?: MangaTitle(MangaDiscoverySource.ID, id.toString(), provider.title, "", null, malId = malId)
+            ?: MangaTitle(MangaDiscoverySource.ID, id.toString(), provider.title, "", linkedCover(provider), malId = malId)
     }
 
     fun saved(title: MangaTitle): MangaSaved? = all().firstOrNull { it.title.sourceId == title.sourceId && it.title.id == title.id }
