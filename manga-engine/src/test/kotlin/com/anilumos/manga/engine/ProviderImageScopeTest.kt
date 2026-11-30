@@ -31,6 +31,7 @@ class ProviderImageScopeTest {
             val scope = ProviderCdnRegistry.scope(id, setOf("example.org"))
             val url = "https://$host/image.png".toHttpUrl()
             assertTrue(scope.permitsImage(url))
+            assertTrue(scope.permitsImageRedirect("https://example.org/cover.png".toHttpUrl(), url))
             assertFalse(scope.permits(url))
             assertFalse(scope.permitsImage("https://other.$host/image.png".toHttpUrl()))
             assertFalse(scope.permitsImage("http://$host/image.png".toHttpUrl()))
