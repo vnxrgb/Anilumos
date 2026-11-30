@@ -95,6 +95,7 @@ import com.anilili.ui.components.*
 import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import kotlin.math.roundToInt
 
+private val LocalReadingStore = compositionLocalOf<MangaReadingStore?> { null }
 private enum class ReaderBackground(val label: String) { THEME("Match app"), LIGHT("Light"), DARK("Dark"), BLACK("AMOLED") }
 private enum class MangaDetailTab(val label: String) { OVERVIEW("Details"), CHAPTERS("Chapters"), PROVIDERS("Providers"), RELATED("Related") }
 private enum class ReadingMode(val label: String) { WEBTOON("Webtoon"), VERTICAL("Vertical paged"), RTL("Right to left"), LTR("Left to right") }
@@ -117,7 +118,7 @@ fun MangaScreen(onBack: () -> Unit, section: MangaSection = MangaSection.HOME, o
     val online = LocalMangaProviderState.current.sources.values.toList()
     val discovery = remember { MangaDiscoverySource() }
     val registry = remember(localSource, discovery, online) { MangaSources(listOf(localSource, discovery) + online) }
-    CompositionLocalProvider(LocalMangaRegistry provides registry) {
+    CompositionLocalProvider(LocalMangaRegistry provides registry, LocalReadingStore provides store) {
         key(profile, section) { MangaDestination(store, section, onBack, onHeroUnderBarsChanged, profile) }
     }
 }
@@ -498,11 +499,13 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
 
 @Composable
 private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop, large: Boolean = false) {
-    if (title.sourceId == MangaDiscoverySource.ID) {
+    val linked = LocalReadingStore.current?.let { store -> remember(store, title) { store.linkedCatalogue(title) } }
+    val catalogue = if (title.sourceId == MangaDiscoverySource.ID) title else linked
+    if (catalogue != null) {
         val context = LocalContext.current
         val device = LocalAppDeviceProfile.current
-        val candidates = remember(title, large, device.isTablet, device.isExpanded, device.isTv) {
-            title.catalogueArtworkCandidates(hero = large, portrait = !device.isTablet && !device.isExpanded && !device.isTv)
+        val candidates = remember(catalogue, large, device.isTablet, device.isExpanded, device.isTv) {
+            catalogue.catalogueArtworkCandidates(hero = large, portrait = !device.isTablet && !device.isExpanded && !device.isTv)
         }
         var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
         val url = candidates.getOrNull(candidateIndex)
@@ -517,7 +520,8 @@ private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: Co
     }
     val source = LocalMangaRegistry.current.byId(title.sourceId)
     var artworkFinished by remember(source, title.id) { mutableStateOf(false) }
-    val model by produceState<Any?>(null, source, title.id) {
+    var artworkRetry by remember(source, title.id) { mutableIntStateOf(0) }
+    val model by produceState<Any?>(null, source, title.id, artworkRetry) {
         value = null
         artworkFinished = false
         try { value = source?.artwork(title.id) }
@@ -533,8 +537,9 @@ private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: Co
                 val providerState = LocalMangaProviderState.current
                 val context = LocalContext.current
                 if (artworkFinished && title.sourceId in providerState.sources) {
-                    IconButton(onClick = { ProviderDiagnosticJournal.copy(context, providerState, title.sourceId) }) {
-                        Icon(Icons.Default.Info, "Copy thumbnail diagnostics")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { artworkRetry++ }) { Icon(Icons.Default.Refresh, "Retry cover") }
+                        IconButton(onClick = { ProviderDiagnosticJournal.copy(context, providerState, title.sourceId) }) { Icon(Icons.Default.Info, "Copy thumbnail diagnostics") }
                     }
                 } else Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f), modifier = Modifier.size(32.dp))
             }
@@ -671,7 +676,7 @@ private fun MangaPoster(title: MangaTitle, modifier: Modifier = Modifier, subtit
             if (progress != null) LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title.title, Modifier.weight(1f).heightIn(min = 38.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (onMenu != null) IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.MoreVert, "Manage list entry") }
         }
         val label = subtitle ?: listOfNotNull(title.kind.label.takeUnless { title.kind == MangaKind.OTHER }, title.year?.toString(), title.knownChapterCount?.let { "$it CH" }).joinToString(" · ")
