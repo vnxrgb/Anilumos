@@ -123,18 +123,9 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val healthContext = LocalContext.current
     val localSource = remember(healthContext) { LocalMangaSource(healthContext) }
     val providerState = LocalMangaProviderState.current
-    val readers = providerState.sources.values.sortedWith(compareBy<MangaSource> { providerRank(providerState.status[it.id]) }.thenBy { if (it.id == providerState.selectedId) 0 else 1 }.thenBy { it.displayName }.thenBy { it.languageTag })
     val registry = LocalMangaRegistry.current
-    val provider = registry.byId(providerState.selectedId) ?: registry.byId(MangaDiscoverySource.ID) ?: localSource
-    var nativeGenres by remember(provider.id) { mutableStateOf<List<String>>(emptyList()) }
-    var nativeKinds by remember(provider.id) { mutableStateOf<List<MangaKind>>(emptyList()) }
-    LaunchedEffect(provider.id, section) {
-        if (provider.hasNativeCatalogue && section != MangaSection.LIBRARY) {
-            resultOf { provider.genreOptions() }.onSuccess { nativeGenres = it }
-            resultOf { provider.kindOptions() }.onSuccess { nativeKinds = it }
-        }
-    }
-    var providerMenu by remember { mutableStateOf(false) }
+    // Discovery is always AniList. Reading adapters are resolved only after a title is selected.
+    val provider = requireNotNull(registry.byId(MangaDiscoverySource.ID))
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(MangaKind.ALL) }
     var order by rememberSaveable { mutableStateOf(MangaOrder.POPULAR) }
@@ -208,8 +199,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     }
     BackHandler(selected != null || chapter != null) { back() }
     LaunchedEffect(Unit) { saved = store.all() }
-    LaunchedEffect(provider.id, providerState.discovering, query, kind, genre, order, retry, section) {
-        if (providerState.discovering && providerState.selectedId.startsWith("engine:") && provider.id != providerState.selectedId) { loading = true; return@LaunchedEffect }
+    LaunchedEffect(provider.id, query, kind, genre, order, retry, section) {
         if (!home && !browse) { loading = false; return@LaunchedEffect }
         if (browse && query.isNotBlank()) delay(350)
         listState.scrollToItem(0)
@@ -226,7 +216,8 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     }
     unavailableTitle?.let { unavailable -> AlertDialog(onDismissRequest = { unavailableTitle = null }, title = { Text("Provider unavailable") }, text = { Text("${unavailable.title} remains in your reading list. Its provider is no longer in the bundled catalogue. Your saved progress is preserved.") }, confirmButton = { TextButton(onClick = { unavailableTitle = null }) { Text("OK") } }) }
     if (attribution) AlertDialog(onDismissRequest = { attribution = false }, title = { Text("Built-in sources") },
-        text = { Text("AniList provides discovery metadata and official publisher links. In-app reading uses available built-in provider catalogues and local archives. Eligible bundled sources appear immediately. Only the provider you use is contacted; catalogue and reading successes are remembered. AniList is discovery metadata, not a reading source. Credits: AniLife and Kotatsu-Redo.") },
+        text = { Text("AniList provides discovery metadata and official publisher links. In-app reading uses available built-in provider catalogues and local archives. Eligible bundled sources appear immediately. Reading providers are searched only when you open a manga title. AniList is discovery metadata, not a reading source. Credits: AniLife and Kotatsu-Redo.") },
+        dismissButton = { TextButton(onClick = { ProviderDiagnosticJournal.copy(healthContext, providerState) }) { Text("Copy full report") } },
         confirmButton = { TextButton(onClick = { attribution = false }) { Text("Close") } })
     val title = selected
     val activeChapter = chapter
@@ -242,16 +233,12 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
                 nextChapter = distinct.getOrNull(index - 1)?.let { entry -> { chapter = entry } })
         } else {
-            MangaDetails(title, titleSource, store, saved.firstOrNull { it.title.identity() == title.identity() }, readImmediately, onBack = back,
+            MangaDetails(title, titleSource, store, saved.firstOrNull { it.title.identity() == title.identity() }, readImmediately, openChapters = discoveryParent != null, onBack = back,
                 onBookmark = { value -> store.bookmark(title, value); saved = store.all() },
                 onChapter = { entry, entries -> readImmediately = false; availableChapters = entries; chapter = entry },
                 onProvider = { entry -> discoveryParent = title; readImmediately = false; selected = entry })
         }
         return
-    }
-    val reportContext = LocalContext.current
-    if (providerMenu) MangaProviderDirectory(providerState, provider.id, onDismiss = { providerMenu = false }) { id ->
-        providerState.selectedId = id; kind = MangaKind.ALL; genre = null; providerMenu = false
     }
     val heroScrollClearance = with(androidx.compose.ui.platform.LocalDensity.current) { 100.dp.roundToPx() }
     val overHero = home && results.isNotEmpty() && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < heroScrollClearance
@@ -267,13 +254,12 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                             verticalAlignment = Alignment.CenterVertically) {
                             ContentModeWordmark(textColor = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface)
                             Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { providerMenu = true }) { Icon(Icons.Default.Storage, null, tint = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface); Spacer(Modifier.width(4.dp)); Text("Providers", color = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface) }
                         }
                     } else PageTitleBar(when (section) {
                         MangaSection.BROWSE -> "Browse"
                         MangaSection.LIBRARY -> "My List"
                         else -> "Manga"
-                    }, trailing = { if (browse) TextButton(onClick = { providerMenu = true }) { Icon(Icons.Default.Storage, null); Spacer(Modifier.width(4.dp)); Text("Providers") } else if (library) TextButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/vnd.comicbook+zip", "application/octet-stream")) }, enabled = !importBusy) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(4.dp)); Text(if (importBusy) "Importing…" else "Import") } })
+                    }, trailing = { if (library) TextButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/vnd.comicbook+zip", "application/octet-stream")) }, enabled = !importBusy) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(4.dp)); Text(if (importBusy) "Importing…" else "Import") } })
 
                 }
             }
@@ -305,11 +291,11 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 if ((home || browse) && (provider.metadataOnly || provider.hasNativeCatalogue)) item("filters") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(if (provider.metadataOnly) listOf(MangaKind.ALL, MangaKind.MANGA, MangaKind.MANHWA, MangaKind.MANHUA) else listOf(MangaKind.ALL) + nativeKinds) { option ->
+                            items(listOf(MangaKind.ALL, MangaKind.MANGA, MangaKind.MANHWA, MangaKind.MANHUA)) { option ->
                                 GenrePill(option.label, kind == option, { kind = option; genre = null })
                             }
                         }
-                        val genres = if (provider.metadataOnly) MangaDiscoverySource.GENRES else nativeGenres
+                        val genres = MangaDiscoverySource.GENRES
                         if (browse) PageFilterRow {
                             PageFilterPill(genre ?: "Genres", listOf(PageFilterOption(null, "All genres")) + genres.map { PageFilterOption(it, it) }, { genre = it }, Modifier.weight(1f))
                             PageFilterPill(if (order == MangaOrder.POPULAR) "Popular" else "Recent", listOf(PageFilterOption("popular", "Popular"), PageFilterOption("recent", "Updated listings")), { value -> order = if (value == "recent") MangaOrder.RECENT else MangaOrder.POPULAR; genre = null }, Modifier.weight(1f))
@@ -570,7 +556,7 @@ private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: ()
 }
 
 @Composable
-private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit) {
+private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var linkError by remember { mutableStateOf(false) }
     if (linkError) AlertDialog(onDismissRequest = { linkError = false }, title = { Text("Couldn't open link") }, confirmButton = { TextButton(onClick = { linkError = false }) { Text("OK") } })
@@ -582,7 +568,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     var ascending by rememberSaveable(title.id) { mutableStateOf(true) }
     var expanded by rememberSaveable(title.id) { mutableStateOf(false) }
     var details by remember(title) { mutableStateOf(title) }
-    var tab by rememberSaveable(title.id) { mutableStateOf(MangaDetailTab.OVERVIEW) }
+    var tab by rememberSaveable(title.sourceId, title.id, openChapters) { mutableStateOf(if (source.metadataOnly) MangaDetailTab.PROVIDERS else if (openChapters) MangaDetailTab.CHAPTERS else MangaDetailTab.OVERVIEW) }
     var chapterQuery by rememberSaveable(title.id) { mutableStateOf("") }
     LaunchedEffect(title.id, language, retry) {
         chapters = emptyList(); loading = true; error = null
