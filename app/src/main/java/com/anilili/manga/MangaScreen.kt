@@ -117,12 +117,12 @@ fun MangaScreen(onBack: () -> Unit, section: MangaSection = MangaSection.HOME, o
     val discovery = remember { MangaDiscoverySource() }
     val registry = remember(localSource, discovery, online) { MangaSources(listOf(localSource, discovery) + online) }
     CompositionLocalProvider(LocalMangaRegistry provides registry) {
-        key(profile, section) { MangaDestination(store, section, onBack, onHeroUnderBarsChanged) }
+        key(profile, section) { MangaDestination(store, section, onBack, onHeroUnderBarsChanged, profile) }
     }
 }
 
 @Composable
-private fun MangaDestination(store: MangaReadingStore, section: MangaSection, onBack: () -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit) {
+private fun MangaDestination(store: MangaReadingStore, section: MangaSection, onBack: () -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit, profile: String?) {
     val healthContext = LocalContext.current
     val localSource = remember(healthContext) { LocalMangaSource(healthContext) }
     val providerState = LocalMangaProviderState.current
@@ -157,6 +157,20 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val collections = remember(saved, collectionGeneration) { store.categories() }
     var unavailableTitle by remember { mutableStateOf<MangaTitle?>(null) }
     var attribution by remember { mutableStateOf(false) }
+    var homeTool by remember { mutableStateOf<MangaHomeTool?>(null) }
+    val inbox = remember(healthContext, profile) { MangaUpdateInbox(healthContext, profile) }
+    var unread by remember(inbox) { mutableIntStateOf(inbox.unread()) }
+    LaunchedEffect(inbox, section, saved.map { it.title.identity() to it.bookmarked }) {
+        if (section == MangaSection.HOME) {
+            resultOf { inbox.refresh(saved) }
+            unread = inbox.unread()
+        }
+    }
+    homeTool?.let { tool ->
+        MangaHomeToolSheet(tool, kind, saved, inbox, onClose = { homeTool = null },
+            onChoose = { entry -> homeTool = null; readImmediately = false; selected = entry },
+            onInboxChanged = { unread = inbox.unread() })
+    }
     val openSaved: (MangaSaved, Boolean) -> Unit = { entry, resume ->
         if (registry.byId(entry.title.sourceId) != null) { readImmediately = resume; selected = entry.title }
         else unavailableTitle = entry.title
@@ -260,8 +274,19 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                     if (home) {
                         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = device.pagePadding, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            ContentModeWordmark(textColor = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface)
-                            Spacer(Modifier.weight(1f))
+                            val foreground = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface
+                            Box(Modifier.weight(1f)) { ContentModeWordmark(textColor = foreground) }
+                            IconButton(onClick = { homeTool = MangaHomeTool.DISCOVER }) {
+                                Icon(Icons.Default.Casino, "Mood discovery", tint = foreground)
+                            }
+                            IconButton(onClick = { homeTool = MangaHomeTool.NOTIFICATIONS }) {
+                                BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
+                                    Icon(Icons.Default.Notifications, "Notifications", tint = foreground)
+                                }
+                            }
+                            IconButton(onClick = { homeTool = MangaHomeTool.CALENDAR }) {
+                                Icon(Icons.Default.DateRange, "Publication calendar", tint = foreground)
+                            }
                         }
                     } else PageTitleBar(when (section) {
                         MangaSection.BROWSE -> "Browse"
