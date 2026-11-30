@@ -20,6 +20,21 @@ class MangaDiscoveryTest {
         assertEquals(12, result.items.single().knownChapterCount)
         assertEquals(1, result.items.single().officialLinks.size)
     }
+    @Test fun mangaPresentationUsesOnlyReportedScoresAndCounts() {
+        val page = Json.parseToJsonElement("""{"media":[
+            {"id":1,"isAdult":false,"title":{"english":"Example"},"averageScore":87,"popularity":12345,"chapters":24},
+            {"id":2,"isAdult":false,"title":{"english":"Unknown"},"averageScore":101,"popularity":0,"chapters":0},
+            {"id":3,"isAdult":true,"title":{"english":"Excluded"},"averageScore":90}
+        ]}""").jsonObject
+        val titles = decodeDiscoveryPage(page, 0, 24).items
+        assertEquals(2, titles.size)
+        assertEquals(87, titles[0].averageScore)
+        assertEquals(12345, titles[0].popularity)
+        assertEquals(24, titles[0].knownChapterCount)
+        assertNull(titles[1].averageScore)
+        assertNull(titles[1].popularity)
+        assertNull(titles[1].knownChapterCount)
+    }
     @Test fun scopedImageAndPublisherLinks() {
         assertNotNull(catalogueImage("https://s4.anilist.co/file/cover.jpg"))
         assertNull(catalogueImage("https://s4.anilist.co.example/cover.jpg"))
