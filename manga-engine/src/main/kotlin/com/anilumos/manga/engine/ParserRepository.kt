@@ -117,7 +117,18 @@ internal class ParserRepository(
     suspend fun decodePage(page: MangaPage, width: Int = 2048, height: Int = 4096) =
         PageDecoder.decode(loadImage(page), width, height)
     suspend fun loadImage(page: MangaPage): ByteArray {
-        val transform = if (scope.sourceName == "CUUTRUYEN") okhttp3.Interceptor { chain -> parser.intercept(chain) } else null
+        // Komiic's pinned parser supplies the provider's image request metadata for
+        // its own API. Use it only on the exact parser origin; never on external CDNs.
+        val transform = when (scope.sourceName) {
+            "CUUTRUYEN" -> okhttp3.Interceptor { chain -> parser.intercept(chain) }
+            "KOMIIC" -> okhttp3.Interceptor { chain ->
+                val request = chain.request()
+                if (request.url.host == parser.domain && scope.permits(request.url) &&
+                    request.url.encodedPath.startsWith("/api/image/")) parser.intercept(chain)
+                else chain.proceed(request)
+            }
+            else -> null
+        }
         return PageDelivery(scope, session, transform).load(imageUrl(page))
     }
     suspend fun imageUrl(page: MangaPage): String = withContext(Dispatchers.IO) {
