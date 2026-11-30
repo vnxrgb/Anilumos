@@ -1,6 +1,29 @@
 package com.anilili.manga
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.anilili.data.model.Media
+import com.anilili.data.model.MediaTitle
+import com.anilili.data.model.CoverImage
+import com.anilili.ui.random.RandomAnimeState
+import com.anilili.ui.random.MangaDiscoverCardStack
+import com.anilili.ui.random.DiceSource
+import com.anilili.ui.dialogs.CoverScreenWithDialogWindow
+import com.anilili.ui.dialogs.rememberPopupBackdrop
+import com.anilili.ui.dialogs.popupGlass
+import com.anilili.ui.components.PageTitleBar
+import com.anilili.ui.components.glassCard
+import com.anilili.ui.components.glassAtmosphere
+import com.anilili.ui.components.cinematicFilterChipColors
+import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -85,21 +108,31 @@ internal fun MangaHomeToolSheet(
     tool: MangaHomeTool, kind: MangaKind, saved: List<MangaSaved>, inbox: MangaUpdateInbox,
     onClose: () -> Unit, onChoose: (MangaTitle) -> Unit, onInboxChanged: () -> Unit,
 ) {
-    AlertDialog(onDismissRequest = onClose,
-        title = { Text(when (tool) { MangaHomeTool.DISCOVER -> "Discover manga"; MangaHomeTool.NOTIFICATIONS -> "Notifications"; MangaHomeTool.CALENDAR -> "Publication calendar" }) },
-        text = {
-            when (tool) {
-                MangaHomeTool.DISCOVER -> MangaMoodDiscovery(kind, onChoose)
-                MangaHomeTool.NOTIFICATIONS -> MangaUpdates(saved, inbox, onChoose, onInboxChanged)
-                MangaHomeTool.CALENDAR -> MangaPublicationCalendar(onChoose)
-            }
-        }, confirmButton = { TextButton(onClick = onClose) { Text("Close") } })
+    if (tool == MangaHomeTool.NOTIFICATIONS) {
+        AlertDialog(onDismissRequest = onClose, title = { Text("Notifications") },
+            text = { MangaUpdates(saved, inbox, onChoose, onInboxChanged) },
+            confirmButton = { TextButton(onClick = onClose) { Text("Close") } })
+        return
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        CoverScreenWithDialogWindow()
+        if (tool == MangaHomeTool.DISCOVER) MangaMoodDiscovery(kind, onChoose, onClose)
+        else MangaPublicationCalendar(onChoose, onClose)
+    }
 }
 
+/** Presentation-only adapter for the shared swipe stack. No anime list or watch API is involved. */
+private fun MangaTitle.discoveryCard(): Media = Media(
+    id = id.toInt(), title = MediaTitle(english = title), description = description,
+    coverImage = CoverImage(large = catalogueImage(coverUrl), extraLarge = catalogueImage(largeCoverUrl)),
+    bannerImage = catalogueImage(bannerUrl), format = kind.label, seasonYear = year,
+    averageScore = averageScore, genres = genres,
+)
+
 @Composable
-private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) -> Unit) {
+private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) -> Unit, onClose: () -> Unit) {
     var kind by remember { mutableStateOf(initialKind) }
-    var mood by remember { mutableStateOf("Action") }
+    var mood by remember { mutableStateOf(DiceSource.MOODS.first()) }
     var deck by remember { mutableStateOf<List<MangaTitle>>(emptyList()) }
     var index by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -107,34 +140,76 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(kind, mood, refresh) {
         busy = true; failed = false; deck = emptyList(); index = 0
-        loadTool { MangaDiscoverySource().catalogPage("", kind, MangaOrder.POPULAR, mood, 0, 30).items }
-            .onSuccess { titles -> deck = titles.filter { mood in it.genres && it.genres.none { g -> g in MoodPolicy.excludedGenres(mood) } && it.status !in setOf("NOT_YET_RELEASED", "CANCELLED") }.shuffled() }
+        val genre = mood.moodGenre
+        loadTool { MangaDiscoverySource().catalogPage("", kind, MangaOrder.POPULAR, genre, 0, 30).items }
+            .onSuccess { titles -> deck = titles.filter { it.id.toIntOrNull() != null &&
+                (genre == null || (genre in it.genres && it.genres.none { g -> g in MoodPolicy.excludedGenres(genre) })) &&
+                it.status !in setOf("NOT_YET_RELEASED", "CANCELLED") }.shuffled() }
             .onFailure { failed = true }
         busy = false
     }
-    Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val title = deck.getOrNull(index)
+    val next = deck.getOrNull(index + 1)
+    val skip = { if (!busy) { if (index + 1 < deck.size) index++ else refresh++ } }
+    val backdrop = rememberPopupBackdrop()
+    val loader = MangaNetwork.catalogueImageLoader(LocalContext.current)
+    val filters: @Composable () -> Unit = {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(listOf(MangaKind.ALL, MangaKind.MANGA, MangaKind.MANHWA, MangaKind.MANHUA)) { value ->
-                FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.label) })
+                FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.label) }, shape = CircleShape, colors = cinematicFilterChipColors())
             }
         }
-        Text("Discover by mood", style = MaterialTheme.typography.titleSmall)
+        Text("Discover by mood", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .8f))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(MangaDiscoverySource.GENRES) { value -> FilterChip(selected = mood == value, onClick = { mood = value }, label = { Text(value) }) }
-        }
-        val title = deck.getOrNull(index)
-        when {
-            busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            failed -> Text("Could not load recommendations.")
-            title == null -> Text("No matching titles found.")
-            else -> {
-                MangaToolTitle(title, onChoose)
-                Text(title.description.take(300), style = MaterialTheme.typography.bodySmall)
+            items(listOf(DiceSource.ANYWHERE) + DiceSource.MOODS) { value ->
+                FilterChip(selected = mood == value, onClick = { mood = value }, label = { Text(value.label) }, shape = CircleShape, colors = cinematicFilterChipColors())
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { if (index + 1 < deck.size) index++ else refresh++ }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (failed) "Retry" else "Roll again") }
-            Button(onClick = { title?.let(onChoose) }, enabled = title != null, modifier = Modifier.weight(1f)) { Text("Details") }
+    }
+    val buttons: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = skip, enabled = !busy, modifier = Modifier.weight(1f), shape = CircleShape) { Text(if (failed || title == null) "Retry" else "Skip") }
+            Button(onClick = { title?.let(onChoose) }, enabled = title != null && !busy, modifier = Modifier.weight(1f), shape = CircleShape) { Text("Read") }
+        }
+        Text("Swipe left to skip · Swipe right to read", color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium)
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.popupGlass(backdrop) else Modifier)
+        .background(Color.Black.copy(alpha = if (backdrop != null) .42f else .88f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
+        val landscape = maxWidth > maxHeight
+        val card: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier, contentAlignment = Alignment.Center) {
+                if (!busy && title == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (failed) "Could not load recommendations" else "No matching manga", color = Color.White)
+                    TextButton(onClick = skip) { Text("Try again") }
+                } else MangaDiscoverCardStack(
+                    RandomAnimeState(pick = title?.discoveryCard(), upNext = next?.discoveryCard(), rolling = busy),
+                    loader, skip, { id -> deck.firstOrNull { it.id == id.toString() }?.let(onChoose) },
+                    Modifier.fillMaxSize()
+                )
+            }
+        }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Discover manga", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = Color.White)
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close discover", tint = Color.White) }
+            }
+            if (landscape) Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                BoxWithConstraints(Modifier.weight(.46f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    val width = minOf(maxWidth, maxHeight / 1.5f, 380.dp)
+                    card(Modifier.width(width).aspectRatio(2f / 3f))
+                }
+                Column(Modifier.weight(.54f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    filters()
+                    buttons()
+                }
+            } else {
+                filters()
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    val width = minOf(maxWidth - 20.dp, maxHeight / 1.5f, 380.dp).coerceAtLeast(1.dp)
+                    card(Modifier.width(width).aspectRatio(2f / 3f))
+                }
+                buttons()
+            }
         }
     }
 }
@@ -172,7 +247,7 @@ private fun MangaUpdates(saved: List<MangaSaved>, inbox: MangaUpdateInbox, onCho
 }
 
 @Composable
-private fun MangaPublicationCalendar(onChoose: (MangaTitle) -> Unit) {
+private fun MangaPublicationCalendar(onChoose: (MangaTitle) -> Unit, onClose: () -> Unit) {
     val today = remember { LocalDate.now() }
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var selected by remember { mutableStateOf(today) }
@@ -200,31 +275,42 @@ private fun MangaPublicationCalendar(onChoose: (MangaTitle) -> Unit) {
         busy = false
     }
     val byDay = remember(titles) { titles.groupBy { LocalDate.parse(it.publicationDate!!) } }
-    Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("First publication dates from AniList, not a chapter release schedule.", style = MaterialTheme.typography.bodySmall)
-        MonthCalendar(month, monthGridDays(month, firstDay), selected, today,
-            byDay.mapValues { ScheduleDayCount(it.value.size, atLeast = truncated) }, busy, firstDay,
-            onStepMonth = { delta -> month = month.plusMonths(delta); selected = month.atDay(1) },
-            onSelect = { date -> selected = date; if (YearMonth.from(date) != month) month = YearMonth.from(date) })
-        if (failed) TextButton(onClick = { refresh++ }) { Text("Retry calendar") }
-        if (truncated) Text("Showing up to 150 listings for this month.", style = MaterialTheme.typography.labelSmall)
-        val entries = byDay[selected].orEmpty()
-        Text(selected.toString(), style = MaterialTheme.typography.titleSmall)
-        if (!busy && !failed && entries.isEmpty()) Text("No dated publications found.")
-        entries.forEach { title -> MangaToolTitle(title, onChoose) }
+    val device = LocalAppDeviceProfile.current
+    val entries = byDay[selected].orEmpty()
+    Scaffold(modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = MaterialTheme.colorScheme.background,
+        topBar = { PageTitleBar("Publication calendar", leading = { IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Back") } },
+            trailing = { IconButton(onClick = { refresh++ }, enabled = !busy) { Icon(Icons.Default.Refresh, "Refresh calendar") } }) }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxSize(), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { Text("First publication dates from AniList · not chapter release dates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item {
+                    MonthCalendar(month, monthGridDays(month, firstDay), selected, today,
+                        byDay.mapValues { ScheduleDayCount(it.value.size, atLeast = truncated) }, busy, firstDay,
+                        onStepMonth = { delta -> month = month.plusMonths(delta); selected = month.atDay(1) },
+                        onSelect = { date -> selected = date; if (YearMonth.from(date) != month) month = YearMonth.from(date) })
+                }
+                if (failed) item { TextButton(onClick = { refresh++ }) { Text("Could not load calendar · Retry") } }
+                if (truncated) item { Text("Showing up to 150 listings for this month.", style = MaterialTheme.typography.labelSmall) }
+                item { Text(selected.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault())), style = MaterialTheme.typography.titleMedium) }
+                if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (!busy && !failed && entries.isEmpty()) item { Text("No dated publications found.") }
+                items(entries, key = { it.id }) { title -> MangaToolTitle(title, onChoose) }
+            }
+        }
     }
 }
 
 @Composable
 private fun MangaToolTitle(title: MangaTitle, onChoose: (MangaTitle) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChoose(title) }.padding(vertical = 6.dp),
+    Row(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(18.dp)).clickable { onChoose(title) }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val context = androidx.compose.ui.platform.LocalContext.current
         coil.compose.AsyncImage(model = title.catalogueArtworkCandidates(false, true).firstOrNull(),
             imageLoader = MangaNetwork.catalogueImageLoader(context), contentDescription = null,
-            modifier = Modifier.width(54.dp).aspectRatio(2f / 3f), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            modifier = Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         Column(Modifier.weight(1f)) {
-            Text(title.title, style = MaterialTheme.typography.titleSmall)
+            Text(title.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(title.kind.label, title.year?.toString(), title.averageScore?.let { "$it%" }).joinToString(" · "), style = MaterialTheme.typography.labelSmall)
         }
         Icon(Icons.Default.ChevronRight, null)
