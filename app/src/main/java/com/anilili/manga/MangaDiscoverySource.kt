@@ -70,7 +70,8 @@ internal fun decodeDiscoveryPage(page: JsonObject, offset: Int, size: Int): Mang
             genres = item.array("genres").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.distinct(),
             status = item.string("status").orEmpty(), year = item.obj("startDate")?.string("year")?.toIntOrNull(),
             alternativeTitles = listOfNotNull(names.string("english"), names.string("romaji"), names.string("native")).filter { it != name }.distinct(),
-            largeCoverUrl = catalogueImage(item.string("bannerImage")) ?: catalogueImage(cover?.string("extraLarge")),
+            largeCoverUrl = catalogueImage(cover?.string("extraLarge")) ?: catalogueImage(cover?.string("large")),
+            bannerUrl = catalogueImage(item.string("bannerImage")),
             officialLinks = links + listOfNotNull(officialCatalogueLink(item.string("siteUrl"), "AniList title page")),
             knownChapterCount = item.string("chapters")?.toIntOrNull()?.takeIf { it > 0 },
             averageScore = item.string("averageScore")?.toIntOrNull()?.takeIf { it in 1..100 },
@@ -85,3 +86,11 @@ internal fun cleanMangaDescription(value: String): String =
         .replace(Regex("__([^_]+)__"), "$1")
         .replace(Regex("(?<!\\n)\\s+(?=\\d{1,3}\\.\\s)"), "\n")
         .trim()
+
+/** Portrait artwork is a better fit on phones; landscape banners avoid stretching a portrait
+ * across a tablet. Keep alternatives distinct and validate each URL before loading. */
+internal fun MangaTitle.catalogueArtworkCandidates(hero: Boolean, portrait: Boolean): List<String> {
+    val urls = if (hero && !portrait) listOf(bannerUrl, largeCoverUrl, coverUrl)
+        else listOf(largeCoverUrl, coverUrl, bannerUrl)
+    return urls.mapNotNull(::catalogueImage).distinct()
+}
