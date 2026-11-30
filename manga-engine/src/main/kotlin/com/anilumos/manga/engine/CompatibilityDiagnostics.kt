@@ -15,6 +15,7 @@ internal fun compatibilityFailure(stage: ProbeStage, error: Exception): Provider
     is ProviderAccessException -> ProviderCompatibilityException(if (error.status == 429) "RATE_LIMIT" else "ACCESS_RESTRICTED", stage.name, error.status)
     is ProviderFeatureException -> ProviderCompatibilityException(error.feature.name, stage.name)
     is UnsupportedOperationException -> ProviderCompatibilityException("UNSUPPORTED_FEATURE", stage.name)
+    is ProviderDnsException -> ProviderCompatibilityException(if (error.blockedAddress) "NON_PUBLIC_DNS" else "DNS_FAILURE", stage.name, candidateHost = error.hostname)
     is java.net.UnknownHostException -> ProviderCompatibilityException("DNS_FAILURE", stage.name)
     is java.net.SocketTimeoutException -> ProviderCompatibilityException("NETWORK_TIMEOUT", stage.name)
     is java.net.ConnectException -> ProviderCompatibilityException("CONNECTION_FAILURE", stage.name)
