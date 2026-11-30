@@ -78,6 +78,19 @@ internal class MangaAccountTracking(private val service: AccountService, private
         checkSession()
         return MangaAccountList(mapped.distinctBy { it.title.id }, (byId.size - mapped.mapNotNull { it.title.malId }.distinct().size).coerceAtLeast(0))
     }
+    suspend fun entry(title: MangaTitle): MangaAccountEntry? {
+        if (title.sourceId != MangaDiscoverySource.ID) return null
+        viewerId()
+        val row = if (service == AccountService.ANILIST) AppGraph.aniList.mangaAccountEntry(title.id.toIntOrNull() ?: return null)
+            else mal.mangaStatus(title.malId ?: return null)
+        checkSession()
+        row ?: return null
+        val status = row.string("status") ?: return null
+        return MangaAccountEntry(title, if (service == AccountService.MAL) malToAniStatus(status) else status,
+            row.number(if (service == AccountService.MAL) "num_chapters_read" else "progress")?.coerceAtLeast(0) ?: 0,
+            row.decimal("score") ?: 0.0)
+    }
+
     suspend fun save(title: MangaTitle, status: String, progress: Int, score: Int?) {
         require(title.sourceId == MangaDiscoverySource.ID)
         val id = title.id.toIntOrNull()?.takeIf { it > 0 } ?: error("No exact catalogue identity")
@@ -111,7 +124,7 @@ internal class MangaAccountTracking(private val service: AccountService, private
 }
 
 @Composable
-internal fun MangaAccountDialog(service: AccountService, tracking: MangaAccountTracking, selected: MangaTitle?, onDismiss: () -> Unit, onOpen: (MangaTitle) -> Unit, onImport: (List<MangaTitle>) -> Unit) {
+internal fun MangaAccountDialog(service: AccountService, tracking: MangaAccountTracking, selected: MangaTitle?, onDismiss: () -> Unit, onOpen: (MangaTitle) -> Unit, onImport: (List<MangaTitle>) -> Unit, onSaved: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<MangaAccountList?>(null) }
     var editing by remember { mutableStateOf<MangaTitle?>(selected) }
@@ -120,7 +133,7 @@ internal fun MangaAccountDialog(service: AccountService, tracking: MangaAccountT
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(tracking, reload) {
         busy = true; failed = false
-        try { entries = tracking.load() }
+        try { entries = if (selected != null) MangaAccountList(listOfNotNull(tracking.entry(selected))) else tracking.load() }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { failed = true }
         busy = false
@@ -165,7 +178,7 @@ internal fun MangaAccountDialog(service: AccountService, tracking: MangaAccountT
         else Button(enabled = !busy && !failed && progress.toIntOrNull() != null && (rating.isBlank() || rating.toIntOrNull()?.let { it in 0..10 } == true) && (service != AccountService.MAL || title.malId != null) && status in statuses.map { it.first }, onClick = {
             scope.launch {
                 busy = true; failed = false
-                try { tracking.save(title, status, progress.toInt(), rating.toIntOrNull()); onDismiss() }
+                try { tracking.save(title, status, progress.toInt(), rating.toIntOrNull()); onSaved(); onDismiss() }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { failed = true }
                 finally { busy = false }
