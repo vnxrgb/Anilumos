@@ -12,7 +12,7 @@ import com.anilumos.manga.engine.classifyProviderFailure
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// User-selected preview cohort from the 33-provider audit. Catalogue usability is
+// Preview cohort narrowed to 29 after the latest targeted live audit. Catalogue usability is
 // not proof of successful image decoding. Other bundled parsers remain installed
 // but are not exposed through the mobile provider directory or title matching.
 internal val mangaPreviewProviderIds: Set<String> = setOf(
@@ -27,17 +27,14 @@ internal val mangaPreviewProviderIds: Set<String> = setOf(
     "HIZOMANGA",
     "MANGABALL_EN",
     "MANGABALL_DE",
-    "MANGADOTNET",
     "MANGAKATANA",
     "TEAMXNOVEL",
     "THUNDERSCANS",
     "WAMANGA",
     "KOMIIC",
-    "MANGABALL_ZH",
     "MANGABALL_HI",
     "MANGABALL_RU",
     "MANGADEX",
-    "MANGAZIN",
     "PROJECTSUKI",
     "ROCKSMANGA",
     "THAIMANGA",
@@ -47,8 +44,7 @@ internal val mangaPreviewProviderIds: Set<String> = setOf(
     "LAMIMANGA",
     "MANGABALL_VI",
     "TRUYENTRANHDAMMYY",
-    "VORATOON",
-    "MANGACHAN"
+    "VORATOON"
 )
 
 internal fun reviewedReaderSupported(): Boolean = true
