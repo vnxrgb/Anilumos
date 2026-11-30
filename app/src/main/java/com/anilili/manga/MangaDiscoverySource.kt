@@ -76,6 +76,7 @@ internal fun decodeDiscoveryPage(page: JsonObject, offset: Int, size: Int): Mang
             knownChapterCount = item.string("chapters")?.toIntOrNull()?.takeIf { it > 0 },
             averageScore = item.string("averageScore")?.toIntOrNull()?.takeIf { it in 1..100 },
             popularity = item.string("popularity")?.toIntOrNull()?.takeIf { it > 0 },
+            malId = item.string("idMal")?.toIntOrNull()?.takeIf { it > 0 },
             publicationDate = item.obj("startDate")?.let { date ->
                 val y = date.string("year")?.toIntOrNull()
                 val m = date.string("month")?.toIntOrNull()
