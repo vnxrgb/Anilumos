@@ -410,10 +410,12 @@ internal fun PlayerModalSheet(
     title: String,
     closeDescription: String,
     onDismiss: () -> Unit,
+    kicker: String = "NOW PLAYING",
+    useAppAccent: Boolean = false,
     sections: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    PlayerPanelTheme {
+    PlayerPanelTheme(useAppAccent = useAppAccent) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -457,6 +459,7 @@ internal fun PlayerModalSheet(
                 title = title,
                 closeDescription = closeDescription,
                 onDismiss = onDismiss,
+                kicker = kicker,
             )
             ScrollHintColumn(
                 fadeColor = playerPanelBackground(),
@@ -587,6 +590,7 @@ private fun PanelHeader(
     closeDescription: String,
     onDismiss: () -> Unit,
     closeModifier: Modifier = Modifier,
+    kicker: String = "NOW PLAYING",
 ) {
     Row(
         modifier = Modifier
@@ -596,7 +600,7 @@ private fun PanelHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = "NOW PLAYING",
+                text = kicker,
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
                 fontWeight = FontWeight.W800,
                 color = playerPanelMuted(),
