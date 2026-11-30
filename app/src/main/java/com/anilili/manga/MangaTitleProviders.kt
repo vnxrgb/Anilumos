@@ -119,23 +119,33 @@ internal fun MangaTitleProviders(title: MangaTitle, onChoose: (MangaTitle) -> Un
         } finally { busy = false }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Reading providers", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Available providers", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("${matches.size} providers", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(listOf("all" to "All languages", "multilingual" to "Multilingual") + locales.map { it to languageName(it) }, key = { it.first }) { option ->
                 FilterChip(selected = filter == option.first, onClick = { filter = option.first }, label = { Text(option.second) })
             }
         }
         if (busy || state.discovering) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text(if (busy || state.discovering) "Checking availability…" else "${matches.size} available providers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (busy || state.discovering) "Checking availability…" else "Select a provider to open its chapters", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         matches.sortedWith(compareBy<TitleProviderMatch> { it.source.id != cache.last(title) }.thenBy { it.source.id !in state.pinned }.thenBy { !MangaProviderPolicy.isCurated(it.source.id) }.thenBy { it.source.languageLabel() }.thenBy { it.source.displayName }).forEach { match ->
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)) {
-                Row(Modifier.fillMaxWidth().clickable { cache.choose(title, match.source); onChoose(match.title) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Default.Book, null, tint = MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f)) {
-                        Text(match.source.displayName, style = MaterialTheme.typography.titleSmall)
-                        Text("${match.source.languageLabel()} · ${match.count} ${if (match.count == 1) "chapter" else "chapters"}" + (if (match.title.unrated) " · Unrated" else "") + (if (match.cached) " · Previously found" else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .40f), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))) {
+                Row(Modifier.fillMaxWidth().clickable { cache.choose(title, match.source); onChoose(match.title) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                            Text(match.source.displayName.take(1).uppercase(Locale.ROOT), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)
+                        }
                     }
-                    Icon(Icons.Default.ChevronRight, "View chapters")
+                    Column(Modifier.weight(1f)) {
+                        Text(match.source.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                        Text("${match.count} ${if (match.count == 1) "chapter" else "chapters"}" + (if (match.title.unrated) " · Unrated" else "") + (if (match.cached) " · Previously found" else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f)) {
+                        Text(match.source.languageKey().ifBlank { "MULTI" }.uppercase(Locale.ROOT), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Icon(Icons.Default.ChevronRight, "View chapters", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
