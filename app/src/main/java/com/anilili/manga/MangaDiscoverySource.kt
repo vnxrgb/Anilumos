@@ -68,7 +68,9 @@ internal fun decodeDiscoveryPage(page: JsonObject, offset: Int, size: Int): Mang
             alternativeTitles = listOfNotNull(names.string("english"), names.string("romaji"), names.string("native")).filter { it != name }.distinct(),
             largeCoverUrl = catalogueImage(item.string("bannerImage")) ?: catalogueImage(cover?.string("extraLarge")),
             officialLinks = links + listOfNotNull(officialCatalogueLink(item.string("siteUrl"), "AniList title page")),
-            knownChapterCount = item.string("chapters")?.toIntOrNull()?.takeIf { it > 0 })
+            knownChapterCount = item.string("chapters")?.toIntOrNull()?.takeIf { it > 0 },
+            averageScore = item.string("averageScore")?.toIntOrNull()?.takeIf { it in 1..100 },
+            popularity = item.string("popularity")?.toIntOrNull()?.takeIf { it > 0 })
     }.distinctBy { it.id }
     val next = (page.obj("pageInfo")?.get("hasNextPage") as? JsonPrimitive)?.booleanOrNull == true
     return MangaCatalogPage(entries, if (next && offset / size < 499) offset + size else null)
