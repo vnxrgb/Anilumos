@@ -35,6 +35,22 @@ class MangaDiscoveryTest {
         assertNull(titles[1].popularity)
         assertNull(titles[1].knownChapterCount)
     }
+    @Test fun artworkUsesExtraLargePostersAndSeparateLandscapeBanners() {
+        val page = Json.parseToJsonElement("""{"media":[
+            {"id":1,"isAdult":false,"title":{"english":"Example"},
+             "coverImage":{"large":"https://s4.anilist.co/large.jpg","extraLarge":"https://s4.anilist.co/extra.jpg"},
+             "bannerImage":"https://s4.anilist.co/banner.jpg"}
+        ]}""").jsonObject
+        val title = decodeDiscoveryPage(page, 0, 24).items.single()
+        val large = "https://s4.anilist.co/large.jpg"
+        val extra = "https://s4.anilist.co/extra.jpg"
+        val banner = "https://s4.anilist.co/banner.jpg"
+        assertEquals(listOf(extra, large, banner), title.catalogueArtworkCandidates(false, true))
+        assertEquals(listOf(extra, large, banner), title.catalogueArtworkCandidates(true, true))
+        assertEquals(listOf(banner, extra, large), title.catalogueArtworkCandidates(true, false))
+        assertEquals(listOf(large), title.copy(bannerUrl = null, largeCoverUrl = "https://untrusted.example/cover.jpg").catalogueArtworkCandidates(true, false))
+    }
+
     @Test fun scopedImageAndPublisherLinks() {
         assertNotNull(catalogueImage("https://s4.anilist.co/file/cover.jpg"))
         assertNull(catalogueImage("https://s4.anilist.co.example/cover.jpg"))
