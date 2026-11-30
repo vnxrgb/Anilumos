@@ -42,3 +42,23 @@ internal class OfflineComicSource(private val store: MangaOfflineStore) : MangaS
     }
     override fun close() { closed = true; (delegate as? Closeable)?.close(); delegate = null }
 }
+
+/** Local-only adapter for the Downloads destination; independent of provider availability. */
+internal class DownloadedMangaSource(private val title: MangaTitle, private val store: MangaOfflineStore) : MangaSource {
+    override val id = title.sourceId
+    override val displayName = id.substringAfter("engine:")
+    private fun records() = store.all().filter { it.manga.sourceId == id && it.manga.id == title.id && it.state == OfflineState.COMPLETE }
+    override suspend fun search(query: String, limit: Int): List<MangaTitle> = listOf(title).filter { it.title.contains(query, true) }.take(limit)
+    override suspend fun chapters(mangaId: String, language: String): List<MangaChapter> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(mangaId == title.id)
+        records().filter { store.completedFiles(it.key).isNotEmpty() }.map { it.chapter() }
+    }
+    override suspend fun pages(chapterId: String): List<MangaPage> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val row = records().singleOrNull { it.chapter().id == chapterId } ?: error("Chapter unavailable offline")
+        store.pages(row.key).also { require(it.isNotEmpty()) { "Downloaded files missing" } }
+    }
+    override suspend fun artwork(mangaId: String): Any? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        require(mangaId == title.id)
+        records().firstNotNullOfOrNull { store.completedFiles(it.key).firstOrNull() }?.let { android.net.Uri.fromFile(it) }
+    }
+}
