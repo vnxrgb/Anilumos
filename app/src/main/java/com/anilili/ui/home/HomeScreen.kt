@@ -326,7 +326,9 @@ fun HomeScreen(
         topBar = {
             ScrollAwareTopBar {
                 HomeTopChrome(
-                    showWordmark = !device.useNavigationRail,
+                    // The wordmark is the Anime/Manga switch on handhelds, including
+                    // landscape tablets whose navigation rail used to hide it.
+                    showWordmark = !device.useNavigationRail || com.anilili.manga.LocalContentModeSwitchEnabled.current,
                     overHero = chromeOverHero,
                     showGenres = !hasSpotlight || device.isTv,
                     onNotificationsClick = onNotificationsClick,
