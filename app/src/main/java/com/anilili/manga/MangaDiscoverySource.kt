@@ -25,6 +25,10 @@ internal class MangaDiscoverySource : MangaSource {
         val response = AppGraph.aniList.mangaDiscovery(query.trim().take(200), country, genre, order == MangaOrder.RECENT, page, limit)
         return decodeDiscoveryPage(response, offset, limit)
     }
+    suspend fun relatedTitles(mangaId: String): List<MangaTitle> {
+        val id = mangaId.toIntOrNull()?.takeIf { it > 0 } ?: return emptyList()
+        return decodeDiscoveryPage(AppGraph.aniList.mangaRelations(id), 0, 30).items.filter { it.id != mangaId }
+    }
     override suspend fun chapters(mangaId: String, language: String): List<MangaChapter> = emptyList()
     override suspend fun pages(chapterId: String): List<MangaPage> = throw UnsupportedOperationException("Catalogue only")
 }
