@@ -361,6 +361,20 @@ class AniListClient(
         return parseMangaDiscovery(post(query, buildJsonObject { put("ids", buildJsonArray { ids.distinct().forEach { add(it) } }) }))
     }
 
+    internal suspend fun mangaAccountEntry(mediaId: Int): JsonObject? {
+        require(mediaId > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: MANGA) {
+                mediaListEntry { status progress score(format: POINT_10_DECIMAL) }
+              }
+            }
+        """.trimIndent()
+        val root = json.parseToJsonElement(post(query, buildJsonObject { put("id", mediaId) }, authenticated = true)).jsonObject
+        check((root["errors"] as? JsonArray).isNullOrEmpty()) { "Manga entry request failed" }
+        return (root["data"]?.jsonObject?.get("Media") as? JsonObject)?.get("mediaListEntry") as? JsonObject
+    }
+
     internal suspend fun saveMangaAccountEntry(mediaId: Int, status: String, progress: Int, score: Int?): JsonObject {
         require(mediaId > 0 && progress >= 0 && status in setOf("CURRENT", "COMPLETED", "PLANNING", "PAUSED", "DROPPED", "REPEATING"))
         require(score == null || score in 0..10)
