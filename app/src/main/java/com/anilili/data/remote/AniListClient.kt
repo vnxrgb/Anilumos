@@ -3479,8 +3479,8 @@ internal fun parseMangaDiscovery(body: String): JsonObject {
               }
             }
         """.trimIndent()
-        val response = post(query, buildJsonObject { put("id", id) })
-        val data = response["data"] as? JsonObject ?: response
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList related manga response is missing data")
         val nodes = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("nodes") as? JsonArray ?: JsonArray(emptyList())
         return buildJsonObject {
             put("media", JsonArray(nodes.filter { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "MANGA" }))
