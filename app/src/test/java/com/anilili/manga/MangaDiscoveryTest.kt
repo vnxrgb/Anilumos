@@ -71,6 +71,14 @@ class MangaDiscoveryTest {
         assertNotNull(mangaUpdateMessage(12, 12, "RELEASING", "FINISHED"))
     }
 
+    @Test fun onlyWholePositiveChapterNumbersCanAdvanceTracking() {
+        assertEquals(12, completedMangaChapter("12.0"))
+        assertNull(completedMangaChapter("12.5"))
+        assertNull(completedMangaChapter("Prologue"))
+        assertNull(completedMangaChapter("0"))
+        assertNull(completedMangaChapter("NaN"))
+    }
+
     @Test fun scopedImageAndPublisherLinks() {
         assertNotNull(catalogueImage("https://s4.anilist.co/file/cover.jpg"))
         assertNull(catalogueImage("https://s4.anilist.co.example/cover.jpg"))
