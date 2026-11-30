@@ -1283,7 +1283,7 @@ private fun MiruroRoot(
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),
                 anime = journalContext,
                 openRequest = journalOpenRequest,
-                bottomSpace = if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
+                bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
             )
             if (showRandomPick) {
                 val randomState by randomVm.state.collectAsState()
