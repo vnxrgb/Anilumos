@@ -30,13 +30,13 @@ import kotlin.coroutines.cancellation.CancellationException
 /** Sample just the active artwork at thumbnail size. Keep the previous palette while the next
  * image loads; animate the two colors rather than repeatedly blurring full-screen bitmaps. */
 @Composable
-internal fun HomeAmbient(artwork: String, listState: LazyListState, modifier: Modifier = Modifier) {
+internal fun HomeAmbient(artwork: String, listState: LazyListState, modifier: Modifier = Modifier, imageLoader: coil.ImageLoader = LocalContext.current.imageLoader) {
     val context = LocalContext.current
     var left by remember { mutableStateOf(Color.Transparent) }
     var right by remember { mutableStateOf(Color.Transparent) }
     LaunchedEffect(artwork) {
         try {
-            val result = context.imageLoader.execute(
+            val result = imageLoader.execute(
                 ImageRequest.Builder(context).data(artwork).size(64, 64).allowHardware(false).build()
             ) as? SuccessResult
             val bitmap = (result?.drawable as? BitmapDrawable)?.bitmap
