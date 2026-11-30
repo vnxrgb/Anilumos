@@ -638,7 +638,8 @@ private fun AnimeCard(
         val tablet = LocalAppDeviceProfile.current.isTablet
         var coverFailed by remember(media.id, media.coverImage.best) { mutableStateOf(false) }
         AsyncImage(
-            model = if ((tablet || readAction) && (coverFailed || media.coverImage.best.isNullOrBlank())) media.bannerImage ?: media.coverImage.large else media.coverImage.best,
+            model = if (readAction && (coverFailed || media.coverImage.best.isNullOrBlank())) media.coverImage.large ?: media.bannerImage
+                else if (tablet && (coverFailed || media.coverImage.best.isNullOrBlank())) media.bannerImage else media.coverImage.best,
             imageLoader = imageLoader ?: LocalContext.current.imageLoader,
             onError = { if (tablet || readAction) coverFailed = true },
             contentDescription = null,
