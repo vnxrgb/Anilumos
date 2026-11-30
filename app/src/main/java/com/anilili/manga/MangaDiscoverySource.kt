@@ -75,7 +75,13 @@ internal fun decodeDiscoveryPage(page: JsonObject, offset: Int, size: Int): Mang
             officialLinks = links + listOfNotNull(officialCatalogueLink(item.string("siteUrl"), "AniList title page")),
             knownChapterCount = item.string("chapters")?.toIntOrNull()?.takeIf { it > 0 },
             averageScore = item.string("averageScore")?.toIntOrNull()?.takeIf { it in 1..100 },
-            popularity = item.string("popularity")?.toIntOrNull()?.takeIf { it > 0 })
+            popularity = item.string("popularity")?.toIntOrNull()?.takeIf { it > 0 },
+            publicationDate = item.obj("startDate")?.let { date ->
+                val y = date.string("year")?.toIntOrNull()
+                val m = date.string("month")?.toIntOrNull()
+                val d = date.string("day")?.toIntOrNull()
+                if (y != null && m != null && d != null) runCatching { java.time.LocalDate.of(y, m, d).toString() }.getOrNull() else null
+            })
     }.distinctBy { it.id }
     val next = (page.obj("pageInfo")?.get("hasNextPage") as? JsonPrimitive)?.booleanOrNull == true
     return MangaCatalogPage(entries, if (next && offset / size < 499) offset + size else null)
