@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -242,6 +244,9 @@ fun CaptionAppearanceDialog(
     footnote: String? = null,
 ) {
     val style by SettingsStore.captionStyle.collectAsState()
+    val device = LocalAppDeviceProfile.current
+    // A pinned 16:9 preview can leave zero room for the weighted scrolling body in landscape.
+    val compact = !device.isTv && LocalConfiguration.current.screenHeightDp < 600
     MidnightDialogHost(
         onDismiss = onDismiss,
         header = { showClose ->
@@ -253,7 +258,7 @@ fun CaptionAppearanceDialog(
             )
             // Pinned outside the scrolling body so every option change is visible immediately
             // instead of requiring a swipe back up to the preview.
-            CaptionPlacementPad(style, Modifier.padding(top = 14.dp))
+            if (!compact) CaptionPlacementPad(style, Modifier.padding(top = 14.dp))
         },
         footer = {
             MidnightDialogFooter(
@@ -264,6 +269,7 @@ fun CaptionAppearanceDialog(
             )
         },
     ) {
+        if (compact) CaptionPlacementPad(style, Modifier.padding(top = 8.dp, bottom = 8.dp), maxWidth = 220.dp)
         CaptionAppearanceEditor(footnote = footnote, showPreview = false)
     }
 }
@@ -281,7 +287,7 @@ fun CaptionAppearanceDialog(
  * settings collector for the whole app.
  */
 @Composable
-private fun CaptionPlacementPad(style: CaptionStyle, modifier: Modifier = Modifier) {
+private fun CaptionPlacementPad(style: CaptionStyle, modifier: Modifier = Modifier, maxWidth: androidx.compose.ui.unit.Dp = PAD_MAX_WIDTH) {
     var padSize by remember { mutableStateOf(IntSize.Zero) }
     var captionSize by remember { mutableStateOf(IntSize.Zero) }
     // Carried as floats across the whole gesture so a slow drag moves by fractions of a percent
@@ -289,7 +295,7 @@ private fun CaptionPlacementPad(style: CaptionStyle, modifier: Modifier = Modifi
     var acrossDrag by remember { mutableFloatStateOf(0f) }
     var marginDrag by remember { mutableFloatStateOf(0f) }
     val picture = Modifier
-        .widthIn(max = PAD_MAX_WIDTH)
+        .widthIn(max = maxWidth)
         .fillMaxWidth()
         .aspectRatio(16f / 9f)
         .clip(RoundedCornerShape(8.dp))
@@ -371,7 +377,9 @@ private fun CaptionSample(style: CaptionStyle, padHeightPx: Int, modifier: Modif
     val fontSize = with(density) {
         (padHeightPx * PREVIEW_TEXT_HEIGHT_FRACTION * style.textScalePercent / 100f).toSp()
     }
-    val fontFamily = remember(style.font) { FontFamily(style.font.typeface(bold = false)) }
+    // A FontFamily backed by one Android Typeface does not reliably synthesize another weight.
+    // Use the exact same already-weighted typeface as Media3 and avoid applying weight twice.
+    val fontFamily = remember(style.font, style.boldText) { FontFamily(style.font.typeface(style.boldText)) }
     Box(
         modifier
             .background(Color(style.backgroundArgb), RoundedCornerShape(2.dp))
@@ -384,7 +392,7 @@ private fun CaptionSample(style: CaptionStyle, padHeightPx: Int, modifier: Modif
                 color = Color(style.edgeArgb),
                 fontSize = fontSize,
                 fontFamily = fontFamily,
-                fontWeight = if (style.boldText) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = FontWeight.Normal,
                 style = TextStyle(drawStyle = Stroke(width = 5f)),
             )
         }
@@ -393,7 +401,7 @@ private fun CaptionSample(style: CaptionStyle, padHeightPx: Int, modifier: Modif
             color = Color(style.textArgb),
             fontSize = fontSize,
             fontFamily = fontFamily,
-            fontWeight = if (style.boldText) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = FontWeight.Normal,
             style = if (style.edgeStyle == CaptionEdgeStyle.DROP_SHADOW) {
                 TextStyle(shadow = Shadow(Color(style.edgeArgb), Offset(2f, 2f), blurRadius = 4f))
             } else {
