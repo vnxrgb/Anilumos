@@ -52,7 +52,7 @@ internal suspend fun matchProviderTitle(source: MangaSource, reference: MangaTit
     val prepared = source.prepareTitle(selected)
     if (!titleMatches(reference, prepared)) return null
     val chapters = source.chapters(prepared.id, "und")
-    return if (chapters.isEmpty()) null else MangaTitleMatch(prepared, chapters.size)
+    return if (chapters.isEmpty()) null else MangaTitleMatch(prepared, chapters.distinctBy { it.chapterNumber ?: it.id }.size)
 }
 
 private data class TitleProviderMatch(val source: MangaSource, val title: MangaTitle, val count: Int, val cached: Boolean = false)
@@ -66,7 +66,7 @@ internal fun MangaTitleProviders(title: MangaTitle, onChoose: (MangaTitle) -> Un
     val context = LocalContext.current
     val profile by Profiles.activeId.collectAsState()
     val cache = remember(context, profile) { MangaTitleMatchCache(context.getSharedPreferences("manga_title_matches_" + (profile ?: "default"), android.content.Context.MODE_PRIVATE)) }
-    var filter by remember(title.id) { mutableStateOf("preferred") }
+    var filter by remember(title.id) { mutableStateOf("all") }
     var batch by remember(title.id, filter, state.languages) { mutableIntStateOf(0) }
     var refresh by remember(title.id, filter, state.languages) { mutableIntStateOf(0) }
     var matches by remember(title.id, filter, state.languages) { mutableStateOf<List<TitleProviderMatch>>(emptyList()) }
@@ -76,8 +76,8 @@ internal fun MangaTitleProviders(title: MangaTitle, onChoose: (MangaTitle) -> Un
     val locales = all.map { it.languageKey() }.filter { it.isNotBlank() }.distinct().sortedBy(::languageName)
     val eligible = MangaProviderPolicy.order(all.filter { providerLanguageMatches(it.languageKey(), filter, state.languages) },
         state.pinned, state.status.toMap(), cache.last(title))
-    // Only a curated/pinned/previously-read shortlist is searched automatically.
-    // Larger lookups are explicit and keep the previous 100-provider batch cap.
+    // The first batch automatically checks all selected, language-matching providers up to the cap.
+    // Requests are staggered and concurrency is bounded; no provider scans from the catalogue.
     LaunchedEffect(title.sourceId, title.id, filter, batch, refresh, state.discovering, all.size, state.languages) {
         if (state.discovering) return@LaunchedEffect
         busy = true
@@ -94,9 +94,7 @@ internal fun MangaTitleProviders(title: MangaTitle, onChoose: (MangaTitle) -> Un
                     }
                 }
             }
-            val remaining = if (batch == 0) MangaProviderPolicy.primary(eligible, state.pinned, state.status.toMap(), cache.last(title))
-                .filter { it.id !in checked }
-                else eligible.filter { it.id !in checked }.take(TITLE_PROVIDER_BATCH)
+            val remaining = eligible.filter { it.id !in checked }.take(TITLE_PROVIDER_BATCH)
             for (group in remaining.chunked(TITLE_PROVIDER_CONCURRENCY)) {
                 coroutineScope {
                     group.mapIndexed { index, source ->
@@ -123,27 +121,28 @@ internal fun MangaTitleProviders(title: MangaTitle, onChoose: (MangaTitle) -> Un
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Reading providers", style = MaterialTheme.typography.titleMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(listOf("preferred" to "Preferred", "all" to "All languages", "multilingual" to "Multilingual") + locales.map { it to languageName(it) }, key = { it.first }) { option ->
+            items(listOf("all" to "All languages", "multilingual" to "Multilingual") + locales.map { it to languageName(it) }, key = { it.first }) { option ->
                 FilterChip(selected = filter == option.first, onClick = { filter = option.first }, label = { Text(option.second) })
             }
         }
         if (busy || state.discovering) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("Preferred sources first · search other sources only when needed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (busy || state.discovering) "Checking availability…" else "${matches.size} available providers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         matches.sortedWith(compareBy<TitleProviderMatch> { it.source.id != cache.last(title) }.thenBy { it.source.id !in state.pinned }.thenBy { !MangaProviderPolicy.isCurated(it.source.id) }.thenBy { it.source.languageLabel() }.thenBy { it.source.displayName }).forEach { match ->
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)) {
                 Row(Modifier.fillMaxWidth().clickable { cache.choose(title, match.source); onChoose(match.title) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Default.Book, null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f)) {
                         Text(match.source.displayName, style = MaterialTheme.typography.titleSmall)
-                        Text("${match.source.languageLabel()} · ${match.count} chapter entries" + (if (match.title.unrated) " · Unrated" else "") + (if (match.cached) " · Previously found" else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${match.source.languageLabel()} · ${match.count} ${if (match.count == 1) "chapter" else "chapters"}" + (if (match.title.unrated) " · Unrated" else "") + (if (match.cached) " · Previously found" else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Default.ChevronRight, "View chapters")
                 }
             }
         }
-        if (!busy && !state.discovering && matches.isEmpty()) Text(if (checked.isEmpty()) "No preferred sources for this language. Search other providers below." else "No matching chapter lists found in the sources checked.", style = MaterialTheme.typography.bodySmall)
+        if (!busy && !state.discovering && matches.isEmpty()) Text(if (eligible.isEmpty()) "No providers for this language." else "No matching chapter lists found in the sources checked.", style = MaterialTheme.typography.bodySmall)
         if (!busy && checked.size < eligible.size) OutlinedButton(onClick = { batch++ }, modifier = Modifier.fillMaxWidth()) { Text("Search next ${minOf(TITLE_PROVIDER_BATCH, eligible.size - checked.size)} providers") }
-        if (!busy && matches.any { it.cached }) TextButton(onClick = { batch = 0; refresh++ }) { Text("Refresh preferred matches") }
+        if (!busy && !state.discovering && eligible.isNotEmpty()) TextButton(onClick = { batch = 0; refresh++ }) { Text("Refresh availability") }
+        TextButton(onClick = { ProviderDiagnosticJournal.copy(context, state) }) { Text("Copy full diagnostics") }
         Text("${checked.size} of ${eligible.size} matching-language providers checked or remembered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
