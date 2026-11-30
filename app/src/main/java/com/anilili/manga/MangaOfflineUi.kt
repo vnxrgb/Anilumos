@@ -63,7 +63,7 @@ internal fun MangaOfflineLibrary(store: MangaOfflineStore, onBrowse: () -> Unit,
     val entries by rememberOfflineEntries(store)
     val complete = entries.filter { it.state == OfflineState.COMPLETE }
     val active = entries.filter { it.state != OfflineState.COMPLETE }
-    var wifi by remember(store) { mutableStateOf(true) }
+    var wifi by remember(store) { mutableStateOf(store.wifiOnly()) }
     var delete by remember { mutableStateOf<OfflineChapter?>(null) }
     var deleteAll by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(true) }
@@ -88,8 +88,8 @@ internal fun MangaOfflineLibrary(store: MangaOfflineStore, onBrowse: () -> Unit,
                     Text(Formatter.formatFileSize(context, entries.sumOf { it.bytes }) + " used", style = MaterialTheme.typography.titleMedium)
                     Text(Formatter.formatFileSize(context, DownloadStorage.freeBytes(context)) + " available", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Wi-Fi only for resumed downloads", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = wifi, onCheckedChange = { wifi = it })
+                        Text("Wi-Fi only", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = wifi, onCheckedChange = { wifi = it; store.setWifiOnly(it) })
                     }
                 }
             }
