@@ -20,11 +20,13 @@ data class JournalEntry(
     val favoriteMoment: String = "",
     val updatedAt: Long = 0,
     val artwork: String? = null,
+    val mangaKey: String? = null,
+    val isManga: Boolean = false,
 ) {
     fun hasContent() = notes.isNotBlank() || review.isNotBlank() || rating > 0 || favoriteMoment.isNotBlank()
     fun asText(): String = buildString {
         appendLine(animeTitle.ifBlank { "Personal journal" })
-        if (episode.isNotBlank()) appendLine("Episode: ${journalEpisodeLabel(episode)}")
+        if (episode.isNotBlank()) appendLine("${if (isManga) "Chapter" else "Episode"}: ${journalEpisodeLabel(episode)}")
         if (rating > 0) appendLine("Rating: $rating/10")
         if (notes.isNotBlank()) appendLine("\nNotes\n$notes")
         if (review.isNotBlank()) appendLine("\nReview\n$review")
@@ -36,7 +38,10 @@ fun journalEpisodeLabel(value: String): String = value.trim().let { raw ->
     raw.toDoubleOrNull()?.takeIf { it.isFinite() && it % 1.0 == 0.0 }?.let { it.toLong().toString() } ?: raw
 }
 
-fun journalTitle(name: String): String = name.trim().takeIf { it.isNotBlank() }?.let { "$it's Anime Journal" } ?: "My Anime Journal"
+fun journalTitle(name: String, manga: Boolean = false): String {
+    val label = if (manga) "Manga Journal" else "Anime Journal"
+    return name.trim().takeIf { it.isNotBlank() }?.let { "$it's $label" } ?: "My $label"
+}
 
 fun wrappedTitle(name: String, year: Int): String = name.trim().takeIf { it.isNotBlank() }?.let { "$it's $year Wrapped" } ?: "AniLumos Wrapped"
 
@@ -120,7 +125,7 @@ object JournalStore {
         val edit = legacy.edit()
         removed.forEach { entry ->
             val id = entry.animeId
-            if (id != null && entry.episode.isNotBlank()) {
+            if (!entry.isManga && id != null && entry.episode.isNotBlank()) {
                 legacy.all.keys.filter { key -> key.startsWith("$id:") &&
                     journalEpisodeLabel(key.substringAfter(':')) == journalEpisodeLabel(entry.episode) }.forEach { edit.remove(it) }
             }
@@ -133,7 +138,8 @@ object JournalStore {
         val ids = current.mapTo(hashSetOf()) { it.id }
         return persist((current + removed.filterNot { it.id in ids }).sortedByDescending { it.updatedAt })
     }
-    fun find(animeId: Int?, episode: String): JournalEntry? = entries.value.firstOrNull { it.animeId == animeId && journalEpisodeLabel(it.episode) == journalEpisodeLabel(episode) }
+    fun find(animeId: Int?, episode: String): JournalEntry? = entries.value.firstOrNull { !it.isManga && it.animeId == animeId && journalEpisodeLabel(it.episode) == journalEpisodeLabel(episode) }
+    fun findManga(key: String, chapter: String): JournalEntry? = entries.value.firstOrNull { it.isManga && it.mangaKey == key && journalEpisodeLabel(it.episode) == journalEpisodeLabel(chapter) }
     fun episodeNote(animeId: Int, episode: String): String = find(animeId, episode)?.notes
         ?: context.getSharedPreferences("anilumos_episode_notes", Context.MODE_PRIVATE).getString("$animeId:$episode", "").orEmpty()
     fun saveEpisodeNote(animeId: Int, title: String, episode: String, notes: String): Boolean {
