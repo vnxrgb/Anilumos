@@ -859,8 +859,8 @@ private fun MiruroRoot(
     val menuLanguage by SettingsStore.menuLanguage.collectAsState()
     val appLayoutMode by SettingsStore.appLayoutMode.collectAsState()
     val cinema = appLayoutMode == AppLayoutMode.CINEMA
-    val navigationTabs = (if (cinema) cinemaPhoneTabs else phoneTabs).filter { !mangaMode || it.route != Routes.DOWNLOADS }
-    val railTabs = (if (cinema) cinemaTabs else Tab.entries).filter { !mangaMode || it.route != Routes.DOWNLOADS }
+    val navigationTabs = (if (cinema) cinemaPhoneTabs else phoneTabs).filter { !mangaMode || it.route != Routes.DOWNLOADS || com.anilili.manga.mangaOfflineSupported() }
+    val railTabs = (if (cinema) cinemaTabs else Tab.entries).filter { !mangaMode || it.route != Routes.DOWNLOADS || com.anilili.manga.mangaOfflineSupported() }
     var chromeVisible by remember { mutableStateOf(true) }
     var dockCollapsed by remember { mutableStateOf(false) }
     val tvSearchRailFocusRequester = remember { FocusRequester() }
@@ -2213,7 +2213,9 @@ private fun AppNavHost(
             composable(Routes.DOWNLOADS) {
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route DOWNLOADS content entered") }
                 TvTopNavigationInset {
-                    DownloadsScreen(
+                    if (mangaMode && com.anilili.manga.mangaOfflineSupported()) {
+                        com.anilili.manga.MangaScreen(onBack = { nav.navigateTab(Routes.HOME) }, section = com.anilili.manga.MangaSection.DOWNLOADS)
+                    } else DownloadsScreen(
                         onPlayDownload = { downloadId -> nav.navigate(Routes.download(downloadId)) },
                     )
                 }
