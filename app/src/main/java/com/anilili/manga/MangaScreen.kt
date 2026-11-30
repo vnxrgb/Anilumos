@@ -162,6 +162,8 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     var libraryGrid by rememberSaveable { mutableStateOf(true) }
     var librarySort by rememberSaveable { mutableStateOf("Recent") }
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
+    var manageEntry by remember { mutableStateOf<MangaSaved?>(null) }
+    var removeEntry by remember { mutableStateOf<MangaTitle?>(null) }
     var collectionEdit by remember { mutableStateOf<MangaTitle?>(null) }
     var collectionGeneration by remember { mutableIntStateOf(0) }
     val collections = remember(saved, collectionGeneration) { store.categories() }
@@ -222,6 +224,26 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         if (tracking != null && entry?.sourceId == MangaDiscoverySource.ID) {
             resultOf { tracking.entry(entry) }.onSuccess { remoteEntry = it }
         }
+    }
+    manageEntry?.let { entry ->
+        val remote = store.linkedCatalogue(entry.title)?.id?.let { id -> remoteList?.entries?.firstOrNull { it.title.id == id } }
+        AlertDialog(onDismissRequest = { manageEntry = null }, title = { Text(entry.title.title) },
+            text = { Column {
+                TextButton(onClick = { manageEntry = null; openSaved(entry, true) }) { Text("Continue reading") }
+                TextButton(onClick = { manageEntry = null; openSaved(entry, false) }) { Text("View details") }
+                if (remote != null) TextButton(onClick = { manageEntry = null; accountTitle = remote.title; accountDialog = true }) { Text("Change reading status") }
+                TextButton(onClick = { manageEntry = null; collectionEdit = entry.title }) { Text("Reading collection") }
+                TextButton(onClick = { manageEntry = null; removeEntry = entry.title }) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
+            } }, confirmButton = { TextButton(onClick = { manageEntry = null }) { Text("Close") } })
+    }
+    removeEntry?.let { entry ->
+        AlertDialog(onDismissRequest = { removeEntry = null }, title = { Text("Remove from My List?") },
+            text = { Text("Remove ${entry.title} from this device's list? Reading history, downloads and your online account are kept.") },
+            confirmButton = { TextButton(onClick = {
+                store.removeFromList(entry)
+                saved.filter { store.linkedCatalogue(it.title)?.id == entry.id && entry.sourceId == MangaDiscoverySource.ID }.forEach { store.removeFromList(it.title) }
+                saved = store.all(); removeEntry = null
+            }) { Text("Remove") } }, dismissButton = { TextButton(onClick = { removeEntry = null }) { Text("Cancel") } })
     }
     if (accountDialog && account != null && tracking != null) MangaAccountDialog(account, tracking, accountTitle,
         onDismiss = { accountDialog = false }, onOpen = { entry -> accountDialog = false; readImmediately = false; selected = entry },
@@ -361,13 +383,13 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         val side = device.pagePadding
         val filtered = if (provider.hasNativeCatalogue) results else results.filter { genre == null || genre in it.genres }
         val remoteById = remoteList?.entries.orEmpty().associateBy { it.title.id }
-        val localVisible = saved.filter { it.bookmarked || it.chapterId != null }
+        val localVisible = saved.filter { !store.hiddenFromList(it.title) && (it.bookmarked || it.chapterId != null) }
         fun accountFor(entry: MangaSaved): MangaAccountEntry? = store.linkedCatalogue(entry.title)?.id?.let { remoteById[it] }
         val merged = localVisible.filter { entry -> accountFor(entry) == null } + remoteById.values.map { remote ->
             val local = localVisible.firstOrNull { accountFor(it)?.title?.id == remote.title.id }
             MangaSaved(remote.title, local?.bookmarked == true, null, 0, local?.updated ?: 0L)
         }
-        val list = merged.filter { entry -> collection == null || store.category(entry.title) == collection }.filter { entry ->
+        val list = merged.filter { !store.hiddenFromList(it.title) }.filter { entry -> collection == null || store.category(entry.title) == collection }.filter { entry ->
             val status = accountFor(entry)?.status
             when (libraryFilter) {
                 LibraryFilter.ALL -> true
@@ -492,7 +514,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                                 val label = remote?.let { "${mangaStatusLabel(it.status)} · ${it.progress} ch" } ?: entry.readLabel()
                                 MangaPoster(entry.title, Modifier.weight(1f), subtitle = label,
                                     progress = remote?.let { item -> item.title.knownChapterCount?.takeIf { it > 0 }?.let { item.progress.toFloat() / it } } ?: if (entry.pageCount > 0) (entry.page + 1f) / entry.pageCount else null,
-                                    onMenu = { if (remote != null) { accountTitle = remote.title; accountDialog = true } else collectionEdit = entry.title }) { openSaved(entry, false) }
+                                    onMenu = { manageEntry = entry }) { openSaved(entry, false) }
                             }
                             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -505,7 +527,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                                 if (entry.pageCount > 0) LinearProgressIndicator(progress = { ((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                                 if (registry.byId(entry.title.sourceId) == null) Text("Provider unavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { val remote = accountFor(entry); if (remote != null) { accountTitle = remote.title; accountDialog = true } else collectionEdit = entry.title }) { Icon(Icons.Default.MoreVert, "Manage list entry") }
+                            IconButton(onClick = { manageEntry = entry }) { Icon(Icons.Default.MoreVert, "Manage list entry") }
                         }
                     }
                 } else item { MangaEmpty("No downloaded chapters", "Open Downloads to manage offline chapters.") }
@@ -520,7 +542,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
 }
 
 @Composable
-private fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop, large: Boolean = false, continueBadge: Boolean = false) {
+internal fun MangaArtwork(title: MangaTitle, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop, large: Boolean = false, continueBadge: Boolean = false) {
     val linked = LocalReadingStore.current?.let { store -> remember(store, title) { store.linkedCatalogue(title) } }
     val catalogue = if (title.sourceId == MangaDiscoverySource.ID) title else linked
     if (catalogue != null) {
