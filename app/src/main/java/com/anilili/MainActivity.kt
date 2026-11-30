@@ -2213,7 +2213,7 @@ private fun AppNavHost(
             composable(Routes.DOWNLOADS) {
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route DOWNLOADS content entered") }
                 TvTopNavigationInset {
-                    if (mangaMode && com.anilili.manga.mangaOfflineSupported()) {
+                    if (com.anilili.manga.LocalContentMode.current == com.anilili.manga.ContentMode.MANGA && com.anilili.manga.mangaOfflineSupported()) {
                         com.anilili.manga.MangaScreen(onBack = { nav.navigateTab(Routes.HOME) }, section = com.anilili.manga.MangaSection.DOWNLOADS)
                     } else DownloadsScreen(
                         onPlayDownload = { downloadId -> nav.navigate(Routes.download(downloadId)) },
