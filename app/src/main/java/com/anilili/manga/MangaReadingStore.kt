@@ -45,7 +45,14 @@ class MangaReadingStore(context: Context, profileId: String?) {
 
     fun saved(title: MangaTitle): MangaSaved? = all().firstOrNull { it.title.sourceId == title.sourceId && it.title.id == title.id }
 
+    fun hiddenFromList(title: MangaTitle): Boolean = prefs.getBoolean("hidden_list:" + key(title), false)
+    fun removeFromList(title: MangaTitle) {
+        prefs.edit().putBoolean("hidden_list:" + key(title), true).apply()
+        bookmark(title, false)
+    }
+
     fun bookmark(title: MangaTitle, value: Boolean) {
+        if (value) prefs.edit().remove("hidden_list:" + key(title)).apply()
         val old = saved(title)
         write(title, value, old?.chapterId, old?.page ?: 0, old?.chapterNumber, old?.pageCount ?: 0)
     }
