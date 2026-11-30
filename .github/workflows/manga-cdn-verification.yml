@@ -18,6 +18,13 @@ jobs:
           python3 - <<'PY'
           import concurrent.futures, ipaddress, os, socket, ssl
           candidates = [
+              ("LAMIMANGA", "bbb.webtoon168.com"),
+              ("THAIMANGA", "img.thaimanga.net"),
+              ("VORATOON", "cvr.voratoon.id"),
+              ("MANGAZIN", "mangazin.org"),
+              ("TRUYENTRANHDAMMYY", "truyentranhdammyy.site"),
+              ("MANGACHAN", "manga-chan.me"),
+              ("MANGADOTNET", "mangadot.net"),
               ("LAMIMANGA", "ccc.webtoon168.com"),
               ("LAMIMANGA", "server1.webtoon168.com"),
               ("XCOMIC", "i09.img02.org"),
