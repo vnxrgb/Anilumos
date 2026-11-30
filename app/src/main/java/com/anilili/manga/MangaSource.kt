@@ -61,6 +61,8 @@ data class MangaTitle(
     val unrated: Boolean = false,
     val officialLinks: List<MangaOfficialLink> = emptyList(),
     val knownChapterCount: Int? = null,
+    val averageScore: Int? = null,
+    val popularity: Int? = null,
 )
 
 data class MangaOfficialLink(val label: String, val url: String)
