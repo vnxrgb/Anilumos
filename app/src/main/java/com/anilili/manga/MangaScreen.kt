@@ -32,6 +32,9 @@ import com.anilili.ui.watch.PlayerSeekBar
 import com.anilili.ui.dialogs.popupGlass
 import com.anilili.ui.dialogs.rememberPopupBackdrop
 import com.anilili.ui.home.HomeHeroAction
+import com.anilili.ui.home.HomeAmbient
+import com.anilili.ui.detail.DetailAmbient
+import com.anilili.data.settings.SettingsStore
 import com.anilili.ui.home.GenrePill
 import com.anilili.ui.home.RailTitle
 import com.anilili.ui.home.heroVisibleIndicatorIndices
@@ -93,7 +96,7 @@ import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import kotlin.math.roundToInt
 
 private enum class ReaderBackground(val label: String) { THEME("Match app"), LIGHT("Light"), DARK("Dark"), BLACK("AMOLED") }
-private enum class MangaDetailTab(val label: String) { OVERVIEW("Overview"), CHAPTERS("Chapters"), PROVIDERS("Providers") }
+private enum class MangaDetailTab(val label: String) { OVERVIEW("Details"), CHAPTERS("Chapters"), PROVIDERS("Providers"), RELATED("Related") }
 private enum class ReadingMode(val label: String) { WEBTOON("Webtoon"), VERTICAL("Vertical paged"), RTL("Right to left"), LTR("Left to right") }
 private enum class LibraryFilter(val label: String) { ALL("All"), READING("Reading"), SAVED("Bookmarked") }
 private suspend fun <T> resultOf(block: suspend () -> T): Result<T> =
@@ -192,6 +195,10 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val bottom = LocalAppChromeBottomInset.current
     val revealChrome = LocalAppChromeReveal.current
     val listState = rememberLazyListState()
+    val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
+    var activeHero by remember(results) { mutableStateOf(results.firstOrNull()) }
+    val homeArtwork = activeHero?.let { catalogueImage(it.largeCoverUrl ?: it.coverUrl) }
+    var browseFilters by rememberSaveable { mutableStateOf(false) }
     val back: () -> Unit = {
         if (chapter != null) { chapter = null; saved = store.all() }
         else if (selected != null) { selected = discoveryParent; discoveryParent = null; readImmediately = false; saved = store.all(); if (selected == null) revealChrome() }
@@ -236,7 +243,8 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             MangaDetails(title, titleSource, store, saved.firstOrNull { it.title.identity() == title.identity() }, readImmediately, openChapters = discoveryParent != null, onBack = back,
                 onBookmark = { value -> store.bookmark(title, value); saved = store.all() },
                 onChapter = { entry, entries -> readImmediately = false; availableChapters = entries; chapter = entry },
-                onProvider = { entry -> discoveryParent = title; readImmediately = false; selected = entry })
+                onProvider = { entry -> discoveryParent = title; readImmediately = false; selected = entry },
+                onRelated = { entry -> discoveryParent = null; readImmediately = false; selected = entry })
         }
         return
     }
@@ -259,7 +267,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         MangaSection.BROWSE -> "Browse"
                         MangaSection.LIBRARY -> "My List"
                         else -> "Manga"
-                    }, trailing = { if (library) TextButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/vnd.comicbook+zip", "application/octet-stream")) }, enabled = !importBusy) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(4.dp)); Text(if (importBusy) "Importing…" else "Import") } })
+                    }, subtitle = if (browse) "Find your next obsession" else null, trailing = { if (library) TextButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/vnd.comicbook+zip", "application/octet-stream")) }, enabled = !importBusy) { Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(4.dp)); Text(if (importBusy) "Importing…" else "Import") } })
 
                 }
             }
@@ -273,6 +281,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             LibraryFilter.SAVED -> entry.bookmarked
         } }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { if (it.pageCount > 0) (it.page + 1f) / it.pageCount else 0f }; else -> items } }
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (home && ambientEnabled && !device.isTv && homeArtwork != null) HomeAmbient(homeArtwork, listState, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(healthContext))
             val columns = ((maxWidth.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = side, end = side, top = if (home && results.isNotEmpty()) 0.dp else padding.calculateTopPadding() + 8.dp,
@@ -282,24 +291,28 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                     item("featured") {
                         MangaHomeCarousel(results.take(5), Modifier.requiredWidth(maxWidth), padding.calculateTopPadding(),
                             onDetails = { readImmediately = false; selected = it },
-                            onRead = { readImmediately = true; selected = it })
+                            onRead = { readImmediately = true; selected = it }, onActive = { activeHero = it })
                     }
                 }
                 if (browse || library) item("search") {
-                    PageSearchField(query, { query = it }, if (browse) "Search manga, manhwa, manhua" else "Search reading list", "Clear search")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { PageSearchField(query, { query = it }, if (browse) "Search manga, manhwa, manhua..." else "Search reading list", "Clear search") }
+                        if (browse) FilledTonalIconButton(onClick = { browseFilters = !browseFilters }) { Icon(Icons.Default.FilterList, "Toggle filters") }
+                    }
                 }
                 if ((home || browse) && (provider.metadataOnly || provider.hasNativeCatalogue)) item("filters") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (browse) Text("Categories", style = MaterialTheme.typography.titleSmall)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(listOf(MangaKind.ALL, MangaKind.MANGA, MangaKind.MANHWA, MangaKind.MANHUA)) { option ->
                                 GenrePill(option.label, kind == option, { kind = option; genre = null })
                             }
                         }
                         val genres = MangaDiscoverySource.GENRES
-                        if (browse) PageFilterRow {
+                        if (browse && (browseFilters || genre != null || order != MangaOrder.POPULAR)) PageFilterRow {
                             PageFilterPill(genre ?: "Genres", listOf(PageFilterOption(null, "All genres")) + genres.map { PageFilterOption(it, it) }, { genre = it }, Modifier.weight(1f))
                             PageFilterPill(if (order == MangaOrder.POPULAR) "Popular" else "Recent", listOf(PageFilterOption("popular", "Popular"), PageFilterOption("recent", "Updated listings")), { value -> order = if (value == "recent") MangaOrder.RECENT else MangaOrder.POPULAR; genre = null }, Modifier.weight(1f))
-                        } else if (genres.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        } else if (!browse && genres.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item { GenrePill("All genres", genre == null, { genre = null }) }
                             items(genres) { option -> GenrePill(option, genre == option, { genre = if (genre == option) null else option }) }
                         }
@@ -322,15 +335,14 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         CopyProviderDiagnostics(provider.id)
                     } }
                     if (!loading && error == null && filtered.isEmpty()) item { MangaEmpty("No titles found", if (provider.id == LocalMangaSource.ID) "Import a comic archive from My List." else "Try another search or genre.") }
-                    if (home && provider.metadataOnly) item("catalog-notice") { Text("Discovery metadata from AniList · reading availability varies by title", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (home && filtered.isNotEmpty() && !provider.sampleOnly) item("popular") { MangaRail(if (provider.id == LocalMangaSource.ID) "Your comics" else "Popular Now", filtered.take(15), onClick = { selected = it }) }
-                    if (home && recent.any { entry -> filtered.none { it.identity() == entry.identity() } && (genre == null || genre in entry.genres) }) item("recent") { MangaRail(if (provider.id == LocalMangaSource.ID) "Recently Imported" else "Recently Updated Listings", recent.filter { entry -> filtered.none { it.identity() == entry.identity() } && (genre == null || genre in entry.genres) }, onClick = { selected = it }) }
+                    if (home && recent.any { entry -> filtered.none { it.identity() == entry.identity() } && (genre == null || genre in entry.genres) }) item("recent") { MangaRail(if (provider.id == LocalMangaSource.ID) "Recently Imported" else "Recently Updated", recent.filter { entry -> filtered.none { it.identity() == entry.identity() } && (genre == null || genre in entry.genres) }, onClick = { selected = it }) }
                     if (home && genre == null && !provider.sampleOnly) filtered.flatMap { it.genres }.distinct().take(6).forEach { category ->
                         val shelf = filtered.filter { category in it.genres }
                         if (shelf.size >= 2) item("genre-$category") { MangaRail(category, shelf, onClick = { selected = it }) }
                     }
                     if (browse && (filtered.isNotEmpty() || hasMore)) {
-                        item { MangaHeading(if (query.isBlank()) "Discover" else "Search results") }
+                        item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { MangaHeading(if (query.isBlank()) "Discover manga" else "Search results") }; Text("${filtered.size}${if (hasMore) "+" else ""} titles · ${if (order == MangaOrder.POPULAR) "Popular" else "Recent"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                         items(filtered.chunked(columns)) { row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { manga -> MangaPoster(manga, Modifier.weight(1f)) { selected = manga } }
@@ -448,11 +460,12 @@ private fun MangaEmpty(title: String, body: String) {
 }
 
 @Composable
-private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topInset: androidx.compose.ui.unit.Dp, onDetails: (MangaTitle) -> Unit, onRead: (MangaTitle) -> Unit) {
+private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topInset: androidx.compose.ui.unit.Dp, onDetails: (MangaTitle) -> Unit, onRead: (MangaTitle) -> Unit, onActive: (MangaTitle) -> Unit) {
     if (titles.isEmpty()) return
     val device = LocalAppDeviceProfile.current
     val pager = rememberPagerState(pageCount = { titles.size })
     val dragging by pager.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(titles, pager.settledPage) { titles.getOrNull(pager.settledPage)?.let(onActive) }
     val scope = rememberCoroutineScope()
     val height = topInset + if (device.isExpanded) 370.dp else if (device.isTablet) 340.dp else 378.dp
     LaunchedEffect(titles.map { it.identity() }, pager.settledPage, dragging) {
@@ -481,10 +494,8 @@ private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topI
                     val summary = remember(title.description) { cleanMangaDescription(androidx.core.text.HtmlCompat.fromHtml(title.description, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString()) }
                     if (summary.isNotBlank()) Text(summary, color = Color.White.copy(alpha = .9f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).fillMaxWidth(.86f))
                     Row(Modifier.padding(top = 12.dp, bottom = 2.dp).widthIn(max = 286.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (title.sourceId == MangaDiscoverySource.ID) HomeHeroAction("View title", Icons.Default.Info, true, art, { onDetails(title) }, Modifier.weight(1f)) else {
-                            HomeHeroAction("Read Now", Icons.Default.Book, true, art, { onRead(title) }, Modifier.weight(1f))
-                            HomeHeroAction("Details", Icons.Default.Info, false, art, { onDetails(title) }, Modifier.weight(1f))
-                        }
+                        HomeHeroAction("Read Now", Icons.Default.Book, true, art, { onRead(title) }, Modifier.weight(1f))
+                        HomeHeroAction("Details", Icons.Default.Info, false, art, { onDetails(title) }, Modifier.weight(1f))
                     }
                 }
             }
@@ -500,19 +511,58 @@ private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topI
 @Composable
 private fun MangaDetailHero(title: MangaTitle, source: MangaSource) {
     val device = LocalAppDeviceProfile.current
-    val height = if (device.isExpanded) 258.dp else if (device.isTablet) 224.dp else 195.dp
+    val height = if (device.isExpanded) 330.dp else if (device.isTablet) 300.dp else 272.dp
     Box(Modifier.fillMaxWidth().height(height)) {
         MangaArtwork(title, modifier = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
             drawRect(Brush.verticalGradient(0f to Color.White, .54f to Color.White, .75f to Color.White.copy(alpha = .78f), .92f to Color.White.copy(alpha = .22f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }, contentScale = ContentScale.Crop, large = true)
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = device.pagePadding, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-            MangaArtwork(title, modifier = Modifier.width(if (device.isTablet) 90.dp else 78.dp).aspectRatio(2f/3f).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
+            MangaArtwork(title, modifier = Modifier.width(if (device.isTablet) 120.dp else 96.dp).aspectRatio(2f/3f).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
             Column(Modifier.weight(1f).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ShrinkingTitle(text = title.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black), maxLines = 3, minFontSize = 15.sp)
-                Text(listOf(title.metadata(), source.displayName).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ShrinkingTitle(text = title.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black), maxLines = 3, minFontSize = 15.sp, color = Color.White)
+                Text(title.metadata(), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .9f))
+                val stats = listOfNotNull(title.averageScore?.let { "$it% score" }, title.popularity?.let { "${java.text.NumberFormat.getIntegerInstance().format(it)} members" }).joinToString(" · ")
+                if (stats.isNotBlank()) Text(stats, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .9f))
             }
         }
+    }
+}
+
+@Composable
+private fun MangaDetailStats(title: MangaTitle, chapterCount: Int) {
+    val stats = listOfNotNull(
+        title.status.takeIf { it.isNotBlank() }?.let { it.lowercase().replace('_', ' ').replaceFirstChar { c -> c.uppercase() } to "Status" },
+        title.kind.label.takeUnless { title.kind == MangaKind.OTHER }?.let { it to "Format" },
+        title.year?.let { it.toString() to "Year" },
+        (title.knownChapterCount ?: chapterCount.takeIf { it > 0 })?.let { it.toString() to "Chapters" }
+    )
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(stats) { (value, label) ->
+            Column(Modifier.widthIn(min = 78.dp).glassCard(RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MangaRelatedTitles(title: MangaTitle, onChoose: (MangaTitle) -> Unit) {
+    var related by remember(title.id) { mutableStateOf<List<MangaTitle>>(emptyList()) }
+    var loading by remember(title.id) { mutableStateOf(true) }
+    var failed by remember(title.id) { mutableStateOf(false) }
+    var retry by remember(title.id) { mutableIntStateOf(0) }
+    LaunchedEffect(title.id, retry) {
+        loading = true; failed = false
+        resultOf { MangaDiscoverySource().relatedTitles(title.id) }.onSuccess { related = it }.onFailure { failed = true }
+        loading = false
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (failed) MangaError("Could not load related manga") { retry++ }
+        else if (related.isEmpty()) MangaEmpty("No related manga", "AniList has no related manga listed for this title.")
+        else MangaRail("Related manga", related, onChoose)
     }
 }
 
@@ -521,10 +571,11 @@ private fun MangaPoster(title: MangaTitle, modifier: Modifier = Modifier, subtit
     Column(modifier.clickable(onClick = onClick).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(.68f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
             MangaArtwork(title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            title.averageScore?.let { score -> Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = CircleShape, color = Color.Black.copy(alpha = .75f)) { Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Star, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary); Text("$score%", color = Color.White, style = MaterialTheme.typography.labelSmall) } } }
             if (progress != null) LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         }
         Text(title.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val label = subtitle ?: title.kind.label.takeUnless { title.kind == MangaKind.OTHER }.orEmpty()
+        val label = subtitle ?: listOfNotNull(title.kind.label.takeUnless { title.kind == MangaKind.OTHER }, title.year?.toString(), title.knownChapterCount?.let { "$it CH" }).joinToString(" · ")
         if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp))
     }
 }
@@ -556,8 +607,9 @@ private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: ()
 }
 
 @Composable
-private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit) {
+private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit, onRelated: (MangaTitle) -> Unit) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val detailContext = LocalContext.current
     var linkError by remember { mutableStateOf(false) }
     if (linkError) AlertDialog(onDismissRequest = { linkError = false }, title = { Text("Couldn't open link") }, confirmButton = { TextButton(onClick = { linkError = false }) { Text("OK") } })
     var chapters by remember(title) { mutableStateOf<List<MangaChapter>>(emptyList()) }
@@ -568,7 +620,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     var ascending by rememberSaveable(title.id) { mutableStateOf(true) }
     var expanded by rememberSaveable(title.id) { mutableStateOf(false) }
     var details by remember(title) { mutableStateOf(title) }
-    var tab by rememberSaveable(title.sourceId, title.id, openChapters) { mutableStateOf(if (source.metadataOnly) MangaDetailTab.PROVIDERS else if (openChapters) MangaDetailTab.CHAPTERS else MangaDetailTab.OVERVIEW) }
+    var tab by rememberSaveable(title.sourceId, title.id, openChapters, readImmediately) { mutableStateOf(if (source.metadataOnly && readImmediately) MangaDetailTab.PROVIDERS else if (openChapters) MangaDetailTab.CHAPTERS else MangaDetailTab.OVERVIEW) }
     var chapterQuery by rememberSaveable(title.id) { mutableStateOf("") }
     LaunchedEffect(title.id, language, retry) {
         chapters = emptyList(); loading = true; error = null
@@ -581,29 +633,36 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     val first = resume ?: chapters.lastOrNull()
     LaunchedEffect(readImmediately, first?.id) { if (readImmediately && first != null) onChapter(first, chapters) }
     Scaffold(modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = Color.Transparent,
-        topBar = { PageTitleBar("", leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") } }) }) { padding ->
+        topBar = { PageTitleBar("", leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") } }, trailing = { if (source.metadataOnly) IconButton(onClick = { val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://anilist.co/manga/${title.id}") }; runCatching { detailContext.startActivity(android.content.Intent.createChooser(share, title.title)) } }) { Icon(Icons.Default.Share, "Share title") } }) }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(catalogueImage(details.largeCoverUrl ?: details.coverUrl), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
             val tablet = maxWidth >= 720.dp
             val hero: @Composable () -> Unit = {
                 MangaDetailHero(details, source)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { onBookmark(saved?.bookmarked != true) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), colors = cinematicSecondaryButtonColors(), border = cinematicSecondaryButtonBorder(), shape = CircleShape) {
+                        Icon(if (saved?.bookmarked == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(if (saved?.bookmarked == true) "In My List" else "My List", maxLines = 1)
+                    }
                     Button(onClick = { if (source.metadataOnly) { tab = MangaDetailTab.PROVIDERS } else first?.let { onChapter(it, chapters) } }, enabled = source.metadataOnly || first != null, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = CircleShape, colors = cinematicPrimaryButtonColors()) {
                         Icon(Icons.Default.Book, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(if (source.metadataOnly) "Read Now" else if (resume != null) "Continue" else "Read Now", maxLines = 1)
                     }
-                    if (!source.metadataOnly) OutlinedButton(onClick = { onBookmark(saved?.bookmarked != true) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), colors = cinematicSecondaryButtonColors(), border = cinematicSecondaryButtonBorder(), shape = CircleShape) {
-                        Icon(if (saved?.bookmarked == true) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(if (saved?.bookmarked == true) "Saved" else "My List", maxLines = 1)
-                    }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (if (source.metadataOnly) listOf(MangaDetailTab.OVERVIEW, MangaDetailTab.PROVIDERS) else listOf(MangaDetailTab.OVERVIEW, MangaDetailTab.CHAPTERS)).forEach { entry -> FilterChip(selected = tab == entry, onClick = { tab = entry }, label = { Text(entry.label) }) } }
+                if (saved != null && saved.chapterId != null) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val progress = if (saved.pageCount > 0) ((saved.page + 1f) / saved.pageCount).coerceIn(0f, 1f) else 0f
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text(saved.readLabel(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text("${(progress * 100).toInt()}%", color = MaterialTheme.colorScheme.primary) }
+                    if (saved.pageCount > 0) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (if (source.metadataOnly) listOf(MangaDetailTab.OVERVIEW, MangaDetailTab.PROVIDERS, MangaDetailTab.RELATED) else listOf(MangaDetailTab.OVERVIEW, MangaDetailTab.CHAPTERS)).forEach { entry -> OutlinedButton(onClick = { tab = entry }, modifier = Modifier.weight(1f).heightIn(min = 46.dp), shape = CircleShape, colors = if (tab == entry) cinematicPrimaryButtonColors() else cinematicSecondaryButtonColors(), border = cinematicSecondaryButtonBorder(), contentPadding = PaddingValues(horizontal = 6.dp)) { Text(entry.label, maxLines = 1) } } }
             }
             val overview: @Composable () -> Unit = {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (error != null && !source.metadataOnly) CopyProviderDiagnostics(source.id)
+                    MangaDetailStats(details, chapters.size)
                     if (details.genres.isNotEmpty()) GenreRow(details.genres.distinct())
                     if (details.unrated) Text("This provider has not supplied a content rating for this title.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Description(cleanMangaDescription(details.description))
+                    Description(cleanMangaDescription(details.description), heading = "Details")
                     Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf("Provider" to source.displayName, "Status" to details.status.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }, "Authors" to details.authors.joinToString(", "), "Alternative titles" to details.alternativeTitles.joinToString(" · "), (if (source.sampleOnly) "Reviewed chapters" else "Chapters") to (details.knownChapterCount ?: chapters.size.takeIf { it > 0 })?.toString().orEmpty()).filter { it.second.isNotBlank() }.forEach { (name, value) ->
+                        listOf("Authors" to details.authors.joinToString(", "), "Alternative titles" to details.alternativeTitles.joinToString(" · "), (if (source.sampleOnly) "Reviewed chapters" else "Chapters") to (details.knownChapterCount ?: chapters.size.takeIf { it > 0 })?.toString().orEmpty()).filter { it.second.isNotBlank() }.forEach { (name, value) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(.4f)); Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(.6f)) }
                         }
                     }
@@ -647,10 +706,11 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { hero() } }
-                if (tab == MangaDetailTab.OVERVIEW) item { overview() }
+                if (tab == MangaDetailTab.OVERVIEW) { item { overview() }; if (source.metadataOnly) item { MangaTitleProviders(title, onProvider) } }
                 else if (tab == MangaDetailTab.PROVIDERS && source.metadataOnly) item { MangaTitleProviders(title, onProvider) }
+                else if (tab == MangaDetailTab.RELATED && source.metadataOnly) item { MangaRelatedTitles(title, onRelated) }
                 else {
                     item { Box(Modifier.padding(horizontal = 16.dp)) { chapterHeader() } }
                     items(sorted, key = { it.id }) { entry -> Box(Modifier.padding(horizontal = 16.dp)) { chapterRow(entry) } }
