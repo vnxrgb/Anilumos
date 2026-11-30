@@ -19,7 +19,7 @@ class MangaReadingStore(context: Context, profileId: String?) {
                     runCatching { MangaKind.valueOf(j.optString("kind")) }.getOrDefault(MangaKind.OTHER),
                     j.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), j.optString("status"), j.optInt("year").takeIf { it > 0 },
                     j.optJSONArray("authors")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
-                    j.optJSONArray("alternativeTitles")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), j.optString("largeCover").takeIf { it.isNotBlank() }, j.optBoolean("unrated", false), knownChapterCount = j.optInt("knownChapterCount").takeIf { it > 0 }, averageScore = j.optInt("averageScore").takeIf { it in 1..100 }, popularity = j.optInt("popularity").takeIf { it > 0 }, bannerUrl = j.optString("bannerUrl").takeIf { it.isNotBlank() }),
+                    j.optJSONArray("alternativeTitles")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), j.optString("largeCover").takeIf { it.isNotBlank() }, j.optBoolean("unrated", false), knownChapterCount = j.optInt("knownChapterCount").takeIf { it > 0 }, averageScore = j.optInt("averageScore").takeIf { it in 1..100 }, popularity = j.optInt("popularity").takeIf { it > 0 }, bannerUrl = j.optString("bannerUrl").takeIf { it.isNotBlank() }, malId = j.optInt("malId").takeIf { it > 0 }),
                 j.optBoolean("bookmarked"), j.optString("chapter").takeIf { it.isNotBlank() },
                 j.optInt("page").coerceAtLeast(0), j.optLong("updated"), j.optString("chapterNumber").takeIf { it.isNotBlank() }, j.optInt("pageCount")
             )
@@ -66,7 +66,7 @@ class MangaReadingStore(context: Context, profileId: String?) {
             .put("bookmarked", bookmarked).put("chapter", chapterId.orEmpty()).put("page", page)
             .put("updated", System.currentTimeMillis()).put("chapterNumber", chapterNumber.orEmpty()).put("pageCount", pageCount)
             .put("kind", title.kind.name).put("genres", JSONArray(title.genres)).put("status", title.status).put("year", title.year ?: 0)
-            .put("authors", JSONArray(title.authors)).put("alternativeTitles", JSONArray(title.alternativeTitles)).put("largeCover", title.largeCoverUrl.orEmpty()).put("unrated", title.unrated).put("knownChapterCount", title.knownChapterCount ?: 0).put("averageScore", title.averageScore ?: 0).put("popularity", title.popularity ?: 0).put("bannerUrl", title.bannerUrl.orEmpty())
+            .put("authors", JSONArray(title.authors)).put("alternativeTitles", JSONArray(title.alternativeTitles)).put("largeCover", title.largeCoverUrl.orEmpty()).put("unrated", title.unrated).put("knownChapterCount", title.knownChapterCount ?: 0).put("averageScore", title.averageScore ?: 0).put("popularity", title.popularity ?: 0).put("bannerUrl", title.bannerUrl.orEmpty()).put("malId", title.malId ?: 0)
         prefs.edit().putString(key(title), j.toString()).apply()
     }
 }
