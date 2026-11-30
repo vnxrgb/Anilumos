@@ -38,6 +38,8 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
     private fun page(number: Int, index: Int): File { require(index in 0..100); return File(dir(number), "page-" + index.toString().padStart(3, '0') + ".jpg") }
     fun wifiOnly(): Boolean = prefs.getBoolean("wifi_only", true)
     fun setWifiOnly(value: Boolean) { prefs.edit().putBoolean("wifi_only", value).apply() }
+    fun autoNext(): Boolean = prefs.getBoolean("auto_next", false)
+    fun setAutoNext(value: Boolean) { prefs.edit().putBoolean("auto_next", value).apply() }
     fun read(number: Int): OfflineChapter? = synchronized(lock) {
         require(number in 1..250)
         runCatching {
@@ -47,7 +49,7 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
         }.getOrNull()
     }
     fun all(): List<OfflineChapter> = synchronized(lock) { prefs.all.keys.mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 1..250 }?.let(::read) }.sortedByDescending { it.number } }
-    fun observe() = callbackFlow {
+    fun observe() = callbackFlow<List<OfflineChapter>> {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(all()) }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         trySend(all())
