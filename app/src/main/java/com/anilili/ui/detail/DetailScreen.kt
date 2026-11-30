@@ -1614,7 +1614,7 @@ internal fun GenreRow(genres: List<String>) {
 }
 
 @Composable
-internal fun Description(description: String?) {
+internal fun Description(description: String?, heading: String = "Overview") {
     if (description.isNullOrBlank()) return
     var expanded by remember { mutableStateOf(false) }
     val clean = remember(description) { androidx.core.text.HtmlCompat.fromHtml(description, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim() }
@@ -1623,13 +1623,13 @@ internal fun Description(description: String?) {
             .fillMaxWidth()
             .padding(horizontal = LocalAppDeviceProfile.current.pagePadding, vertical = 8.dp)
             .glassCard(RoundedCornerShape(20.dp))
-            .clickable(onClickLabel = if (expanded) "Collapse overview" else "Expand overview") {
+            .clickable(onClickLabel = if (expanded) "Collapse $heading" else "Expand $heading") {
                 expanded = !expanded
             }
             .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
             .padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
-        Text("Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             text = clean,
             style = MaterialTheme.typography.bodyMedium,
