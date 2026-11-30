@@ -175,6 +175,7 @@ jobs:
           LIVE_AUTHORIZED: ${{ inputs.live_authorized }}
           ROCKS_AUDIT: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Run targeted RocksManga page parser diagnostics' }}
           PINNED_AUDIT: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Run one-shot 33 pinned manga provider audit' }}
+          REMAINING_AUDIT: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Run targeted remaining provider audit' }}
           CDN_ASSOCIATION: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Run one-shot manga CDN association verification' }}
           ATSU_METADATA: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Run one-shot Atsu metadata validation' }}
           ATSU_CHICO: ${{ github.event_name == 'push' && (github.event.head_commit.message == 'Run one-shot Atsu Chico chapter 3 validation' || github.event.head_commit.message == 'Retest Atsu Chico with Android image format compatibility' || github.event.head_commit.message == 'Validate bounded legacy Android AVIF decoding' || github.event.head_commit.message == 'Resolve AVIF via upstream documented Maven repository') }}
@@ -220,6 +221,9 @@ jobs:
           if [ "$PINNED_AUDIT" = true ]; then
             args+=("-Pandroid.testInstrumentationRunnerArguments.pinnedAudit=true")
           fi
+          if [ "$REMAINING_AUDIT" = true ]; then
+            args+=("-Pandroid.testInstrumentationRunnerArguments.remainingAudit=true")
+          fi
           if [ "$CDN_ASSOCIATION" = true ]; then
             args+=("-Pandroid.testInstrumentationRunnerArguments.cdnAssociation=true")
           fi
@@ -243,7 +247,7 @@ jobs:
           ./gradlew :manga-engine:connectedDebugAndroidTest --max-workers=2 --no-configuration-cache --console=plain --stacktrace "${args[@]}"
           result=$?
           set -e
-          if [ "$PINNED_AUDIT" = true ] || [ "$ROCKS_AUDIT" = true ]; then
+          if [ "$PINNED_AUDIT" = true ] || [ "$ROCKS_AUDIT" = true ] || [ "$REMAINING_AUDIT" = true ]; then
             adb logcat -d -s MangaPinnedAudit:I '*:S' | tee "$RUNNER_TEMP/manga-pinned-audit.log"
           fi
           exit "$result"
