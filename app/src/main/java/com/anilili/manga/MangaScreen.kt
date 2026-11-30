@@ -786,7 +786,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                     leading = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back to providers") } })
             }
         ) { padding ->
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
                 LazyColumn(
                     state = detailListState,
                     modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 920.dp).fillMaxSize(),
