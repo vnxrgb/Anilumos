@@ -55,7 +55,7 @@ public class OpenComicReader private constructor(
             val p = String.format(Locale.ROOT, "%02d", page)
             return root + episode.directory + "/hi-res/en_Pepper-and-Carrot_by-David-Revoy_E" + e + "P" + p + ".jpg"
         }
-        public suspend fun open(): OpenComicReader = withContext(Dispatchers.IO) {
+        public suspend fun open(probe: Boolean = true): OpenComicReader = withContext(Dispatchers.IO) {
             val session = SourceSession(scope)
             try {
                 val episodes = session.client.newCall(Request.Builder().url(root + "episodes.json").header("Accept", "application/json").build()).execute().use { response ->
@@ -67,7 +67,7 @@ public class OpenComicReader private constructor(
                 }
                 require(episodes.isNotEmpty()) { "No English episodes available" }
                 val reader = OpenComicReader(session, episodes)
-                reader.decode(episodes.first().number, 0, 320, 480).recycle()
+                if (probe) reader.decode(episodes.first().number, 0, 320, 480).recycle()
                 reader
             } catch (e: Throwable) {
                 session.close()
