@@ -1050,8 +1050,9 @@ private fun MiruroRoot(
     var journalOpenRequest by remember { mutableStateOf(0) }
     var journalReport by remember { mutableStateOf<Pair<String?, com.anilili.ui.journal.JournalContext>?>(null) }
     val journalEntryId = backStack?.id
-    val journalContext = journalReport?.takeIf { it.first == journalEntryId }?.second
+    val journalContext = journalReport?.takeIf { it.first == journalEntryId && it.second.isManga == mangaMode }?.second
         ?: com.anilili.ui.journal.JournalContext(
+            isManga = mangaMode,
             animeId = if (currentRoute == Routes.DETAIL || Routes.hostsPlayer(currentRoute)) backStack?.arguments?.getInt(Routes.Arg.ID)?.takeIf { it > 0 } else null,
             episode = backStack?.arguments?.getString(Routes.Arg.EPISODE).orEmpty(),
             fullscreen = Routes.hostsPlayer(currentRoute) && (currentRoute == Routes.DOWNLOAD || backStack?.arguments?.getBoolean(Routes.Arg.FULLSCREEN) == true),
@@ -1276,9 +1277,9 @@ private fun MiruroRoot(
                 com.anilili.ui.easteregg.HiddenSparkText(Modifier.align(Alignment.BottomCenter).zIndex(20f).padding(bottom = navBarInsetForChrome + (if (showPhoneCapsule) PhoneNavigationBarHeight + 12.dp else 20.dp)), enabled = !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !showRandomPick && !chromeTakeover.active)
             }
             com.anilili.ui.journal.JournalOverlay(
-                visible = !mangaMode && !deviceProfile.isTv && !inPictureInPicture && currentRoute != null &&
+                visible = !deviceProfile.isTv && !inPictureInPicture && currentRoute != null &&
                     currentRoute != Routes.SETTINGS && currentRoute != Routes.DOWNLOAD &&
-                    !journalContext.fullscreen && journalProfileOverlay == null && !showRandomPick && !chromeTakeover.active &&
+                    (!journalContext.fullscreen || mangaMode) && journalProfileOverlay == null && !showRandomPick && (!chromeTakeover.active || mangaMode) &&
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),
                 anime = journalContext,
                 openRequest = journalOpenRequest,
