@@ -40,6 +40,18 @@ internal fun readerTapDirection(x: Float, y: Float, zones: ReaderTapZones, rtl: 
     return if (inverted) -raw else raw
 }
 
+/** Unzoomed one-finger motion belongs to the pager/list, not the image. */
+internal fun readerOwnsTransform(pointerCount: Int, zoom: Float): Boolean =
+    pointerCount >= 2 || zoom > 1.001f
+
+/** Keep the touched point stationary during zoom and constrain panning to the page bounds. */
+internal fun readerZoomAxis(previousPan: Float, oldZoom: Float, newZoom: Float, focus: Float, extent: Float, drag: Float): Float {
+    if (extent <= 0f || newZoom <= 1.001f) return 0f
+    val ratio = newZoom / oldZoom.coerceAtLeast(1f)
+    val bound = extent * (newZoom - 1f) / 2f
+    return ((previousPan - (focus - extent / 2f)) * ratio + (focus - extent / 2f) + drag).coerceIn(-bound, bound)
+}
+
 internal class ReaderPreferences(private val prefs: SharedPreferences) {
     private inline fun <reified T : Enum<T>> enum(key: String, default: T): T =
         runCatching { enumValueOf<T>(prefs.getString(key, default.name).orEmpty()) }.getOrDefault(default)
