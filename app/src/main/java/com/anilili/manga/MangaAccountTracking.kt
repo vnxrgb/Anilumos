@@ -1,6 +1,8 @@
 package com.anilili.manga
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -128,12 +130,12 @@ internal fun MangaAccountDialog(service: AccountService, tracking: MangaAccountT
     var status by remember(title, row) { mutableStateOf(row?.status ?: "PLANNING") }
     var progress by remember(title, row) { mutableStateOf((row?.progress ?: 0).toString()) }
     var rating by remember(title, row) { mutableStateOf("") }
-    val statuses = listOf("CURRENT" to "Reading", "COMPLETED" to "Completed", "PLANNING" to "Plan to read", "PAUSED" to "On hold", "DROPPED" to "Dropped")
+    val statuses = listOf("CURRENT" to "Reading", "COMPLETED" to "Completed", "PLANNING" to "Plan to read", "PAUSED" to "On hold", "DROPPED" to "Dropped") + if (service == AccountService.ANILIST) listOf("REPEATING" to "Rereading") else emptyList()
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(service.label + " manga list") }, text = {
         Column(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (failed) TextButton(onClick = { reload++ }) { Text("Sync failed · Retry") }
-            if (title != null) {
+            if (title != null) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title.title, style = MaterialTheme.typography.titleMedium)
                 if (service == AccountService.MAL && title.malId == null) Text("This title has no exact MyAnimeList ID.")
                 statuses.forEach { (key, label) -> Row {
@@ -160,7 +162,7 @@ internal fun MangaAccountDialog(service: AccountService, tracking: MangaAccountT
         }
     }, confirmButton = {
         if (title == null) TextButton(onClick = onDismiss) { Text("Close") }
-        else Button(enabled = !busy && !failed && progress.toIntOrNull() != null && (rating.isBlank() || rating.toIntOrNull() in 0..10) && (service != AccountService.MAL || title.malId != null) && status in statuses.map { it.first }, onClick = {
+        else Button(enabled = !busy && !failed && progress.toIntOrNull() != null && (rating.isBlank() || rating.toIntOrNull()?.let { it in 0..10 } == true) && (service != AccountService.MAL || title.malId != null) && status in statuses.map { it.first }, onClick = {
             scope.launch {
                 busy = true; failed = false
                 try { tracking.save(title, status, progress.toInt(), rating.toIntOrNull()); onDismiss() }
