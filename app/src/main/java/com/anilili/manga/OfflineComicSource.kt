@@ -26,19 +26,19 @@ internal class OfflineComicSource(private val store: MangaOfflineStore) : MangaS
     override suspend fun search(query: String, limit: Int) = listOf(openComicTitle).filter { it.title.contains(query, true) }.take(limit)
     override suspend fun chapters(mangaId: String, language: String): List<MangaChapter> {
         require(mangaId == openComicTitle.id)
-        val local = store.all().filter { store.completedFiles(it.number).isNotEmpty() }.map { it.chapter() }
+        val local = store.all().filter { it.manga.sourceId == id && store.completedFiles(it.key).isNotEmpty() }.map { it.chapter() }
         return try { (online().chapters(mangaId, "en") + local).distinctBy { it.id }.sortedByDescending { it.id.toIntOrNull() ?: 0 } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { if (local.isNotEmpty()) local else throw e }
     }
     override suspend fun pages(chapterId: String): List<MangaPage> {
         val number = chapterId.toIntOrNull()?.takeIf { it in 1..250 } ?: error("Invalid chapter")
-        val local = store.pages(number)
+        val local = store.pages(number.toString())
         return local.ifEmpty { online().pages(chapterId) }
     }
     override suspend fun artwork(mangaId: String): Any? {
         require(mangaId == openComicTitle.id)
-        return store.all().firstNotNullOfOrNull { store.completedFiles(it.number).firstOrNull() }?.let { android.net.Uri.fromFile(it) }
+        return store.all().filter { it.manga.sourceId == id }.firstNotNullOfOrNull { store.completedFiles(it.key).firstOrNull() }?.let { android.net.Uri.fromFile(it) }
     }
     override fun close() { closed = true; (delegate as? Closeable)?.close(); delegate = null }
 }
