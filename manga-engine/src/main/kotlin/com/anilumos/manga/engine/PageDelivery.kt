@@ -70,9 +70,12 @@ internal class PageDelivery(private val scope: SourceScope, private val session:
             if (input.buffer.size > MAX_BYTES) throw ProviderCompatibilityException("IMAGE_SIZE_LIMIT", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format, imageBytes = input.buffer.size)
             val bytes = input.readByteArray()
             if (bytes.isEmpty()) throw ProviderCompatibilityException("EMPTY_IMAGE", ProbeStage.PAGE_DOWNLOAD.name)
-            if (genericBinary) {
-                if (listOf("jpeg", "png", "webp", "gif", "avif").none { matchesImageHeader(bytes, it) }) throw ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format, imageBytes = bytes.size.toLong())
-            } else if (!matchesImageHeader(bytes, requireNotNull(format))) throw ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", ProbeStage.PAGE_DOWNLOAD.name, imageFormat = format, imageBytes = bytes.size.toLong())
+            // Some CDNs label WebP/AVIF/PNG as JPEG. Accept only a known image
+            // signature, independent of the declared supported image MIME subtype.
+            // HTML, unknown payloads, unsupported MIME and oversized bodies remain rejected.
+            val detected = listOf("jpeg", "png", "webp", "gif", "avif").firstOrNull { matchesImageHeader(bytes, it) }
+            if (detected == null) throw ProviderCompatibilityException("IMAGE_SIGNATURE_MISMATCH", ProbeStage.PAGE_DOWNLOAD.name,
+                candidateHost = response.request.url.host, imageFormat = format, imageBytes = bytes.size.toLong())
             return bytes
         }
         // Header validation is not a substitute for full Android image decoding.
