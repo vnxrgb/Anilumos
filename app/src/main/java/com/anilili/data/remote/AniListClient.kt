@@ -262,7 +262,7 @@ class AniListClient(
               Page(page: ${'$'}page, perPage: ${'$'}size) {
                 pageInfo { hasNextPage currentPage }
                 media(type: MANGA, format: MANGA, isAdult: false, search: ${'$'}search, countryOfOrigin: ${'$'}country, genre: ${'$'}genre, sort: ${'$'}sort) {
-                  id title { userPreferred romaji english native } isAdult countryOfOrigin
+                  id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
                   genres status chapters averageScore popularity startDate { year month day } siteUrl
                   externalLinks { site url type }
@@ -289,7 +289,7 @@ class AniListClient(
             query (${'$'}ids: [Int]) {
               Page(page: 1, perPage: 30) {
                 media(type: MANGA, isAdult: false, id_in: ${'$'}ids) {
-                  id title { userPreferred romaji english native } isAdult countryOfOrigin
+                  id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
                   genres status chapters averageScore popularity startDate { year month day } siteUrl
                 }
@@ -309,7 +309,7 @@ class AniListClient(
               Page(page: ${'$'}page, perPage: 30) {
                 pageInfo { hasNextPage currentPage }
                 media(type: MANGA, format: MANGA, isAdult: false, startDate_greater: ${'$'}after, startDate_lesser: ${'$'}before, sort: [START_DATE, ID]) {
-                  id title { userPreferred romaji english native } isAdult countryOfOrigin
+                  id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
                   genres status chapters averageScore popularity startDate { year month day } siteUrl
                 }
@@ -321,6 +321,68 @@ class AniListClient(
         }))
     }
 
+    /** Authenticated manga list, kept separate from anime progress. */
+    internal suspend fun mangaAccountList(userId: Int): JsonArray {
+        require(userId > 0)
+        val query = """
+            query (${'$'}userId: Int) {
+              MediaListCollection(userId: ${'$'}userId, type: MANGA) {
+                lists { entries {
+                  status progress score(format: POINT_10_DECIMAL)
+                  media { id idMal type isAdult title { userPreferred english romaji native } countryOfOrigin
+                    coverImage { large extraLarge } bannerImage description(asHtml: false)
+                    genres status chapters averageScore popularity startDate { year month day } siteUrl
+                  }
+                } }
+              }
+            }
+        """.trimIndent()
+        val root = json.parseToJsonElement(post(query, buildJsonObject { put("userId", userId) }, authenticated = true)).jsonObject
+        check((root["errors"] as? JsonArray).isNullOrEmpty()) { "Manga list request failed" }
+        val collection = root["data"]?.jsonObject?.get("MediaListCollection") as? JsonObject ?: error("Missing manga list")
+        val lists = collection["lists"] as? JsonArray ?: error("Missing manga list groups")
+        return JsonArray(lists.flatMap { ((it as? JsonObject)?.get("entries") as? JsonArray).orEmpty() })
+    }
+
+    /** Resolve exact MAL manga IDs only; never match a write by title text. */
+    internal suspend fun mangaByMalIds(ids: List<Int>): JsonObject {
+        require(ids.size in 1..30 && ids.all { it > 0 })
+        val query = """
+            query (${'$'}ids: [Int]) {
+              Page(page: 1, perPage: 30) {
+                media(type: MANGA, isAdult: false, idMal_in: ${'$'}ids) {
+                  id idMal type isAdult title { userPreferred english romaji native } countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                }
+              }
+            }
+        """.trimIndent()
+        return parseMangaDiscovery(post(query, buildJsonObject { put("ids", buildJsonArray { ids.distinct().forEach { add(it) } }) }))
+    }
+
+    internal suspend fun saveMangaAccountEntry(mediaId: Int, status: String, progress: Int, score: Int?): JsonObject {
+        require(mediaId > 0 && progress >= 0 && status in setOf("CURRENT", "COMPLETED", "PLANNING", "PAUSED", "DROPPED", "REPEATING"))
+        require(score == null || score in 0..10)
+        val query = """
+            mutation (${'$'}id: Int, ${'$'}status: MediaListStatus, ${'$'}progress: Int, ${'$'}score: Int) {
+              SaveMediaListEntry(mediaId: ${'$'}id, status: ${'$'}status, progress: ${'$'}progress, scoreRaw: ${'$'}score) {
+                status progress score(format: POINT_10_DECIMAL) media { id type }
+              }
+            }
+        """.trimIndent()
+        val root = json.parseToJsonElement(post(query, buildJsonObject {
+            put("id", mediaId); put("status", status); put("progress", progress)
+            score?.let { put("score", it * 10) }
+        }, authenticated = true)).jsonObject
+        check((root["errors"] as? JsonArray).isNullOrEmpty()) { "Manga update rejected" }
+        val confirmed = root["data"]?.jsonObject?.get("SaveMediaListEntry") as? JsonObject ?: error("Missing manga update confirmation")
+        check(confirmed["media"]?.jsonObject?.get("type")?.jsonPrimitive?.contentOrNull == "MANGA")
+        check(confirmed["status"]?.jsonPrimitive?.contentOrNull == status && confirmed["progress"]?.jsonPrimitive?.intOrNull == progress)
+        if (score != null) check(confirmed["score"]?.jsonPrimitive?.doubleOrNull == score.toDouble())
+        return confirmed
+    }
+
     /** Related manga metadata is loaded only when the related tab is opened. */
     suspend fun mangaRelations(id: Int): JsonObject {
         require(id > 0)
@@ -328,7 +390,7 @@ class AniListClient(
             query (${'$'}id: Int) {
               Media(id: ${'$'}id, type: MANGA) {
                 relations { nodes {
-                  id type title { userPreferred romaji english native } isAdult countryOfOrigin
+                  id idMal type title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
                   genres status chapters averageScore popularity startDate { year month day } siteUrl
                   externalLinks { site url type }
