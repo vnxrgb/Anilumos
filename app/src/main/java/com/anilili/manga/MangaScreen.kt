@@ -120,8 +120,11 @@ fun MangaScreen(onBack: () -> Unit, section: MangaSection = MangaSection.HOME, o
     val localSource = remember(context) { LocalMangaSource(context) }
     val online = LocalMangaProviderState.current.sources.values.toList()
     val discovery = remember { MangaDiscoverySource() }
-    val registry = remember(localSource, discovery, online) { MangaSources(listOf(localSource, discovery) + online) }
-    CompositionLocalProvider(LocalMangaRegistry provides registry, LocalReadingStore provides store) {
+    val offline = remember(context, profile) { if (mangaOfflineSupported()) MangaOfflineStore(context, offlineProfileKey(profile)) else null }
+    val comicSource = remember(offline) { offline?.let { OfflineComicSource(it) } }
+    DisposableEffect(comicSource) { onDispose { comicSource?.close() } }
+    val registry = remember(localSource, discovery, online, comicSource) { MangaSources(listOf(localSource, discovery) + listOfNotNull(comicSource) + online) }
+    CompositionLocalProvider(LocalMangaRegistry provides registry, LocalReadingStore provides store, LocalMangaOffline provides offline) {
         key(profile, section) { MangaDestination(store, section, onBack, onHeroUnderBarsChanged, profile) }
     }
 }
@@ -129,6 +132,7 @@ fun MangaScreen(onBack: () -> Unit, section: MangaSection = MangaSection.HOME, o
 @Composable
 private fun MangaDestination(store: MangaReadingStore, section: MangaSection, onBack: () -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit, profile: String?) {
     val healthContext = LocalContext.current
+    val offline = LocalMangaOffline.current
     val localSource = remember(healthContext) { LocalMangaSource(healthContext) }
     val providerState = LocalMangaProviderState.current
     val registry = LocalMangaRegistry.current
@@ -152,6 +156,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     var readImmediately by remember { mutableStateOf(false) }
     var chapter by remember { mutableStateOf<MangaChapter?>(null) }
     var availableChapters by remember { mutableStateOf<List<MangaChapter>>(emptyList()) }
+    var openedFromDownloads by remember { mutableStateOf(false) }
     var saved by remember(store) { mutableStateOf(store.all()) }
     var libraryFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var libraryGrid by rememberSaveable { mutableStateOf(true) }
@@ -246,7 +251,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val homeArtwork = activeHero?.catalogueArtworkCandidates(hero = true, portrait = !device.isTablet && !device.isExpanded && !device.isTv)?.firstOrNull()
     var browseFilters by rememberSaveable { mutableStateOf(true) }
     val back: () -> Unit = {
-        if (chapter != null) { chapter = null; saved = store.all() }
+        if (chapter != null) { chapter = null; saved = store.all(); if (openedFromDownloads) { selected = null; openedFromDownloads = false; revealChrome() } }
         else if (selected != null) { val parent = discoveryParent; selected = parent; discoveryParent = null; readImmediately = parent != null; saved = store.all(); if (selected == null) revealChrome() }
         else onBack()
     }
@@ -306,6 +311,13 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         }
         return
     }
+    if (section == MangaSection.DOWNLOADS && offline != null) {
+        SideEffect { onHeroUnderBarsChanged(false) }
+        MangaOfflineLibrary(offline, onBrowse = { readImmediately = false; selected = openComicTitle }, onRead = { row, entries ->
+            openedFromDownloads = true; selected = openComicTitle; availableChapters = entries; chapter = row.chapter()
+        })
+        return
+    }
     val heroScrollClearance = with(androidx.compose.ui.platform.LocalDensity.current) { 100.dp.roundToPx() }
     val overHero = home && results.isNotEmpty() && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < heroScrollClearance
     SideEffect { onHeroUnderBarsChanged(overHero) }
@@ -335,6 +347,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                     } else PageTitleBar(when (section) {
                         MangaSection.BROWSE -> "Browse"
                         MangaSection.LIBRARY -> "My List"
+                        MangaSection.DOWNLOADS -> "Downloads"
                         else -> "Manga"
                     }, subtitle = if (browse) "Find your next obsession" else null, trailing = { if (library) Row { if (account != null) IconButton(onClick = { accountRefresh++ }, enabled = !accountLoading) { Icon(Icons.Default.Refresh, "Refresh account list") }; IconButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/vnd.comicbook+zip", "application/octet-stream")) }, enabled = !importBusy) { Icon(Icons.Default.FolderOpen, "Import local archive") } } })
 
@@ -737,6 +750,12 @@ private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: ()
 private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaReadingStore, saved: MangaSaved?, readImmediately: Boolean, openChapters: Boolean, onBack: () -> Unit, onBookmark: (Boolean) -> Unit, onChapter: (MangaChapter, List<MangaChapter>) -> Unit, onProvider: (MangaTitle) -> Unit, onTrack: (() -> Unit)?, accountEntry: MangaAccountEntry?, onRelated: (MangaTitle) -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val detailContext = LocalContext.current
+    val offline = LocalMangaOffline.current
+    val downloadable = offline != null && source.id == OPEN_COMIC_SOURCE_ID
+    val downloads by if (offline != null && downloadable) rememberOfflineEntries(offline) else remember { mutableStateOf(emptyList<OfflineChapter>()) }
+    var selection by remember(title.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var selecting by remember(title.id) { mutableStateOf(false) }
+    var wifiOnly by remember(offline) { mutableStateOf(offline?.wifiOnly() ?: true) }
     var linkError by remember { mutableStateOf(false) }
     var linksMenu by remember(title.sourceId, title.id) { mutableStateOf(false) }
     if (linkError) AlertDialog(onDismissRequest = { linkError = false }, title = { Text("Couldn't open link") }, confirmButton = { TextButton(onClick = { linkError = false }) { Text("OK") } })
@@ -777,20 +796,40 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                 }
             }
             PageSearchField(chapterQuery, { chapterQuery = it }, "Search chapters", "Clear chapter search")
+            if (downloadable && offline != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = wifiOnly, onClick = { wifiOnly = !wifiOnly; offline.setWifiOnly(wifiOnly) }, label = { Text("Wi-Fi only") })
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { selecting = !selecting; selection = emptySet() }, enabled = chapters.isNotEmpty()) { Text(if (selecting) "Cancel selection" else "Select chapters") }
+                }
+                if (selecting) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { selection = sorted.filter { eligibleOfflineChapter(it) && downloads.none { row -> row.number.toString() == it.id && row.state == OfflineState.COMPLETE } }.map { it.id }.take(10).toSet() }) { Text("Select up to 10") }
+                    Spacer(Modifier.weight(1f))
+                    Button(enabled = selection.isNotEmpty(), onClick = {
+                        chapters.filter { it.id in selection }.forEach { requestOffline(detailContext, offline, it, wifiOnly) }
+                        selecting = false; selection = emptySet()
+                    }) { Text("Download ${selection.size}") }
+                }
+            }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { MangaError(it) { retry++ }; CopyProviderDiagnostics(source.id) }
             if (!loading && error == null && chapters.isEmpty()) { Text(if (source.sampleOnly) "No chapters authorized for in-app reading for this title." else "No readable chapters in this language."); CopyProviderDiagnostics(source.id) }
         }
     }
     val chapterRow: @Composable (MangaChapter) -> Unit = { entry ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChapter(entry, chapters) }.padding(vertical = 12.dp, horizontal = 8.dp),
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (selecting) { selection = if (entry.id in selection) selection - entry.id else if (selection.size < 10) selection + entry.id else selection } else onChapter(entry, chapters) }.padding(vertical = 12.dp, horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(listOf(entry.label(), entry.title.takeUnless { it.equals(entry.label(), true) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(entry.scanlationGroups.joinToString(", ").ifBlank { source.displayName }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (entry.matchesSaved(saved?.chapterId)) Text("Resume · Page ${(saved?.page ?: 0) + 1}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
             }
-            Icon(if (entry.matchesSaved(saved?.chapterId)) Icons.Default.Book else Icons.Default.ChevronRight, "Open chapter", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (downloadable && offline != null && eligibleOfflineChapter(entry)) {
+                val record = downloads.firstOrNull { it.number.toString() == entry.id }
+                if (selecting) Checkbox(checked = entry.id in selection, enabled = record?.state != OfflineState.COMPLETE,
+                    onCheckedChange = { checked -> selection = if (!checked) selection - entry.id else if (selection.size < 10) selection + entry.id else selection })
+                else OfflineChapterAction(entry, offline, record, wifiOnly)
+            } else Icon(if (entry.matchesSaved(saved?.chapterId)) Icons.Default.Book else Icons.Default.ChevronRight, "Open chapter", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
     }
