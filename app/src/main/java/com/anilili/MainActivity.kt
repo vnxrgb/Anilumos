@@ -1331,7 +1331,12 @@ private fun MiruroRoot(
             }
             if (!inPictureInPicture) {
                 com.anilili.ui.tour.WhatsNewReleaseDialog { destination ->
+                    if (!deviceProfile.isTv) mangaSelected = destination.startsWith("manga-")
                     when (destination) {
+                        "manga-home" -> nav.navigateTab(Routes.HOME)
+                        "manga-browse" -> nav.navigateTab(Routes.SEARCH)
+                        "manga-list" -> nav.navigateTab(Routes.MORE)
+                        "manga-downloads" -> nav.navigateTab(if (com.anilili.manga.mangaOfflineSupported()) Routes.DOWNLOADS else Routes.HOME)
                         "appearance", "accounts", "player" -> {
                             com.anilili.ui.tour.WhatsNewTour.requestedSettingsSection = destination
                             nav.navigateTab(Routes.SETTINGS)
