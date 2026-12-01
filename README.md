@@ -3,7 +3,7 @@
 
   # AniLumos
 
-  An anime app for Android phones and tablets, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery and cinematic playback.
+  An anime, manga, manhwa and manhua app for Android phones and tablets, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback and offline reading.
 
   [Download APK](https://github.com/vnxrgb/Anilumos/releases/latest) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
@@ -32,6 +32,7 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 
 | Feature | What's different |
 | --- | --- |
+| **Manga, Manhwa & Manhua** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
 | **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, quick ratings, journal access and franchise navigation. Play recommendations directly from their posters. |
 | **Optical Glass UI** | Translucent navigation, cards, dialogs and controls, with customizable glass material presets. |
 | **Ambient Cinema** | Video-reactive ambient lighting using adapted Morphe code, integrated into the built-in player. |
@@ -81,7 +82,9 @@ Stable AniLumos releases are for Android phones and tablets; TV previews are exp
 
 ## Screenshots
 
-Explore AniLumos on Android — from discovering anime and cinematic playback to Afterglow, Up Next, and your personal Anime Journal.
+Explore AniLumos on Android — from cinematic anime playback to manga discovery and reading.
+
+### Anime
 
 <p align="center">
   <a href="docs/store/screenshots/01-home.jpg"><img src="docs/store/screenshots/01-home.jpg" width="23%" alt="Home and Glass UI"></a>
@@ -113,6 +116,22 @@ Explore AniLumos on Android — from discovering anime and cinematic playback to
   <a href="docs/store/screenshots/journal-personalization.jpg"><img src="docs/store/screenshots/journal-personalization.jpg" width="23%" alt="Journal personalization"></a>
 </p>
 <p align="center">Anime Journal · Image sharing · Personalization</p>
+
+### Manga, Manhwa & Manhua
+
+<p align="center">
+  <a href="docs/store/screenshots/manga-home.webp"><img src="docs/store/screenshots/manga-home.webp" width="23%" alt="Manga Home"></a>
+  <a href="docs/store/screenshots/manga-details.webp"><img src="docs/store/screenshots/manga-details.webp" width="23%" alt="Manga details"></a>
+  <a href="docs/store/screenshots/manga-chapters.webp"><img src="docs/store/screenshots/manga-chapters.webp" width="23%" alt="Chapter list"></a>
+</p>
+<p align="center">Manga Home · Manga details · Chapter list</p>
+
+<p align="center">
+  <a href="docs/store/screenshots/manga-reader.webp"><img src="docs/store/screenshots/manga-reader.webp" width="23%" alt="Manga reader"></a>
+  <a href="docs/store/screenshots/manga-browse.webp"><img src="docs/store/screenshots/manga-browse.webp" width="23%" alt="Manga browse"></a>
+  <a href="docs/store/screenshots/manga-discover.webp"><img src="docs/store/screenshots/manga-discover.webp" width="23%" alt="Mood discovery"></a>
+</p>
+<p align="center">Manga reader · Manga browse · Mood discovery</p>
 
 ## Compatibility
 
