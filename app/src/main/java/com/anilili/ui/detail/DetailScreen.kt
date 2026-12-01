@@ -1647,17 +1647,11 @@ internal fun Description(description: String?, heading: String = "Overview") {
     }
 }
 
-/**
- * Hands the title's `anilili://anime/<id>` link to the share sheet, whose own Copy is the "copy
- * link" (Android 10 and later). Phones and tablets only: a television has nothing to share to.
- *
- * The link opens this page in either Anilili app. Most chat apps don't make a custom scheme
- * tappable, so on the other end it is often something to paste rather than to tap.
- */
+/** Share a public AniList link; incoming legacy deep links remain supported. */
 private fun shareAnimeLink(context: Context, animeId: Int, title: String?) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, AnililiLink.Anime(animeId).toUrl())
+        putExtra(Intent.EXTRA_TEXT, listOfNotNull(title?.takeIf { it.isNotBlank() }, "https://anilist.co/anime/$animeId").joinToString("\n"))
         title?.let { putExtra(Intent.EXTRA_TITLE, it) }
     }
     runCatching { context.startActivity(Intent.createChooser(send, title ?: "Share link")) }
