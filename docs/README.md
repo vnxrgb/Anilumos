@@ -4,7 +4,7 @@
 
 Technical reference for the Android application: architecture, anime playback, manga reading, personalization, integrations and release operations.
 
-[Project](../README.md) · [Website](https://anilumos.onrender.com) · [Stable releases](https://github.com/vnxrgb/Anilumos/releases/latest) · [Support](../SUPPORT.md)
+[Project](../README.md) · [Website](https://anilumos.onrender.com) · [Stable releases](https://github.com/vnxrgb/Anilumos/releases/latest) · [Support](../.github/SUPPORT.md)
 
 ## Getting started
 
@@ -13,7 +13,7 @@ Technical reference for the Android application: architecture, anime playback, m
 | [Technical guide](TECHNICAL_GUIDE.md) | Architecture and entry points |
 | [Compatibility](COMPATIBILITY.md) | Supported platforms and build requirements |
 | [Developer configuration](CONFIGURATION.md) | Optional integration settings and build configuration |
-| [Contributing](../CONTRIBUTING.md) | Development setup and validation |
+| [Contributing](../.github/CONTRIBUTING.md) | Development setup and validation |
 
 ## Feature architecture
 
@@ -53,4 +53,4 @@ Technical reference for the Android application: architecture, anime playback, m
 
 ---
 
-[Privacy](../PRIVACY.md) · [Security](../SECURITY.md) · [Copyright and licensing](../COPYRIGHT.md) · [Changelog](../CHANGELOG.md)
+[Privacy](PRIVACY.md) · [Security](../.github/SECURITY.md) · [Copyright and licensing](COPYRIGHT.md) · [Changelog](CHANGELOG.md)

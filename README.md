@@ -169,14 +169,14 @@ Anilumos isn't affiliated with or endorsed by AniLife or Morphe. It doesn't host
 
 ---
 
-[Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Support](SUPPORT.md)
+[Privacy](docs/PRIVACY.md) · [Security](.github/SECURITY.md) · [Support](.github/SUPPORT.md)
 
 
 ### Original AniLumos contributions
 
 Copyright © 2026 [vnxrgb](https://github.com/vnxrgb).
 
-Original software and associated documentation contributions owned by vnxrgb are offered under [GPLv3 only](LICENSE-ANILUMOS) from this licensing change onward. Earlier MIT grants remain valid; see the [historical MIT notice](licenses/anilumos/MIT-2026.txt). The grant applies only to copyright interests held by vnxrgb, not inherited AniLife code, other contributors' work, or third-party assets. No trademark rights are granted. See [copyright and license scope](COPYRIGHT.md).
+Original software and associated documentation contributions owned by vnxrgb are offered under [GPLv3 only](LICENSE-ANILUMOS) from this licensing change onward. Earlier MIT grants remain valid; see the [historical MIT notice](licenses/anilumos/MIT-2026.txt). The grant applies only to copyright interests held by vnxrgb, not inherited AniLife code, other contributors' work, or third-party assets. No trademark rights are granted. See [copyright and license scope](docs/COPYRIGHT.md).
 
 The repository and distributed application are not licensed as a whole under GPLv3 by this change. All applicable upstream licenses, permissions, attribution and GPLv3 obligations for covered combined works remain in effect. Compatibility of the combined distribution requires separate resolution.
 

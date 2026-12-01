@@ -1,6 +1,6 @@
 # Brand assets and provenance
 
-[Documentation home](README.md) · [Copyright and licensing](../COPYRIGHT.md)
+[Documentation home](README.md) · [Copyright and licensing](COPYRIGHT.md)
 
 ## Current AniLumos branding
 
@@ -16,7 +16,7 @@ AniLumos uses its own visual identity. The following files are the current brand
 | Adaptive launcher foreground | [Vector drawable](../app/src/main/res/drawable/anilumos_adaptive_foreground.xml) |
 | Store icon | [PNG](../app/src/main/res/drawable-nodpi/anilumos_store_icon.png) |
 
-Branding and artwork are not included in the GPLv3 software grant unless separately designated. See [copyright and license scope](../COPYRIGHT.md).
+Branding and artwork are not included in the GPLv3 software grant unless separately designated. See [copyright and license scope](COPYRIGHT.md).
 
 ## Historical upstream assets
 
