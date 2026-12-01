@@ -61,6 +61,10 @@ data class VideoAmbientPalette(
     val right: Color,
     val center: Color = left,
     val spatialLight: ImageBitmap? = null,
+    val leftEdge: List<Color> = emptyList(),
+    val rightEdge: List<Color> = emptyList(),
+    val topEdge: List<Color> = emptyList(),
+    val bottomEdge: List<Color> = emptyList(),
 ) {
     companion object {
         val Empty = VideoAmbientPalette(Color.Transparent, Color.Transparent, Color.Transparent)
@@ -137,6 +141,10 @@ internal fun NativeVideoAmbientSampler(
                                 right = colours?.right ?: Color.Transparent,
                                 center = colours?.center ?: Color.Transparent,
                                 spatialLight = light,
+                                leftEdge = colours?.leftEdge.orEmpty(),
+                                rightEdge = colours?.rightEdge.orEmpty(),
+                                topEdge = colours?.topEdge.orEmpty(),
+                                bottomEdge = colours?.bottomEdge.orEmpty(),
                             )
                         }
                     } else null
@@ -170,13 +178,13 @@ private fun extractAmbientPalette(bitmap: Bitmap): VideoAmbientPalette? {
     val height = bitmap.height
     if (width <= 0 || height <= 0) return null
 
-    fun average(startX: Int, endX: Int): Color {
+    fun average(startX: Int, endX: Int, startY: Int = 2, endY: Int = height * 4 / 5): Color {
         var red = 0f
         var green = 0f
         var blue = 0f
         var totalWeight = 0f
         // Ignore extreme letterboxing, subtitles and fully black video frames.
-        for (y in 2 until (height * 4 / 5).coerceAtLeast(3) step 2) {
+        for (y in startY until endY step 2) {
             for (x in startX until endX step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 val r = android.graphics.Color.red(pixel).toFloat() / 255f
@@ -208,6 +216,10 @@ private fun extractAmbientPalette(bitmap: Bitmap): VideoAmbientPalette? {
         left = if (left.alpha == 0f) fallback else left,
         center = if (center.alpha == 0f) fallback else center,
         right = if (right.alpha == 0f) fallback else right,
+        leftEdge = (0..2).map { average(2, width / 4, it * height / 3, (it + 1) * height / 3).let { c -> if (c.alpha == 0f) fallback else c } },
+        rightEdge = (0..2).map { average(width * 3 / 4, width - 2, it * height / 3, (it + 1) * height / 3).let { c -> if (c.alpha == 0f) fallback else c } },
+        topEdge = (0..2).map { average(it * width / 3, (it + 1) * width / 3, 2, height / 4).let { c -> if (c.alpha == 0f) fallback else c } },
+        bottomEdge = (0..2).map { average(it * width / 3, (it + 1) * width / 3, height * 3 / 4, height - 2).let { c -> if (c.alpha == 0f) fallback else c } },
     )
 }
 
@@ -513,27 +525,43 @@ internal fun WindowedFitAmbient(
     intensity: Float,
     modifier: Modifier = Modifier,
 ) {
-    val left by animateColorAsState(palette.left, tween(450), label = "fitAmbientLeft")
-    val right by animateColorAsState(palette.right, tween(450), label = "fitAmbientRight")
-    val middle by animateColorAsState(palette.center, tween(450), label = "fitAmbientCenter")
+    val base = MaterialTheme.colorScheme.background
+    val lightPage = base.luminance() > .5f
+    // Animate three independent edge regions instead of a single averaged sidebar color.
+    val edges = listOf(palette.leftEdge, palette.rightEdge, palette.topEdge, palette.bottomEdge)
+    val animated = ArrayList<List<Color>>(4)
+    for (edge in 0..3) {
+        val fallback = when (edge) { 0 -> palette.left; 1 -> palette.right; else -> palette.center }
+        val values = (0..2).map { slot ->
+            val color = edges[edge].getOrNull(slot) ?: fallback
+            val value by animateColorAsState(color, tween(450), label = "fitEdge-$edge-$slot")
+            value
+        }
+        animated.add(values)
+    }
     if (!enabled || !videoAspectRatio.isFinite() || videoAspectRatio <= 0f) return
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        if (w <= 0f || h <= 0f || left.alpha == 0f || right.alpha == 0f) return@Canvas
+        if (w <= 0f || h <= 0f || palette.left.alpha == 0f) return@Canvas
         val pictureWidth = minOf(w, h * videoAspectRatio)
         val pictureHeight = minOf(h, w / videoAspectRatio)
         val x = (w - pictureWidth) / 2f
         val y = (h - pictureHeight) / 2f
-        val power = intensity.coerceIn(0f, 1f) * .8f
-        val brush = Brush.horizontalGradient(listOf(left.copy(alpha = power), middle.copy(alpha = power), right.copy(alpha = power)), startX = 0f, endX = w)
+        val power = intensity.coerceIn(0f, 1f)
+        if (power <= 0f) return@Canvas
+        fun toned(c: Color) = lerp(base, if (lightPage) lerp(c, Color.White, .28f) else c, power * .72f)
+        val left = Brush.verticalGradient(animated[0].map(::toned), startY = y, endY = h - y)
+        val right = Brush.verticalGradient(animated[1].map(::toned), startY = y, endY = h - y)
+        val top = Brush.horizontalGradient(animated[2].map(::toned), startX = x, endX = w - x)
+        val bottom = Brush.horizontalGradient(animated[3].map(::toned), startX = x, endX = w - x)
         if (x > 2f) {
-            clipRect(0f, 0f, x, h) { drawRect(brush) }
-            clipRect(w - x, 0f, w, h) { drawRect(brush) }
+            clipRect(0f, 0f, x, h) { drawRect(left); drawRect(Brush.horizontalGradient(listOf(base.copy(alpha = .32f), Color.Transparent), 0f, x)) }
+            clipRect(w - x, 0f, w, h) { drawRect(right); drawRect(Brush.horizontalGradient(listOf(Color.Transparent, base.copy(alpha = .32f)), w - x, w)) }
         }
         if (y > 2f) {
-            clipRect(x, 0f, w - x, y) { drawRect(brush) }
-            clipRect(x, h - y, w - x, h) { drawRect(brush) }
+            clipRect(x, 0f, w - x, y) { drawRect(top) }
+            clipRect(x, h - y, w - x, h) { drawRect(bottom) }
         }
     }
 }
