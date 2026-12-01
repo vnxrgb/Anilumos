@@ -1,6 +1,13 @@
 package com.anilili.ui.watch
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Size
@@ -462,6 +469,52 @@ internal fun FullscreenSideAmbient(
                 topLeft = Offset(w - side, 0f),
                 size = Size(side, h),
             )
+        }
+    }
+}
+
+/** Reuse the already sampled palette in the inset, without capturing or moving the video.
+ * The contrast wash deliberately uses the same page base as the watch details.
+ */
+@Composable
+internal fun Modifier.ambientStatusBarWash(
+    palette: VideoAmbientPalette,
+    intensity: Float,
+    base: Color,
+): Modifier {
+    val inset = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val light = base.luminance() > .5f
+    fun tint(color: Color): Color {
+        if (color.alpha == 0f) return base
+        // Bound the wash so system glyphs retain a predictable contrast on every frame.
+        val target = if (light) lerp(color, Color.White, .78f) else lerp(color, Color.Black, .65f)
+        return lerp(base, target, intensity.coerceIn(0f, 1f))
+    }
+    val left by animateColorAsState(tint(palette.left), tween(450), label = "statusAmbientLeft")
+    val center by animateColorAsState(tint(palette.center), tween(450), label = "statusAmbientCenter")
+    val right by animateColorAsState(tint(palette.right), tween(450), label = "statusAmbientRight")
+    return drawBehind {
+        val height = inset.toFloat().coerceAtMost(size.height)
+        if (height > 0f && size.width > 0f) {
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(left, center, right), startX = 0f, endX = size.width),
+                size = Size(size.width, height),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AmbientStatusBarContrast(activity: android.app.Activity?, active: Boolean, base: Color) {
+    val window = activity?.window
+    DisposableEffect(window, active) {
+        val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+        val previous = controller?.isAppearanceLightStatusBars
+        onDispose { if (active && previous != null) controller?.isAppearanceLightStatusBars = previous }
+    }
+    SideEffect {
+        if (active && window != null) {
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = base.luminance() > .5f
         }
     }
 }
