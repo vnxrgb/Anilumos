@@ -1445,13 +1445,8 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
     Box(imageModifier, contentAlignment = Alignment.Center) {
         if (page.decode != null) {
             val lowMemory = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
-            val tallPageBudget = remember(context) {
-                (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let {
-                    !it.isLowRamDevice && it.memoryClass >= 256
-                } == true
-            }
             EnginePageBitmap(page, contentModifier, if (fit) options.scale.scale else ContentScale.FillWidth,
-                if (lowMemory) 2048 else 3072, if (lowMemory) 4096 else if (!fit && tallPageBudget) 16384 else 8192, onLoaded)
+                if (lowMemory) 2048 else 3072, if (lowMemory) 4096 else 8192, onLoaded)
         } else {
             var retry by remember(page.imageUrl) { mutableIntStateOf(0) }
             val request = remember(context, page, retry) { ImageRequest.Builder(context).data(page.imageUrl).headers(page.headers.toHeaders()).build() }
