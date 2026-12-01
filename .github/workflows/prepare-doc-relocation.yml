@@ -1,0 +1,91 @@
+name: Relocate root documentation
+on:
+  push:
+    branches: [docs/organize-root]
+    paths: [.github/workflows/prepare-doc-relocation.yml]
+permissions:
+  contents: write
+jobs:
+  relocate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: docs/organize-root
+      - name: Move docs and validate links
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, posixpath as pp
+          from pathlib import Path
+          moves={n: 'docs/'+n for n in ['CHANGELOG.md','COPYRIGHT.md','PRIVACY.md']}
+          moves.update({n: '.github/'+n for n in ['CONTRIBUTING.md','SECURITY.md','SUPPORT.md']})
+          paths=[p.decode() for p in subprocess.check_output(['git','ls-files','-z']).split(b'\0') if p]
+          existing=set(paths)
+          dirs={pp.dirname(p) for p in paths}
+          for n in list(dirs):
+              while n:
+                  dirs.add(n); n=pp.dirname(n)
+          final={moves.get(p,p) for p in paths}
+          names='|'.join(re.escape(x) for x in moves)
+          # Change only live links to this repository, never pinned history or upstream URLs.
+          live=re.compile(r'(https://(?:github\.com/vnxrgb/Anilumos/(?:blob|raw)/main/|raw\.githubusercontent\.com/vnxrgb/Anilumos/(?:refs/heads/)?main/))('+names+r')(?=$|[^A-Za-z0-9_.-])',re.I)
+          link=re.compile(r'(\]\(|(?:href|src)="|(?m:^\s*\[[^\]\n]+\]:\s*))([^)\s"<>]+)')
+          def adjust(old,new,u):
+              if u.startswith(('#','/','mailto:')) or '://' in u: return u
+              path,sep,fragment=u.partition('#')
+              if not path: return u
+              resolved=pp.normpath(pp.join(pp.dirname(old),path))
+              if resolved in moves or (old!=new and (resolved in existing or resolved in dirs)):
+                  dest=moves.get(resolved,resolved)
+                  result=pp.relpath(dest,pp.dirname(new) or '.')
+                  return result+sep+fragment
+              return u
+          for old in paths:
+              if old=='.github/workflows/prepare-doc-relocation.yml': continue
+              p=Path(old)
+              try: data=p.read_bytes()
+              except OSError: continue
+              if b'\0' in data: continue
+              try: s=data.decode('utf-8')
+              except UnicodeDecodeError: continue
+              new=moves.get(old,old)
+              updated=live.sub(lambda m:m[1]+moves[next(n for n in moves if n.lower()==m[2].lower())],s)
+              if old.endswith('.md'):
+                  updated=link.sub(lambda m:m[1]+adjust(old,new,m[2]),updated)
+              if old=='NOTICE':
+                  updated=updated.replace('See COPYRIGHT.md','See docs/COPYRIGHT.md')
+              if old in moves:
+                  assert not Path(new).exists(),new
+                  subprocess.check_call(['git','mv',old,new])
+              if updated!=s:
+                  Path(new).write_bytes(updated.encode('utf-8'))
+                  print('Updated:',new)
+              # List remaining plain references in code/config for review, without guessing paths.
+              if not old.endswith('.md') and old!='NOTICE' and re.search(names,updated):
+                  for i,l in enumerate(updated.splitlines(),1):
+                      if re.search(names,l): print('REFERENCE',new,i,l[:260])
+          for old,new in moves.items():
+              assert not Path(old).exists() and Path(new).is_file()
+          # Check every changed Markdown link that resolved before the move still resolves after it.
+          for old in paths:
+              if not old.endswith('.md'): continue
+              new=moves.get(old,old)
+              prior=subprocess.check_output(['git','show','HEAD:'+old]).decode('utf-8')
+              now=Path(new).read_text()
+              for m in link.finditer(prior):
+                  u=m[2]
+                  if '://' in u or u.startswith(('#','/','mailto:')):continue
+                  dest=pp.normpath(pp.join(pp.dirname(old),u.split('#')[0]))
+                  if dest in existing or dest in dirs:
+                      v=adjust(old,new,u)
+                      assert (Path(new).parent/v.split('#')[0]).exists(),(old,u,v)
+          PY
+          git diff --check
+          git rm .github/workflows/prepare-doc-relocation.yml
+          git add -A
+          git diff --cached --stat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Organize root documentation and preserve repository links"
+          git push origin HEAD:docs/organize-root
