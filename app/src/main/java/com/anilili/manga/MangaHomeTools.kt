@@ -109,7 +109,7 @@ internal fun MangaHomeToolSheet(
     onClose: () -> Unit, onChoose: (MangaTitle) -> Unit, onInboxChanged: () -> Unit,
 ) {
     if (tool == MangaHomeTool.NOTIFICATIONS) {
-        AlertDialog(onDismissRequest = onClose, title = { Text("Notifications") },
+        MangaGlassDialog(onDismissRequest = onClose, title = { Text("Notifications") },
             text = { MangaUpdates(saved, inbox, onChoose, onInboxChanged) },
             confirmButton = { TextButton(onClick = onClose) { Text("Close") } })
         return
@@ -156,31 +156,31 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
     val filters: @Composable () -> Unit = {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(listOf(MangaKind.ALL, MangaKind.MANGA, MangaKind.MANHWA, MangaKind.MANHUA)) { value ->
-                FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.label) }, shape = CircleShape, colors = cinematicFilterChipColors())
+                FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.label) }, shape = CircleShape, colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = .36f), labelColor = Color.White, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
             }
         }
         Text("Discover by mood", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .8f))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(listOf(DiceSource.ANYWHERE) + DiceSource.MOODS) { value ->
-                FilterChip(selected = mood == value, onClick = { mood = value }, label = { Text(value.label) }, shape = CircleShape, colors = cinematicFilterChipColors())
+                FilterChip(selected = mood == value, onClick = { mood = value }, label = { Text(value.label) }, shape = CircleShape, colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = .36f), labelColor = Color.White, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
             }
         }
     }
     val buttons: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = skip, enabled = !busy, modifier = Modifier.weight(1f), shape = CircleShape) { Text(if (failed || title == null) "Retry" else "Skip") }
+            OutlinedButton(onClick = skip, enabled = !busy, modifier = Modifier.weight(1f), shape = CircleShape, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text(if (failed || title == null) "Retry" else "Skip") }
             Button(onClick = { title?.let(onChoose) }, enabled = title != null && !busy, modifier = Modifier.weight(1f), shape = CircleShape) { Text("Read") }
         }
         Text("Swipe left to skip · Swipe right to read", color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium)
     }
     BoxWithConstraints(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.popupGlass(backdrop) else Modifier)
-        .background(Color.Black.copy(alpha = if (backdrop != null) .42f else .88f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
+        .background(Color.Black.copy(alpha = if (backdrop != null) .65f else .88f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
         val landscape = maxWidth > maxHeight
         val card: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier, contentAlignment = Alignment.Center) {
                 if (!busy && title == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (failed) "Could not load recommendations" else "No matching manga", color = Color.White)
-                    TextButton(onClick = skip) { Text("Try again") }
+                    TextButton(onClick = skip, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("Try again") }
                 } else MangaDiscoverCardStack(
                     RandomAnimeState(pick = title?.discoveryCard(), upNext = next?.discoveryCard(), rolling = busy),
                     loader, skip, { id -> deck.firstOrNull { it.id == id.toString() }?.let(onChoose) },
