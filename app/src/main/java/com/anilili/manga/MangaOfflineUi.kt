@@ -100,18 +100,16 @@ internal fun MangaOfflineLibrary(store: MangaOfflineStore, onBrowse: () -> Unit,
     BackHandler(selected != null) { selected = null }
     LaunchedEffect(detail, selected) { if (selected != null && detail == null) selected = null }
     delete?.let { rows ->
-        AlertDialog(onDismissRequest = { delete = null }, title = { Text(if (rows.size == 1) "Remove chapter download?" else "Remove downloads?") },
+        MangaGlassDialog(onDismissRequest = { delete = null }, title = { Text(if (rows.size == 1) "Remove chapter download?" else "Remove downloads?") },
             text = { Text("Offline files and queued downloads will be removed. Reading history and notes are kept.") },
             confirmButton = { TextButton(onClick = { rows.forEach { deleteMangaOffline(context, store, it.key) }; delete = null }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } })
     }
-    if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Download settings") },
+    if (settings) MangaGlassDialog(onDismissRequest = { settings = false }, title = { Text("Download settings") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(size(entries) + " used · " + Formatter.formatFileSize(context, DownloadStorage.freeBytes(context)) + " available")
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Wi-Fi only", Modifier.weight(1f)); Switch(wifi, { wifi = it; store.setWifiOnly(it) }) }
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Smart download next chapter", Modifier.weight(1f)); Switch(autoNext, { autoNext = it; store.setAutoNext(it) }) }
-            TextButton(onClick = { settings = false; onBrowse() }) { Text("Browse Pepper & Carrot") }
-            Text("David Revoy and contributors · CC BY 4.0", style = MaterialTheme.typography.labelSmall)
             TextButton(onClick = { settings = false; delete = entries }, enabled = entries.isNotEmpty()) { Text("Remove all downloads", color = MaterialTheme.colorScheme.error) }
         } }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
     Scaffold(modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
