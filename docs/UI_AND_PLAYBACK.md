@@ -1,8 +1,18 @@
 # Interface and cinematic playback
 
-Part of the [AniLumos technical documentation](TECHNICAL_GUIDE.md).
+[Documentation home](README.md) · [Architecture](TECHNICAL_GUIDE.md)
 
-**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions owned by vnxrgb are now offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants for prior versions remain valid and inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
+> [!NOTE]
+> **Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). This guide documents inspected source, not fresh device-test results. Original contributions owned by vnxrgb are offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants and inherited and third-party terms remain valid. See [copyright and licensing](../COPYRIGHT.md).
+
+
+## Contents
+
+- [Optical Glass UI](#optical-glass-ui)
+- [Artwork ambient effects](#artwork-ambient-effects)
+- [Ambient Cinema](#ambient-cinema)
+- [Player controls, skip timing and Up Next](#player-controls-skip-timing-and-up-next)
+- [Responsive layout and accessibility](#responsive-layout-and-accessibility)
 
 ## Optical Glass UI
 
@@ -44,3 +54,7 @@ The player-side implementation adapts Morphe's GPLv3 spatial ambient-light math 
 AppDeviceProfile derives phone/tablet/TV layout from window width, device signals and preferences. The inspected profile uses navigation rail at 600 dp or TV and expanded layout at 840 dp or TV, with different padding and low-memory effect policies. The stable mobile release targets phones and tablets; code paths mentioning TV do not imply a released stable TV application. Use shared device profile and chrome components rather than fixed phone-sized layouts. Test portrait, landscape, resized tablet windows, large UI scales, light/dark/AMOLED and system-bar contrast.
 
 **Code:** [AppDeviceProfile.kt](../app/src/main/java/com/anilili/ui/adaptive/AppDeviceProfile.kt) · [UiScale.kt](../app/src/main/java/com/anilili/ui/adaptive/UiScale.kt) · [FloatingNavigationBar.kt](../app/src/main/java/com/anilili/ui/components/FloatingNavigationBar.kt) · [NavigationGlassContrast.kt](../app/src/main/java/com/anilili/ui/components/NavigationGlassContrast.kt) · [Theme.kt](../app/src/main/java/com/anilili/ui/theme/Theme.kt) · [MainActivity.kt](../app/src/main/java/com/anilili/MainActivity.kt).
+
+---
+
+[Back to documentation](README.md)

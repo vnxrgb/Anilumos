@@ -1,5 +1,7 @@
 # AniLumos ownership and external dependencies
 
+[Documentation home](README.md)
+
 - Source, stable releases and issues: [vnxrgb/Anilumos](https://github.com/vnxrgb/Anilumos).
 - Test releases: [anilumos-preview](https://github.com/vnxrgb/anilumos-preview).
 - Website: [AniLumos](https://anilumos.onrender.com), maintained on the website branch.
@@ -11,3 +13,7 @@
 AniLumos is based on AniLife. Original contributions, inherited code and third-party materials have distinct licensing obligations; see [copyright](../COPYRIGHT.md), [contribution map](CONTRIBUTION_MAP.md), [asset provenance](ASSET-LICENCES.md) and [notices](../NOTICE).
 
 Historical upstream infrastructure notes remain in [Git history](https://github.com/vnxrgb/Anilumos/blob/cb4f22ece5973c7df27482779aa789ea203172f7/docs/OWNERSHIP.md). Do not assume those endpoints are controlled by AniLumos.
+
+---
+
+[Back to documentation](README.md)

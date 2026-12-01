@@ -1,6 +1,8 @@
 # Upstream streaming-provider change reviews
 
-Anilumos stays independently branded while tracking provider-site changes made in [AniLife](https://github.com/anilifecommunity/android-and-tv).
+[Documentation home](README.md)
+
+AniLumos stays independently branded while tracking provider-site changes made in [AniLife](https://github.com/anilifecommunity/android-and-tv).
 
 ## Automated review
 
@@ -8,7 +10,7 @@ The GitHub Actions workflow [provider-sync.yml](../.github/workflows/provider-sy
 
 The workflow:
 
-1. Fetches AniLife's `main` and finds the shared Git ancestor with the Anilumos `main` branch.
+1. Fetches AniLife's `main` and finds the shared Git ancestor with the AniLumos `main` branch.
 2. Identifies upstream edits to site provider classes, selected extractors/resolvers, provider registration, and directly related tests.
 3. Proposes those changes on `automation/upstream-provider-sync`, opening or refreshing a **draft** pull request targeting `main`.
 4. Does not automatically merge, build an APK, change branding, or release anything.
@@ -22,10 +24,14 @@ If a provider was removed upstream, its removal appears in the proposed diff for
 - Preserve `com.anilumos.app`, app branding, the candle splash, player UI and all required AniLife/Morphe credits.
 - Run `./gradlew :app:testMobileDebugUnitTest :app:lintMobileDebug :app:assembleMobileDebug --max-workers=2 --no-configuration-cache` and review any failures.
 - Test affected providers on a physical device and check logins, source selection, playback, downloads and errors.
-- Merge only reviewed changes into Anilumos, then run its separate APK workflow when appropriate.
+- Merge only reviewed changes into AniLumos, then run its separate APK workflow when appropriate.
 
 ## Notes
 
 GitHub Actions must have permission to create pull requests for this repository (Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and approve pull requests). If it is disabled, the sync run will fail to open a PR until the repository owner enables it. GitHub may delay or disable scheduled Actions on inactive repositories. Review the Actions tab for failures.
 
 This is **provider-code synchronization**, not a live remote feed; app users receive changed provider logic only after a vetted new APK is built and installed.
+
+---
+
+[Back to documentation](README.md)

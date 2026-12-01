@@ -1,8 +1,19 @@
 # Data, integrations and releases
 
-Part of the [AniLumos technical documentation](TECHNICAL_GUIDE.md).
+[Documentation home](README.md) · [Architecture](TECHNICAL_GUIDE.md)
 
-**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions owned by vnxrgb are now offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants for prior versions remain valid and inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
+> [!NOTE]
+> **Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). This guide documents inspected source, not fresh device-test results. Original contributions owned by vnxrgb are offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants and inherited and third-party terms remain valid. See [copyright and licensing](../COPYRIGHT.md).
+
+
+## Contents
+
+- [Data layer](#data-layer)
+- [Community metadata integrations](#community-metadata-integrations)
+- [Inherited application foundations](#inherited-application-foundations)
+- [In-app updates and release identity](#in-app-updates-and-release-identity)
+- [Distribution references](#distribution-references)
+- [Build and validation](#build-and-validation)
 
 ## Data layer
 
@@ -64,3 +75,7 @@ For the main mobile baseline, use JDK 17, Android SDK 36 and the repository's Gr
 For signed releases follow the runbook and protected CI configuration. Unit tests and lint validate code behavior and static constraints, not runtime provider availability or physical device performance. Validate changed features on both phone and tablet. Document test results with the exact revision.
 
 Source inspection and CI do not certify external service availability.
+
+---
+
+[Back to documentation](README.md)

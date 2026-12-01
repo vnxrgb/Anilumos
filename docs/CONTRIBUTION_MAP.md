@@ -1,8 +1,15 @@
 # Contribution and licensing map
 
-Part of the [AniLumos technical documentation](TECHNICAL_GUIDE.md).
+[Documentation home](README.md) · [Architecture](TECHNICAL_GUIDE.md)
 
-**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions owned by vnxrgb are now offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants for prior versions remain valid and inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
+> [!NOTE]
+> **Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). This guide documents inspected source, not fresh device-test results. Original contributions owned by vnxrgb are offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants and inherited and third-party terms remain valid. See [copyright and licensing](../COPYRIGHT.md).
+
+
+## Contents
+
+- [Why this exists](#why-this-exists)
+- [For future additions](#for-future-additions)
 
 ## Why this exists
 
@@ -32,3 +39,7 @@ The above describes implementation boundaries from the inspected source and proj
 ## For future additions
 
 Record the feature's purpose, source files, data flow, original contributions, reused components, external licenses, failure behavior and validation. Keep third-party notices intact, and update this map as features merge into main.
+
+---
+
+[Back to documentation](README.md)
