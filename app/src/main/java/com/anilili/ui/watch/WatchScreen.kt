@@ -1249,7 +1249,7 @@ private fun WatchContent(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .then(if (statusAmbient) Modifier.ambientStatusBarWash(ambientPalette, playerAmbientIntensity, statusBase) else Modifier)
+            .then(if (statusAmbient) Modifier.videoAmbientWash(ambientPalette, playerAmbientIntensity) else Modifier)
             .then(if (insetPlayer) Modifier.statusBarsPadding() else Modifier),
     ) {
         val availableWidthDp = maxWidth
@@ -1633,13 +1633,8 @@ private fun WatchContent(
                 onRetryMiruroSources = onRetryMiruroSources,
                 onSelectEpisode = onSelectEpisode,
                 openSourcePickerRequest = sourcePickerRequest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .videoAmbientWash(
-                        if (playerAmbientGlow) ambientPalette else VideoAmbientPalette.Empty,
-                        intensity = playerAmbientIntensity,
-                    ),
+                ambientCards = statusAmbient && ambientPalette.spatialLight != null,
+                modifier = Modifier.fillMaxWidth().weight(1f),
             )
             return@Column
         }
@@ -2441,6 +2436,7 @@ private fun MobileWatchDetails(
     onSelectEpisode: (Int) -> Unit,
     openSourcePickerRequest: Int,
     modifier: Modifier = Modifier,
+    ambientCards: Boolean = false,
 ) {
     val device = LocalAppDeviceProfile.current
     val isMovie = isMovieFormat(data.seriesFormat)
@@ -2655,6 +2651,7 @@ private fun MobileWatchDetails(
                     episode = episode,
                     fallbackImage = episodeFallbackImage,
                     blurred = blurEpisodeImages,
+                    ambientCard = ambientCards,
                     selected = index == data.currentIndex,
                     watchedFraction = episodeWatchFraction(resume, episode.number),
                     downloadState = downloadBadges[
@@ -2685,13 +2682,17 @@ private fun MobileEpisodeRow(
     onClick: () -> Unit,
     watchedFraction: Float = 0f,
     downloadState: EpisodeDownloadUi? = null,
+    ambientCard: Boolean = false,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = LocalAppDeviceProfile.current.pagePadding, vertical = 5.dp)
             .focusHighlight(RoundedCornerShape(20.dp))
-            .glassCard(RoundedCornerShape(20.dp))
+            .then(if (ambientCard) Modifier.clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .07f))
+                .border(.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .16f), RoundedCornerShape(20.dp))
+                else Modifier.glassCard(RoundedCornerShape(20.dp)))
             .clickable(onClick = onClick)
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
