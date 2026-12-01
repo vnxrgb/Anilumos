@@ -34,6 +34,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.anilili.ui.watch.findActivity
 import com.anilili.ui.watch.PlayerSeekBar
+import com.anilili.ui.watch.playerLiquidGlass
+import com.anilili.ui.watch.PlayerLiquidGlassTone
 import com.anilili.ui.dialogs.popupGlass
 import com.anilili.ui.dialogs.rememberPopupBackdrop
 import com.anilili.ui.home.HomeHeroAction
@@ -1025,7 +1027,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
         maxOf(measuredPanelHeight, if (controls) 120.dp else 0.dp) + 8.dp
     } else 8.dp
     SideEffect { onReaderBottomSpace(reserve) }
-    val chromeSurface = if (background == ReaderBackground.THEME) MaterialTheme.colorScheme.surface else pageBackground
+    val lightReaderChrome = pageBackground.luminance() > .5f
     LaunchedEffect(background, ambient, fullscreen, awake) {
         prefs.edit().putString("background", background.name).putBoolean("ambient", ambient).putBoolean("fullscreen", fullscreen).putBoolean("awake", awake).apply()
     }
@@ -1049,7 +1051,10 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     CompositionLocalProvider(LocalContentColor provides chromeInk) {
     Column(Modifier.fillMaxSize().background(pageBackground).then(barsPadding)) {
         AnimatedVisibility(visible = controls || loading || error != null) {
-            Row(Modifier.fillMaxWidth().background(chromeSurface).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+                .then(if (lightReaderChrome) Modifier.glassCard(RoundedCornerShape(24.dp), Color.White)
+                    else Modifier.playerLiquidGlass(RoundedCornerShape(24.dp), PlayerLiquidGlassTone.DOCK))
+                .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") }
                 Column(Modifier.weight(1f)) {
                     Text(title.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = chromeInk)
@@ -1159,12 +1164,11 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             AnimatedVisibility(visible = controls, modifier = Modifier.onSizeChanged { size ->
                 measuredPanelHeight = with(density) { size.height.toDp() }
             }) {
-                val panel = Color(0xFF16171C)
-                val ink = Color.White
-                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(22.dp)).background(panel)
-                    .border(.5.dp, ink.copy(alpha = .18f), RoundedCornerShape(22.dp))
-                    .padding(horizontal = 10.dp, vertical = 2.dp)) {
+                val ink = chromeInk
+                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+                    .then(if (lightReaderChrome) Modifier.glassCard(RoundedCornerShape(28.dp), Color.White)
+                        else Modifier.playerLiquidGlass(RoundedCornerShape(28.dp), PlayerLiquidGlassTone.DOCK))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)) {
                     var scrub by remember { mutableStateOf<Long?>(null) }
                     CompositionLocalProvider(LocalContentColor provides ink) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1175,7 +1179,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             IconButton(onClick = { turn(1) }, enabled = if (mode == ReadingMode.WEBTOON) position < pages.lastIndex else pager.currentPage < groups.lastIndex) { Icon(Icons.Default.ChevronRight, "Next page") }
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(enabled = previousChapter != null, onClick = { previousChapter?.invoke() }) { Icon(Icons.Default.SkipPrevious, "Previous chapter") }
                             if (options.chapterShortcut) IconButton(onClick = { chapterMenu = true }) { Icon(Icons.Default.List, "Chapters") }
                             IconButton(onClick = { modeMenu = true }) { Icon(Icons.Default.Tune, "Reader settings") }
