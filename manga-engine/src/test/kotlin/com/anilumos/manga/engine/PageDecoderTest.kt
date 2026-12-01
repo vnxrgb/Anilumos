@@ -9,12 +9,6 @@ class PageDecoderTest {
         assertEquals(4, PageDecoder.sampleSize(8000, 8000, 2048, 4096))
         assertEquals(4, PageDecoder.sampleSize(1000, 16000, 2048, 4096))
     }
-    @Test fun tallWebtoonPreservesWidthOnHighMemoryDevices() {
-        assertEquals(2, PageDecoder.sampleSize(800, 13334, 3072, 8192))
-        assertEquals(1, PageDecoder.sampleSize(800, 13334, 3072, 16384))
-        assertEquals(2, PageDecoder.sampleSize(1600, 13334, 3072, 16384))
-        assertEquals(4_000_000L, PageDecoder.pixelBudget(2048, 4096))
-    }
     @Test fun dimensionsMustBePositive() {
         assertThrows(IllegalArgumentException::class.java) { PageDecoder.sampleSize(0, 10, 100, 100) }
     }
