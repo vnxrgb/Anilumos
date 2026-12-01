@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible problem in Anilife on Android or TV.
+description: Report a reproducible problem in AniLumos on Android or TV.
 title: "[Bug]: "
 labels: [bug]
 body:
@@ -19,8 +19,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Anilife version and build number
-      placeholder: 0.1.0-beta.1 (1)
+      label: AniLumos version and build number
+      placeholder: 2.2.0 (21)
     validations:
       required: true
   - type: input
@@ -46,5 +46,5 @@ body:
     id: diagnostics
     attributes:
       label: Redacted diagnostics
-      description: Attach only a report you explicitly generated and reviewed in Anilife.
+      description: Attach only redacted diagnostics you have explicitly generated and reviewed, if available.
 

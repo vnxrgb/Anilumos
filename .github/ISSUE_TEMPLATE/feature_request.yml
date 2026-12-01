@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a focused improvement that preserves Android 5.1 and TV support.
+description: Propose a focused improvement that preserves mobile compatibility and considers experimental TV support.
 title: "[Feature]: "
 labels: [enhancement]
 body:
@@ -23,5 +23,5 @@ body:
       options:
         - label: I considered phone/tablet behaviour.
         - label: I considered remote-only TV behaviour.
-        - label: I considered Android 5.1 / Fire OS 5 support.
+        - label: I considered Android 8.0+ mobile support.
 
