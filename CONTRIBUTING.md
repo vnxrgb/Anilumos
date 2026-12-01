@@ -1,40 +1,29 @@
-# Contributing to Anilife
+# Contributing to AniLumos
 
-Use an existing issue or open a focused proposal before changing application identity, security
-boundaries, providers, update trust, or release behaviour. Small fixes can use the bug template.
+Report bugs or propose changes through [GitHub Issues](https://github.com/vnxrgb/Anilumos/issues). Keep pull requests focused and discuss changes to application identity, security boundaries, providers, signing or updates before implementing them.
 
-By submitting a contribution, you confirm that you have the right to do so and grant the rights
-described in section 4 of the [Anilife Source-Available License 1.0](LICENSE). A public fork may be
-used to prepare a pull request, but it must not publish builds, releases, hosted copies, or an
-independent distribution of Anilife.
+## Licensing and attribution
+
+Only contribute material you have the right to submit. The inherited [AniLife license](LICENSE), including its contribution terms where applicable, and third-party licenses remain in effect. The [AniLumos MIT license](LICENSE-ANILUMOS) covers only the independently owned original contributions identified in [COPYRIGHT.md](COPYRIGHT.md). Retain applicable copyright and attribution notices; contributing does not grant permission to redistribute the entire application under MIT.
 
 ## Development setup
 
 - JDK 17
-- Android SDK 36 with Build Tools 35.0.1
-- the checked-in Gradle wrapper
+- Android SDK 36 and Build Tools 35.0.1
+- The checked-in Gradle wrapper
 
-Run the relevant mobile and TV checks before opening a pull request:
+Run relevant checks from the repository root:
 
-```powershell
-.\gradlew.bat :app:testMobileDebugUnitTest :app:testTvDebugUnitTest --max-workers=2 --no-configuration-cache
-.\gradlew.bat :app:lintMobileDebug :app:lintTvDebug --max-workers=2 --no-configuration-cache
-.\gradlew.bat :app:assembleMobileDebug :app:assembleTvDebug --max-workers=2 --no-configuration-cache
+```sh
+./gradlew :app:testMobileDebugUnitTest :app:lintMobileDebug :app:assembleMobileDebug --max-workers=2 --no-configuration-cache
 ```
 
-Preserve `minSdk 22`, both form-factor flavours, the `com.anilili` source namespace, and 32-bit ARM
-support unless an accepted issue changes those compatibility requirements.
+On Windows, use `gradlew.bat` in place of `./gradlew`. For TV changes, run the corresponding `TvDebug` tasks separately. TV builds are experimental; the existing TV manifest minimum SDK conflict must be resolved separately before claiming a passing TV build.
 
-## Configuration and data
+Mobile requires Android 8.0 (API 26). Preserve the stable application ID `com.anilumos.app`, internal source namespace `com.anilili`, signing identity and supported ABIs unless an approved migration changes them. See [compatibility](docs/COMPATIBILITY.md).
 
-Follow [docs/CONFIGURATION.md](docs/CONFIGURATION.md). Never commit filled configuration values,
-keystores, private keys, OAuth client secrets, bot tokens, provider accounts, cookies, or
-diagnostics containing personal data. Debug builds must continue to compile with all optional
-integrations blank.
+## Configuration and pull requests
 
-## Pull requests
+Follow [developer configuration](docs/CONFIGURATION.md) and the [technical guide](docs/TECHNICAL_GUIDE.md). Never commit signing material, credentials, private configuration or personal diagnostic reports. Optional integrations should remain safe when unconfigured.
 
-Use a focused branch. Explain user-visible, compatibility, security, and privacy effects; list the
-exact verification performed; and call out hardware or provider checks that were not run. Required
-GitHub checks and review must pass before merge. Release workflows are manually dispatched through
-the protected `release` environment and are not a pull-request side effect.
+Describe the change, affected features, security and compatibility implications, tests performed and unverified device or provider coverage. Keep stable publication separate from pull requests; see the [release runbook](docs/release/runbook.md). Do not publish an APK as a side effect of a documentation-only change.

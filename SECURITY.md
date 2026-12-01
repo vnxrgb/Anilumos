@@ -1,27 +1,23 @@
-# Security Policy
+# AniLumos security policy
 
-## Supported versions
+## Supported releases
 
-Anilumos has a published [v1.0.0 stable release](https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0). Security fixes are targeted at the latest supported Anilumos release; older builds and preview APKs are not guaranteed to receive fixes.
+Security fixes target the [latest stable AniLumos release](https://github.com/vnxrgb/Anilumos/releases/latest) for Android phones and tablets. Older builds, previews and experimental TV builds are not guaranteed ongoing fixes. Install signed builds from the official project release channels.
 
-Anilumos is an independent fork of [AniLife](https://github.com/anilifecommunity/android-and-tv). Report vulnerabilities affecting Anilumos here, not as if they were official AniLife releases.
+AniLumos is independently maintained and based on AniLife. Report vulnerabilities affecting AniLumos to this project.
 
-## Reporting a vulnerability
+## Reporting vulnerabilities
 
-Please use a private [GitHub Security Advisory](https://github.com/vnxrgb/Anilumos/security/advisories/new) instead of opening a public issue.
+Use a private [GitHub Security Advisory](https://github.com/vnxrgb/Anilumos/security/advisories/new), not a public issue. Include the affected version or commit, Android version, device, reproduction steps and impact. Redact credentials, cookies, private media URLs, viewing and reading history, personal notes and identifiers.
 
-Include the affected release or commit, device and Android version, steps to reproduce, and a description of the impact. Share only the smallest useful diagnostic sample, with account tokens, cookies, private stream URLs, watch history, and personal identifiers removed.
+Coordinate disclosure so users can receive a fix before technical details become public. Response and remediation times are not guaranteed.
 
-Reports will be reviewed privately, and disclosure should be coordinated so users can receive a fix before technical details are published. Response and fix times are not guaranteed.
+## Credentials and release integrity
 
-## Exposed credentials
+Treat exposed secrets as compromised. Revoke or rotate them at the provider, update protected build configuration, and invalidate affected sessions where possible. Never post secret values in GitHub issues, pull requests or logs.
 
-Treat any credential committed to Git or printed in public CI logs as compromised. Revoke or rotate it at its provider, update the relevant GitHub Actions secret, and invalidate affected sessions where possible. Never paste the exposed secret into a public issue or pull request.
+Keep APK signing keys, OAuth client secrets, bot tokens and private update credentials out of the application and public repository. Stable APKs must retain the existing package and signing identity for verified in-place updates. See the [release runbook](docs/release/runbook.md) and [incident response](docs/security/incident-response.md).
 
-The Anilumos APK must not include OAuth client secrets, Discord bot tokens, user credentials, the Android signing keystore, or the update-manifest private key.
+## Third-party code
 
-For maintainers: see the [incident-response procedure](docs/security/incident-response.md).
-
-## Upstream and third-party code
-
-Anilumos uses code from AniLife, Morphe, and other dependencies. Their respective licenses and notices remain in place; see the [README](README.md) and [LICENSE](LICENSE).
+Required upstream and third-party licenses and notices remain in place. See [COPYRIGHT.md](COPYRIGHT.md), [LICENSE](LICENSE) and [NOTICE](NOTICE).

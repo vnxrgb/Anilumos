@@ -1,27 +1,27 @@
-# Privacy Policy
+# AniLumos privacy policy
 
-Anilumos does not send advertising analytics or general usage telemetry. It makes network requests for features you use or enable, including anime catalogues, streaming sources, subtitles, account syncing, update checks, and diagnostics when you choose to share them.
+AniLumos does not send advertising analytics or general usage telemetry. Network requests are made for features used or enabled in the app, including anime and manga catalogues, reading and playback sources, subtitles, optional account syncing, update checks and diagnostics.
+
+## Local data and accounts
+
+App preferences, account tokens, library information, reading progress and bookmarks are stored in Android application storage. Downloaded manga chapters and download state are stored in profile-specific app storage; chapters can be deleted from the app. The app stores journal and viewing information for its local features. Optional account integrations may transmit relevant activity to the chosen account service when enabled.
+
+Backups and exports are created at your request. Keep exported files private, especially if they include account information, viewing or reading history, or personal notes.
 
 ## Diagnostics
 
-Diagnostics are stored locally by default. A report is transmitted only if you upload it yourself or enable the optional daily diagnostic uploads, which are off by default.
+Diagnostic events are collected locally. When an official build has a diagnostics service configured and there is no previous stored choice, automatic diagnostic uploads are enabled by default, but reports are not scheduled until the one-time notice is acknowledged. You may turn automatic uploads off in Settings at any time; previous explicit choices are respected. If no upload service is configured, local export remains available.
 
-Enabling automatic uploads begins a new consent window: earlier diagnostic events are excluded. Disabling uploads cancels queued work and removes staged uploads. Accepted diagnostic reports are retained privately for 30 days.
+Automatic uploads send at most one redacted report per day. Enabling uploads starts a new collection window; disabling uploads cancels scheduled work and removes staged reports. Manual uploads, approved crash reports and exports are also available. Screenshots are attached only if selected by the user.
 
-You can export and review local diagnostics before sharing them. Reports should not contain account tokens, cookies, private media URLs, or unnecessary personal information.
+Reports can include device and app configuration, performance, playback and networking diagnostics, and crash details. The app redacts sensitive fields before export, but review reports and screenshots before sharing. Diagnostic detail can be set to Standard or Enhanced.
 
-## Accounts and app settings
-
-Optional account integrations are unavailable when the required public client identifier is not configured. Authentication tokens and app preferences are stored in Android application storage.
-
-Backups are created or exported at your request. Keep exported backups private, especially if they contain account information or viewing history.
+The documented diagnostics service retention is 30 days; the configured service operator controls server-side retention. The app's local report ZIPs are cached temporarily, and reports shared through another application follow that application's policies. See [diagnostics documentation](docs/DIAGNOSTICS.md) for details.
 
 ## Third-party services
 
-Anilumos contacts third-party services to provide catalogue information, subtitles, streaming, account syncing, and updates. Those services may receive ordinary connection information such as your IP address and may have their own privacy policies and terms. Anilumos does not control how those services handle data.
-
-Anilumos does not host the anime streams provided by third-party websites.
+External services may receive IP addresses, request information, search queries, title or chapter identifiers, and account-related data needed for enabled integrations. Their privacy policies and terms apply. AniLumos does not operate the third-party anime streams or manga reading sources.
 
 ## Privacy and security concerns
 
-If you discover a privacy or security vulnerability, report it privately through [Anilumos GitHub Security Advisories](https://github.com/vnxrgb/Anilumos/security/advisories/new). Please do not post private information in a public issue.
+Report security or privacy vulnerabilities privately using [GitHub Security Advisories](https://github.com/vnxrgb/Anilumos/security/advisories/new). Do not include private account data or unredacted logs in public issues. See [security policy](SECURITY.md).
