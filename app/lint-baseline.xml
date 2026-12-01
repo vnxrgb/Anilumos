@@ -2265,9 +2265,9 @@
 
     <issue
         id="UnusedResources"
-        message="The resource `R.drawable.anilili_header_wordmark` appears to be unused">
+        message="The resource `R.drawable.legacy_brand_wordmark` appears to be unused">
         <location
-            file="src/main/res/drawable-nodpi/anilili_header_wordmark.png"/>
+            file="src/main/res/drawable-nodpi/legacy_brand_wordmark.png"/>
     </issue>
 
     <issue
@@ -2345,9 +2345,9 @@
 
     <issue
         id="IconLocation"
-        message="Found bitmap drawable `res/drawable/anilili_launcher.png` in densityless folder">
+        message="Found bitmap drawable `res/drawable/legacy_launcher_art.png` in densityless folder">
         <location
-            file="src/main/res/drawable/anilili_launcher.png"/>
+            file="src/main/res/drawable/legacy_launcher_art.png"/>
     </issue>
 
     <issue

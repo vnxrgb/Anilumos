@@ -86,7 +86,7 @@ def draw_paused(size: int = SIZE) -> Image.Image:
 
 
 LOGO = Path("anilili-logo.png")
-WORDMARK = Path("app/src/main/res/drawable-nodpi/anilili_header_wordmark.png")
+WORDMARK = Path("app/src/main/res/drawable-nodpi/legacy_brand_wordmark.png")
 
 # The mark peaks around 198 luminance and its surround sits at 0-1. Feathering between a floor that
 # swallows the near-black noise and a ceiling below the mark keeps the anti-aliased edge clean when

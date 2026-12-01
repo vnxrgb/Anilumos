@@ -1,5 +1,5 @@
 name: Beta feedback
-description: Report real-device results for an Anilife prerelease.
+description: Report real-device results for an AniLumos prerelease.
 title: "[Beta]: "
 labels: [beta, testing]
 body:
@@ -12,8 +12,8 @@ body:
   - type: input
     id: build
     attributes:
-      label: Anilife version and build
-      placeholder: 0.1.0-beta.1 (1)
+      label: AniLumos version and build
+      placeholder: 2.2.0 (21)
     validations:
       required: true
   - type: dropdown
@@ -21,12 +21,9 @@ body:
     attributes:
       label: APK
       options:
-        - Anilife.apk
-        - Anilife_arm64-v8a.apk
-        - Anilife_armeabi-v7a.apk
-        - Anilife_tv.apk
-        - Anilife_tv_arm64-v8a.apk
-        - Anilife_tv_armeabi-v7a.apk
+        - Signed mobile preview APK
+        - Experimental TV APK
+        - Other (specify below)
     validations:
       required: true
   - type: input
@@ -42,7 +39,7 @@ body:
       label: What did you test?
       options:
         - label: Fresh install and launch
-        - label: Update from an earlier Anilife build
+        - label: Update from an earlier AniLumos build
         - label: Remote or touch navigation
         - label: Account sign-in or sync
         - label: Playback and subtitles
@@ -60,4 +57,4 @@ body:
     id: diagnostics
     attributes:
       label: Optional redacted diagnostics
-      description: Attach only a report you explicitly generated and reviewed in Anilife.
+      description: Attach only redacted diagnostics you have explicitly generated and reviewed, if available.
