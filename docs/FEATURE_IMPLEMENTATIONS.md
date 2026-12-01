@@ -2,7 +2,7 @@
 
 Part of the [AniLumos technical documentation](TECHNICAL_GUIDE.md).
 
-**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions are licensed under [MIT](../LICENSE-ANILUMOS) only to the extent owned by vnxrgb; inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
+**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions owned by vnxrgb are now offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants for prior versions remain valid and inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
 
 ## Afterglow
 
@@ -64,7 +64,7 @@ AniLumos adds dedicated franchise-guide presentation and curated route integrati
 
 **Code:** [WatchOrder.kt](../app/src/main/java/com/anilili/ui/detail/WatchOrder.kt) · [CuratedWatchOrders.kt](../app/src/main/java/com/anilili/ui/detail/CuratedWatchOrders.kt) · [DetailScreen.kt](../app/src/main/java/com/anilili/ui/detail/DetailScreen.kt).
 
-**Credits:** [Anime Watch Order API](https://github.com/Bas1874/Anime-Watch-Order-Api), based on r/anime community guides; [Anime Metadata DB](https://github.com/michael-freling/anime-metadata-db), ODbL/DbCL. Their data is not covered by the AniLumos MIT grant.
+**Credits:** [Anime Watch Order API](https://github.com/Bas1874/Anime-Watch-Order-Api), based on r/anime community guides; [Anime Metadata DB](https://github.com/michael-freling/anime-metadata-db), ODbL/DbCL. Their data is not covered by the AniLumos GPLv3 grant.
 
 ## Guided tour and Hidden Sparks
 

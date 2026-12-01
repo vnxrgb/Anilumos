@@ -2,7 +2,7 @@
 
 Part of the [AniLumos technical documentation](TECHNICAL_GUIDE.md).
 
-**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions are licensed under [MIT](../LICENSE-ANILUMOS) only to the extent owned by vnxrgb; inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
+**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions owned by vnxrgb are now offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants for prior versions remain valid and inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
 
 ## Optical Glass UI
 

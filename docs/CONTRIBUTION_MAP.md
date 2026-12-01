@@ -2,7 +2,7 @@
 
 Part of the [AniLumos technical documentation](TECHNICAL_GUIDE.md).
 
-**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions are licensed under [MIT](../LICENSE-ANILUMOS) only to the extent owned by vnxrgb; inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
+**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions owned by vnxrgb are now offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants for prior versions remain valid and inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
 
 ## Why this exists
 
@@ -23,9 +23,9 @@ A feature may contain an original UI, original integration glue, inherited appli
 | Metadata diagnostics and caching | Diagnostic integrations and improvements | Existing repository/cache and metadata services |
 | Guided tour and tablet polish | New walkthrough steps and layout refinements | Inherited tour, Compose and adaptive layout foundations |
 | In-app updates | AniLumos release-channel selection and integration | Existing update/install verification infrastructure |
-| Branding | Independently owned name/logo/artwork where applicable | Original asset provenance; trademark rights not granted by software MIT license |
+| Branding | Independently owned name/logo/artwork where applicable | Original asset provenance; trademark rights not granted by software GPLv3 license |
 
-The above describes implementation boundaries from the inspected source and project documentation. It does not claim all code in linked files was authored by vnxrgb. For exact attribution, inspect file history, original headers and upstream diffs; obtain permission where required. The MIT license covers only the eligible original software and documentation contributions owned by vnxrgb. Standalone branding and artwork are excluded unless separately designated. Existing AniLife terms and applicable redistribution permissions remain necessary. Morphe-derived code retains GPLv3 and required notices; the MIT grant does not resolve licensing compatibility of the combined app.
+The above describes implementation boundaries from the inspected source and project documentation. It does not claim all code in linked files was authored by vnxrgb. For exact attribution, inspect file history, original headers and upstream diffs; obtain permission where required. The GPLv3 grant covers only eligible original software and documentation contributions owned by vnxrgb; earlier MIT grants remain valid. Standalone branding and artwork are excluded unless separately designated. Existing AniLife terms and applicable redistribution permissions remain necessary. Morphe-derived code retains GPLv3 and required notices; the new GPLv3 grant does not resolve licensing compatibility of the combined app.
 
 
 
