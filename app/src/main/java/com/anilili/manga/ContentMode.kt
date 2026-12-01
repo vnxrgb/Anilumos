@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.anilili.ui.components.AnililiWordmark
+import com.anilili.ui.tour.TourTarget
+import com.anilili.ui.tour.tourTarget
 import com.anilili.ui.components.glassRimColor
 import com.anilili.ui.components.glassSelectionColor
 import com.anilili.ui.dialogs.popupGlass
@@ -47,7 +49,7 @@ fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(22.dp)
     Box(modifier) {
         Row(
-            Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.tourTarget(TourTarget.CONTENT_SWITCH).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                 .clickable(role = Role.Button, onClickLabel = "Switch between Anime and Manga") {
                     expanded = true
                 },
