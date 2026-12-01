@@ -91,6 +91,8 @@ internal fun PlayerSeekBar(
     markers: List<PlayerSeekMarker> = emptyList(),
     trackHeight: Dp = 4.dp,
     touchHeight: Dp = 28.dp,
+    trackInk: Color = Color.White,
+    accentOverride: Color? = null,
 ) {
     val enabled = durationMs > 0L
     // Held while a finger is down so the bar tracks the finger rather than the once-a-second
@@ -126,9 +128,9 @@ internal fun PlayerSeekBar(
 
     // White unless the viewer asked for the accent in the player (Appearance): the seek bar sits on
     // the picture, where the player is monochrome by default (see PlayerPanelTheme).
-    val played = LocalAppColors.current.playerAccent.let { if (enabled) it else it.copy(alpha = 0.38f) }
-    val bufferedColor = Color.White.copy(alpha = if (enabled) 0.50f else 0.24f)
-    val remaining = Color.White.copy(alpha = if (enabled) 0.30f else 0.16f)
+    val played = (accentOverride ?: LocalAppColors.current.playerAccent).let { if (enabled) it else it.copy(alpha = 0.38f) }
+    val bufferedColor = trackInk.copy(alpha = if (enabled) 0.50f else 0.24f)
+    val remaining = trackInk.copy(alpha = if (enabled) 0.30f else 0.16f)
 
     fun commit(target: Long) {
         // A stream may switch to unknown duration while a drag is in progress.
