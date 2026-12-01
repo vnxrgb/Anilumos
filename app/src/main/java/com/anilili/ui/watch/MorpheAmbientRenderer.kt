@@ -38,13 +38,13 @@ internal class MorpheAmbientRenderer {
     // Keep the spatial field visible throughout the watch page; the UI applies strength and contrast.
     private val pageLinear = FloatArray(3)
     private val virtualWidth = 640
-    private val virtualHeight = 880
+    private val virtualHeight = 1320
     private val videoHeight = 360
-    private val picture = intArrayOf(0, -videoHeight, virtualWidth, 0)
+    private val picture = intArrayOf(0, 48, virtualWidth, 48 + videoHeight)
     private val frameBounds = intArrayOf(0, 0, 96, 54)
     private val fullPicture = intArrayOf(0, 0, width, height)
-    private val pageSpace = floatArrayOf(0f, -videoHeight.toFloat() * gridHeight / virtualHeight,
-        gridWidth.toFloat(), 0f)
+    private val pageSpace = floatArrayOf(0f, 48f * gridHeight / virtualHeight,
+        gridWidth.toFloat(), (48f + videoHeight) * gridHeight / virtualHeight)
     private var hasFrame = false
     private var lastFrame: IntArray? = null
 
