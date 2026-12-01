@@ -1,13 +1,14 @@
 # AniLumos technical documentation
 
-AniLumos is an Android anime companion built on AniLife, with original features and integrations developed in this fork. This guide explains the implementation, not just the feature list.
+AniLumos is an Android anime and manga companion built on AniLife, with original features and integrations developed in this fork. This guide explains the implementation, not just the feature list.
 
-**Baseline:** [main at `6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). Stable mobile is the focus; this is a source audit, not a claim of fresh runtime testing.
+**Original anime documentation baseline:** [main at `6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). Stable mobile is the focus; this is a source audit, not a claim of fresh runtime testing.
 
 ## Developer reading map
 
 | Guide | Contents |
 | --- | --- |
+| [Manga and reader](MANGA_V2_ENGINE.md) | Reading catalogue, provider selection, reader controls and offline chapters |
 | [Original features](FEATURE_IMPLEMENTATIONS.md) | Afterglow, Anime Journal, Wrapped, mood discovery, franchise guides, recommendations, personalization and Hidden Sparks |
 | [Interface and cinematic playback](UI_AND_PLAYBACK.md) | Optical glass, ambient artwork and video, responsive layouts, skip controls and Up Next |
 | [Data, integrations and releases](DATA_AND_RELEASES.md) | Metadata APIs, cache, diagnostics, inherited infrastructure, update security, website, validation and release boundaries |
@@ -38,6 +39,6 @@ The diagram is a conceptual dependency map, not a complete runtime call graph. E
 
 ## Documentation scope
 
-This guide covers only code and documentation present on the inspected main revision. It does not describe unmerged features or development branches.
+The original anime guides document the earlier inspected main revision; the manga implementation map and operational references were refreshed for v2.2.0. It does not describe unmerged features or development branches.
 
 When changing a feature, update its guide, identify the source files and licenses, and record relevant tests and known limitations. Avoid describing planned features as implemented.

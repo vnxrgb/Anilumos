@@ -1,6 +1,6 @@
 # Developer configuration
 
-Anilife debug builds work without external service configuration. Optional integrations read public
+AniLumos debug builds work without external service configuration. Optional integrations read public
 identifiers from the ignored `.env.infrastructure.local` file, Gradle properties, or environment
 variables. Never commit filled values.
 
@@ -28,8 +28,7 @@ Android application.
 ## Release configuration
 
 Release builds use the protected GitHub `release` environment. Pull-request workflows cannot read
-that environment. APK signing and update-manifest signing use separate keys; rotating either key is
-a release migration and must follow the recovery procedures in the release runbook.
+that environment. Keep the existing APK signing identity and verify it in the stable workflow. See the [AniLumos release runbook](release/runbook.md). Legacy upstream publication procedures are not the current stable channel.
 
 See [Ownership and external dependencies](OWNERSHIP.md) for the redacted service, authority and
 exported-component map.
