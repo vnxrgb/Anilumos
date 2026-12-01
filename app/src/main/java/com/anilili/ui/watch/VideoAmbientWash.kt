@@ -238,6 +238,13 @@ internal fun Modifier.videoAmbientWash(
     var previousLight by remember { mutableStateOf<ImageBitmap?>(null) }
     val blend = remember { Animatable(1f) }
     val ambientLayerPaint = remember { Paint() }
+    // Lift shadows uniformly without inverting hues or discarding spatial color differences.
+    val daylightFilter = remember { ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+        .72f, 0f, 0f, 0f, 71f,
+        0f, .72f, 0f, 0f, 71f,
+        0f, 0f, .72f, 0f, 71f,
+        0f, 0f, 0f, 1f, 0f,
+    ))) }
     LaunchedEffect(palette.spatialLight) {
         val next = palette.spatialLight
         if (next == null) {
@@ -260,7 +267,7 @@ internal fun Modifier.videoAmbientWash(
         val target = displayedLight ?: palette.spatialLight
         if (target != null) {
             val sizePx = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
-            val strength = intensity.coerceIn(0f, 1f) * if (lightPage) .48f else .62f
+            val strength = intensity.coerceIn(0f, 1f) * if (lightPage) .55f else .62f
             val fraction = blend.value
             val outgoing = previousLight
             // Blend into a transparent offscreen layer using additive ("plus")
@@ -270,7 +277,7 @@ internal fun Modifier.videoAmbientWash(
             // Plus produces a true weighted interpolation of premultiplied
             // colors and alpha. Apply strength ONCE to the combined result.
             ambientLayerPaint.alpha = strength
-            ambientLayerPaint.colorFilter = null
+            ambientLayerPaint.colorFilter = if (lightPage) daylightFilter else null
             drawContext.canvas.saveLayer(size.toRect(), ambientLayerPaint)
             try {
                 if (outgoing != null) {
@@ -493,6 +500,40 @@ internal fun AmbientStatusBarContrast(activity: android.app.Activity?, active: B
     SideEffect {
         if (active && window != null) {
             WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = base.luminance() > .5f
+        }
+    }
+}
+
+/** Draw only in the unused margins of a fitted native video, never over the picture. */
+@Composable
+internal fun WindowedFitAmbient(
+    palette: VideoAmbientPalette,
+    videoAspectRatio: Float,
+    enabled: Boolean,
+    intensity: Float,
+    modifier: Modifier = Modifier,
+) {
+    val left by animateColorAsState(palette.left, tween(450), label = "fitAmbientLeft")
+    val right by animateColorAsState(palette.right, tween(450), label = "fitAmbientRight")
+    val middle by animateColorAsState(palette.center, tween(450), label = "fitAmbientCenter")
+    if (!enabled || !videoAspectRatio.isFinite() || videoAspectRatio <= 0f) return
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f || left.alpha == 0f || right.alpha == 0f) return@Canvas
+        val pictureWidth = minOf(w, h * videoAspectRatio)
+        val pictureHeight = minOf(h, w / videoAspectRatio)
+        val x = (w - pictureWidth) / 2f
+        val y = (h - pictureHeight) / 2f
+        val power = intensity.coerceIn(0f, 1f) * .8f
+        val brush = Brush.horizontalGradient(listOf(left.copy(alpha = power), middle.copy(alpha = power), right.copy(alpha = power)), startX = 0f, endX = w)
+        if (x > 2f) {
+            clipRect(0f, 0f, x, h) { drawRect(brush) }
+            clipRect(w - x, 0f, w, h) { drawRect(brush) }
+        }
+        if (y > 2f) {
+            clipRect(x, 0f, w - x, y) { drawRect(brush) }
+            clipRect(x, h - y, w - x, h) { drawRect(brush) }
         }
     }
 }
