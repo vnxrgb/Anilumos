@@ -2566,6 +2566,7 @@ private fun MobileWatchDetails(
                 onRetryMiruroSources = onRetryMiruroSources,
                 focusRequester = focusRequester,
                 openRequest = openSourcePickerRequest,
+                ambientPills = ambientCards,
             )
             data.notice?.let { notice ->
                 Text(
@@ -2787,6 +2788,7 @@ private fun SourceSelectors(
      * that a recomposition cannot reopen a dialog the viewer has just closed.
      */
     openRequest: Int = 0,
+    ambientPills: Boolean = false,
 ) {
     val device = LocalAppDeviceProfile.current
     val preferredSourceLanguages by SettingsStore.preferredSourceLanguages.collectAsState()
@@ -2870,6 +2872,7 @@ private fun SourceSelectors(
             label = ProviderCatalog.label(data.provider) +
                 if (data.provider == data.preferredProvider) " ★" else "",
             downloadable = sourceOffersDownload(data.provider, data.sourceVariant, data.capabilities),
+            ambientPill = ambientPills,
             enabled = sourceChoices.isNotEmpty(),
             focusRequester = focusRequester,
             onClick = {
@@ -2882,6 +2885,7 @@ private fun SourceSelectors(
             label = data.sourceVariant.label,
             enabled = alternateAudio != null,
             active = data.category == com.anilili.data.model.Category.DUB,
+            ambientPill = ambientPills,
             showArrow = false,
             onClick = { alternateAudio?.let { onChangeCategory(it.api) } },
         )
@@ -3258,6 +3262,7 @@ private fun CompactClickablePill(
     active: Boolean = false,
     showArrow: Boolean = true,
     downloadable: Boolean = false,
+    ambientPill: Boolean = false,
     onClick: () -> Unit,
 ) {
     val fillFocus7 = rememberFocusFill()
@@ -3280,7 +3285,7 @@ private fun CompactClickablePill(
             .clip(CircleShape)
             .background(
                 fillFocus7.background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                else glassPanelColor()),
+                else if (ambientPill) MaterialTheme.colorScheme.onSurface.copy(alpha = .08f) else glassPanelColor()),
             )
             .border(
                 1.dp,
