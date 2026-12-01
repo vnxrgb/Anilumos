@@ -1,15 +1,15 @@
-# Support
+# AniLumos support
 
-Anilumos builds are distributed through the [Anilumos GitHub Releases](https://github.com/vnxrgb/Anilumos/releases) page. Builds downloaded from other sources are not supported by this project.
+Download the stable mobile APK from [GitHub Releases](https://github.com/vnxrgb/Anilumos/releases/latest). Signed test builds are available separately in [AniLumos Preview](https://github.com/vnxrgb/anilumos-preview/releases). The [official website](https://anilumos.onrender.com) links to project downloads. Unofficial modified APKs are not supported.
 
-Before opening an issue:
+## Reporting a problem
 
-1. Check whether the problem still occurs in the latest Anilumos release or on the current `main` branch.
-2. Search [existing issues](https://github.com/vnxrgb/Anilumos/issues) for the same device, streaming provider, or error.
-3. Remove tokens, cookies, private URLs, account details, and other personal information from screenshots or logs.
+1. Check whether the issue occurs on the latest appropriate release.
+2. Search [existing issues](https://github.com/vnxrgb/Anilumos/issues).
+3. Use the [bug report template](https://github.com/vnxrgb/Anilumos/issues/new?template=bug_report.yml) or [feature request template](https://github.com/vnxrgb/Anilumos/issues/new?template=feature_request.yml).
 
-Use the [bug report template](https://github.com/vnxrgb/Anilumos/issues/new?template=bug_report.yml) for bugs or the [feature request template](https://github.com/vnxrgb/Anilumos/issues/new?template=feature_request.yml) for suggestions.
+Include the app version, stable or preview channel, device model, Android version, form factor and steps to reproduce. Identify whether the problem affects anime playback, manga/manhwa/manhua reading, downloads, accounts, or the interface. For provider-specific issues, include the provider name and any visible error code. Availability can change independently of the app.
 
-For bugs, include the Anilumos version, Android version, device model, steps to reproduce, and any relevant redacted diagnostics. Mention whether you are using the stable or preview build.
+See [compatibility](docs/COMPATIBILITY.md), [error codes](docs/ERROR_CODES.md) and [diagnostics](docs/DIAGNOSTICS.md). Remove account information, tokens, cookies, private URLs and other personal data from logs and screenshots.
 
-Please do not share security vulnerabilities or exposed credentials in public issues. Follow the [security policy](SECURITY.md) instead.
+Stable mobile requires Android 8.0 or newer. TV support is experimental. Report security vulnerabilities privately using the [security policy](SECURITY.md).
