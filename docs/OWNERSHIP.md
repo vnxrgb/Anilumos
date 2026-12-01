@@ -10,7 +10,7 @@
 - Account APIs, metadata services, reading and playback providers are external services, not owned by AniLumos. Availability and applicable terms vary.
 - Configuration and private signing material belong in protected build settings, not the repository.
 
-AniLumos is based on AniLife. Original contributions, inherited code and third-party materials have distinct licensing obligations; see [copyright](../COPYRIGHT.md), [contribution map](CONTRIBUTION_MAP.md), [asset provenance](ASSET-LICENCES.md) and [notices](../NOTICE).
+AniLumos is based on AniLife. Original contributions, inherited code and third-party materials have distinct licensing obligations; see [copyright](COPYRIGHT.md), [contribution map](CONTRIBUTION_MAP.md), [asset provenance](ASSET-LICENCES.md) and [notices](../NOTICE).
 
 Historical upstream infrastructure notes remain in [Git history](https://github.com/vnxrgb/Anilumos/blob/cb4f22ece5973c7df27482779aa789ea203172f7/docs/OWNERSHIP.md). Do not assume those endpoints are controlled by AniLumos.
 

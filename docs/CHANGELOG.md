@@ -79,4 +79,4 @@ Published stable releases for AniLumos, in reverse chronological order (UTC). Se
 
 ## Upstream history
 
-AniLumos is based on AniLife. Earlier upstream release history is preserved in [Git history](https://github.com/vnxrgb/Anilumos/blob/844929a4836e3f8c9ce2f2613fc997358cddbd72/CHANGELOG.md). This app uses code from Morphe. See [LICENSE](LICENSE), [LICENSE-ANILUMOS](LICENSE-ANILUMOS), [COPYRIGHT.md](COPYRIGHT.md) and [NOTICE](NOTICE) for applicable terms.
+AniLumos is based on AniLife. Earlier upstream release history is preserved in [Git history](https://github.com/vnxrgb/Anilumos/blob/844929a4836e3f8c9ce2f2613fc997358cddbd72/CHANGELOG.md). This app uses code from Morphe. See [LICENSE](../LICENSE), [LICENSE-ANILUMOS](../LICENSE-ANILUMOS), [COPYRIGHT.md](COPYRIGHT.md) and [NOTICE](../NOTICE) for applicable terms.

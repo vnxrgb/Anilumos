@@ -16,7 +16,7 @@ The source includes an inherited optional diagnostic-upload implementation. This
 
 In a build with a valid configured endpoint, automatic upload can be enabled by default when no previous choice exists, but it is not scheduled until the one-time notice is acknowledged. Explicit choices are respected, and disabling automatic uploads cancels queued work and removes staged reports. Configured automatic upload is designed to send at most one redacted report daily. The inherited service documents 30-day retention; this is not a verified retention commitment by AniLumos.
 
-Local reports may include device and app configuration, performance, playback, network and crash diagnostics. Sensitive fields are redacted by the app; user-selected screenshots can contain personal information. See [diagnostics documentation](docs/DIAGNOSTICS.md).
+Local reports may include device and app configuration, performance, playback, network and crash diagnostics. Sensitive fields are redacted by the app; user-selected screenshots can contain personal information. See [diagnostics documentation](DIAGNOSTICS.md).
 
 ## Third-party services
 
@@ -24,4 +24,4 @@ External services may receive IP addresses, request information, search queries,
 
 ## Privacy and security concerns
 
-Report security or privacy vulnerabilities privately using [GitHub Security Advisories](https://github.com/vnxrgb/Anilumos/security/advisories/new). Do not include private account data or unredacted logs in public issues. See [security policy](SECURITY.md).
+Report security or privacy vulnerabilities privately using [GitHub Security Advisories](https://github.com/vnxrgb/Anilumos/security/advisories/new). Do not include private account data or unredacted logs in public issues. See [security policy](../.github/SECURITY.md).

@@ -10,6 +10,6 @@ Download the stable mobile APK from [GitHub Releases](https://github.com/vnxrgb/
 
 Include the app version, stable or preview channel, device model, Android version, form factor and steps to reproduce. Identify whether the problem affects anime playback, manga/manhwa/manhua reading, downloads, accounts, or the interface. For provider-specific issues, include the provider name and any visible error code. Availability can change independently of the app.
 
-See [compatibility](docs/COMPATIBILITY.md), [error codes](docs/ERROR_CODES.md) and [diagnostics](docs/DIAGNOSTICS.md). Remove account information, tokens, cookies, private URLs and other personal data from logs and screenshots.
+See [compatibility](../docs/COMPATIBILITY.md), [error codes](../docs/ERROR_CODES.md) and [diagnostics](../docs/DIAGNOSTICS.md). Remove account information, tokens, cookies, private URLs and other personal data from logs and screenshots.
 
 Stable mobile requires Android 8.0 or newer. TV support is experimental. Report security vulnerabilities privately using the [security policy](SECURITY.md).

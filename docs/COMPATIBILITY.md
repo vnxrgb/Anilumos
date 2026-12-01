@@ -1,6 +1,6 @@
 # Platform compatibility
 
-[Documentation home](README.md) · [Support](../SUPPORT.md)
+[Documentation home](README.md) · [Support](../.github/SUPPORT.md)
 
 ## Release channels
 

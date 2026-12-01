@@ -1,6 +1,6 @@
 # System architecture
 
-[Documentation home](README.md) · [Development setup](../CONTRIBUTING.md)
+[Documentation home](README.md) · [Development setup](../.github/CONTRIBUTING.md)
 
 AniLumos is an Android anime and manga companion built on AniLife, with independently maintained features and integrations. This guide explains the implementation, not just the feature list.
 
@@ -40,7 +40,7 @@ The diagram is a conceptual dependency map, not a complete runtime call graph. E
 - [Compatibility](COMPATIBILITY.md), [configuration](CONFIGURATION.md), [diagnostics](DIAGNOSTICS.md), [error codes](ERROR_CODES.md).
 - [Upstream provider synchronization](UPSTREAM_PROVIDER_SYNC.md), [TV pairing protocol](TV_PAIRING_PROTOCOL.md).
 - [Release runbook](release/runbook.md), [security incident response](security/incident-response.md).
-- [Morphe ambient port](MORPHE_AMBIENT_PORT.md), [asset provenance](ASSET-LICENCES.md), [ownership](OWNERSHIP.md), [copyright and license scope](../COPYRIGHT.md).
+- [Morphe ambient port](MORPHE_AMBIENT_PORT.md), [asset provenance](ASSET-LICENCES.md), [ownership](OWNERSHIP.md), [copyright and license scope](COPYRIGHT.md).
 
 ## Documentation scope
 
