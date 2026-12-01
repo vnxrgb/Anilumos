@@ -1035,6 +1035,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     BackHandler(!controls || magnify) { magnify = false; controls = true }
     var pageBookmarks by remember(title.id, chapter.id) { mutableStateOf(store.pageBookmarks(title, chapter.id)) }
     var bookmarksMenu by remember { mutableStateOf(false) }
+    var bookmarkActions by remember { mutableStateOf(false) }
+    var appearanceActions by remember { mutableStateOf(false) }
     var position by remember(chapter.id) { mutableIntStateOf(store.saved(title)?.takeIf { chapter.matchesSaved(it.chapterId) }?.page ?: 0) }
     LaunchedEffect(chapter.id, retry) {
         loading = true; error = null
@@ -1087,6 +1089,38 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 }
                 position = index
             } }
+            if (bookmarkActions) {
+                AlertDialog(onDismissRequest = { bookmarkActions = false }, title = { Text("Bookmarks") }, text = {
+                    Column {
+                        TextButton(onClick = {
+                            val add = position !in pageBookmarks
+                            store.bookmarkPage(title, chapter.id, position, add)
+                            pageBookmarks = if (add) pageBookmarks + position else pageBookmarks - position
+                            bookmarkActions = false
+                        }) { Text(if (position in pageBookmarks) "Remove page bookmark" else "Bookmark current page") }
+                        TextButton(onClick = { toggleBookmark(); bookmarkActions = false }) {
+                            Text(if (bookmarked) "Remove chapter bookmark" else "Bookmark chapter")
+                        }
+                        TextButton(onClick = { bookmarkActions = false; bookmarksMenu = true }) { Text("View saved page bookmarks") }
+                    }
+                }, confirmButton = { TextButton(onClick = { bookmarkActions = false }) { Text("Close") } })
+            }
+            if (appearanceActions) {
+                AlertDialog(onDismissRequest = { appearanceActions = false }, title = { Text("Reader appearance") }, text = {
+                    Column {
+                        ReaderBackground.entries.forEach { choice ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = background == choice, onClick = { background = choice })
+                                TextButton(onClick = { background = choice }) { Text(choice.label) }
+                            }
+                        }
+                        if (options.ambientShortcut && Build.VERSION.SDK_INT >= 31) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Ambient light", Modifier.weight(1f))
+                            Switch(checked = ambient, onCheckedChange = { ambient = it })
+                        }
+                    }
+                }, confirmButton = { TextButton(onClick = { appearanceActions = false }) { Text("Done") } })
+            }
             if (bookmarksMenu) {
                 AlertDialog(onDismissRequest = { bookmarksMenu = false }, title = { Text("Page bookmarks") },
                     text = { LazyColumn(Modifier.heightIn(max = 320.dp)) {
@@ -1117,8 +1151,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 else groups.getOrNull(pager.currentPage + direction)?.firstOrNull()?.let(jump)
             }
             val currentTurn by rememberUpdatedState(turn)
-            DisposableEffect(options.volume, modeMenu, chapterMenu, pageMenu, bookmarksMenu) {
-                if (options.volume && !modeMenu && !chapterMenu && !pageMenu && !bookmarksMenu) ReaderVolumeKeys.turn = { currentTurn(it) }
+            DisposableEffect(options.volume, modeMenu, chapterMenu, pageMenu, bookmarksMenu, bookmarkActions, appearanceActions) {
+                if (options.volume && !modeMenu && !chapterMenu && !pageMenu && !bookmarksMenu && !bookmarkActions && !appearanceActions) ReaderVolumeKeys.turn = { currentTurn(it) }
                 onDispose { ReaderVolumeKeys.turn = null }
             }
             LaunchedEffect(options.autoHide, list, pager) {
@@ -1179,16 +1213,30 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             IconButton(onClick = { turn(1) }, enabled = if (mode == ReadingMode.WEBTOON) position < pages.lastIndex else pager.currentPage < groups.lastIndex) { Icon(Icons.Default.ChevronRight, "Next page") }
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(enabled = previousChapter != null, onClick = { previousChapter?.invoke() }) { Icon(Icons.Default.SkipPrevious, "Previous chapter") }
-                            if (options.chapterShortcut) IconButton(onClick = { chapterMenu = true }) { Icon(Icons.Default.List, "Chapters") }
-                            IconButton(onClick = { modeMenu = true }) { Icon(Icons.Default.Tune, "Reader settings") }
-                            if (options.ambientShortcut && Build.VERSION.SDK_INT >= 31) IconButton(onClick = { ambient = !ambient }) { Icon(Icons.Default.Lightbulb, "Ambient light", tint = if (ambient) MaterialTheme.colorScheme.primaryContainer else ink) }
-                            if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) IconButton(onClick = { magnify = !magnify }) { Icon(Icons.Default.ZoomIn, "Magnifier", tint = if (magnify) MaterialTheme.colorScheme.primaryContainer else ink) }
-                            if (options.pageBookmarkShortcut) IconButton(onClick = { val add = position !in pageBookmarks; store.bookmarkPage(title, chapter.id, position, add); pageBookmarks = if (add) pageBookmarks + position else pageBookmarks - position }) { Icon(if (position in pageBookmarks) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, "Bookmark page") }
-                            if (options.bookmarkShortcut) IconButton(onClick = toggleBookmark) { Icon(if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, "Chapter bookmark") }
-                            IconButton(enabled = nextChapter != null, onClick = { if (!options.incognito && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))) onFinished(); nextChapter?.invoke() }) { Icon(Icons.Default.SkipNext, "Next chapter") }
-                            if (nextChapter == null && !options.incognito && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))) IconButton(onClick = onFinished) { Icon(Icons.Default.Check, "Mark chapter finished") }
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            val finishAvailable = nextChapter == null && !options.incognito && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))
+                            val showBookmark = options.pageBookmarkShortcut || options.bookmarkShortcut
+                            val buttonCount = 4 + (if (options.chapterShortcut) 1 else 0) + (if (showBookmark) 1 else 0) + (if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) 1 else 0) + (if (finishAvailable) 1 else 0)
+                            val needsScroll = maxWidth < (buttonCount * 48).dp
+                            Row(Modifier.fillMaxWidth().then(if (needsScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                                horizontalArrangement = if (needsScroll) Arrangement.spacedBy(4.dp) else Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                ReaderGlassButton(Icons.Default.SkipPrevious, "Previous chapter", ink, enabled = previousChapter != null) { previousChapter?.invoke() }
+                                if (options.chapterShortcut) ReaderGlassButton(Icons.Default.List, "Chapters", ink) { chapterMenu = true }
+                                ReaderGlassButton(Icons.Default.Tune, "Reader settings", ink) { modeMenu = true }
+                                if (showBookmark) {
+                                    ReaderGlassButton(if (bookmarked || position in pageBookmarks) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                        "Bookmarks", ink, active = bookmarked || position in pageBookmarks) { bookmarkActions = true }
+                                }
+                                ReaderGlassButton(if (lightReaderChrome) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                    "Reader appearance", ink) { appearanceActions = true }
+                                if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) ReaderGlassButton(Icons.Default.ZoomIn, "Magnifier", ink, active = magnify) { magnify = !magnify }
+                                ReaderGlassButton(Icons.Default.SkipNext, "Next chapter", ink, enabled = nextChapter != null) {
+                                    if (!options.incognito && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))) onFinished()
+                                    nextChapter?.invoke()
+                                }
+                                if (finishAvailable) ReaderGlassButton(Icons.Default.Check, "Mark chapter finished", ink) { onFinished() }
+                            }
                         }
                         if (magnify) Text("Touch and hold, then drag to magnify · swipe normally to read", color = ink.copy(alpha = .8f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(6.dp))
                     }
@@ -1198,6 +1246,17 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             }
         }
     }
+    }
+}
+
+@Composable
+private fun ReaderGlassButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, ink: Color, enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+        Box(Modifier.size(40.dp).clip(CircleShape)
+            .background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else ink.copy(alpha = .08f))
+            .border(.5.dp, ink.copy(alpha = .14f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = if (enabled) ink else ink.copy(alpha = .32f), modifier = Modifier.size(23.dp))
+        }
     }
 }
 
