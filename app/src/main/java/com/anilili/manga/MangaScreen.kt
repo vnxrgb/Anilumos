@@ -1090,23 +1090,23 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 position = index
             } }
             if (bookmarkActions) {
-                AlertDialog(onDismissRequest = { bookmarkActions = false }, title = { Text("Bookmarks") }, text = {
+                MangaGlassDialog(onDismissRequest = { bookmarkActions = false }, title = { Text("Bookmarks") }, text = {
                     Column {
                         TextButton(onClick = {
                             val add = position !in pageBookmarks
                             store.bookmarkPage(title, chapter.id, position, add)
                             pageBookmarks = if (add) pageBookmarks + position else pageBookmarks - position
                             bookmarkActions = false
-                        }) { Text(if (position in pageBookmarks) "Remove page bookmark" else "Bookmark current page") }
+                        }) { Icon(Icons.Default.BookmarkBorder, null); Spacer(Modifier.width(10.dp)); Text(if (position in pageBookmarks) "Remove page bookmark" else "Bookmark current page") }
                         TextButton(onClick = { toggleBookmark(); bookmarkActions = false }) {
-                            Text(if (bookmarked) "Remove chapter bookmark" else "Bookmark chapter")
+                            Icon(Icons.Default.MenuBook, null); Spacer(Modifier.width(10.dp)); Text(if (bookmarked) "Remove chapter bookmark" else "Bookmark chapter")
                         }
-                        TextButton(onClick = { bookmarkActions = false; bookmarksMenu = true }) { Text("View saved page bookmarks") }
+                        TextButton(onClick = { bookmarkActions = false; bookmarksMenu = true }) { Icon(Icons.Default.List, null); Spacer(Modifier.width(10.dp)); Text("View saved page bookmarks") }
                     }
                 }, confirmButton = { TextButton(onClick = { bookmarkActions = false }) { Text("Close") } })
             }
             if (appearanceActions) {
-                AlertDialog(onDismissRequest = { appearanceActions = false }, title = { Text("Reader appearance") }, text = {
+                MangaGlassDialog(onDismissRequest = { appearanceActions = false }, title = { Text("Reader appearance") }, text = {
                     Column {
                         ReaderBackground.entries.forEach { choice ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1122,7 +1122,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 }, confirmButton = { TextButton(onClick = { appearanceActions = false }) { Text("Done") } })
             }
             if (bookmarksMenu) {
-                AlertDialog(onDismissRequest = { bookmarksMenu = false }, title = { Text("Page bookmarks") },
+                MangaGlassDialog(onDismissRequest = { bookmarksMenu = false }, title = { Text("Page bookmarks") },
                     text = { LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         if (pageBookmarks.isEmpty()) item { Text("No bookmarked pages in this chapter.") }
                         items(pageBookmarks.sorted().filter { it in pages.indices }) { savedPage ->
@@ -1135,7 +1135,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             }
             if (pageMenu) {
                 var pageInput by remember { mutableStateOf((position + 1).toString()) }
-                AlertDialog(onDismissRequest = { pageMenu = false }, title = { Text("Go to page") },
+                MangaGlassDialog(onDismissRequest = { pageMenu = false }, title = { Text("Go to page") },
                     text = { OutlinedTextField(pageInput, { pageInput = it.filter(Char::isDigit).take(6) }, singleLine = true,
                         label = { Text("Page 1–" + pages.size) }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) },
                     confirmButton = { TextButton(enabled = (pageInput.toIntOrNull() ?: 0) in 1..pages.size, onClick = { jump((pageInput.toIntOrNull() ?: 1) - 1); pageMenu = false }) { Text("Go") } },
@@ -1209,7 +1209,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             IconButton(onClick = { turn(-1) }, enabled = if (mode == ReadingMode.WEBTOON) position > 0 else pager.currentPage > 0) { Icon(Icons.Default.ChevronLeft, "Previous page") }
                             PlayerSeekBar(positionMs = position * 1000L, durationMs = pages.lastIndex * 1000L,
                                 bufferedPositionMs = position * 1000L, onSeek = { jump((it / 1000f).roundToInt()) },
-                                onScrubChange = { scrub = it }, modifier = Modifier.weight(1f), touchHeight = 28.dp)
+                                onScrubChange = { scrub = it }, modifier = Modifier.weight(1f), touchHeight = 28.dp, trackInk = chromeInk, accentOverride = MaterialTheme.colorScheme.primary)
                             IconButton(onClick = { turn(1) }, enabled = if (mode == ReadingMode.WEBTOON) position < pages.lastIndex else pager.currentPage < groups.lastIndex) { Icon(Icons.Default.ChevronRight, "Next page") }
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
