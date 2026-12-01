@@ -15,8 +15,13 @@ import java.io.IOException
 internal object PageDecoder {
     private const val MAX_PIXELS = 4_000_000L
     private const val HIGH_QUALITY_PIXELS = 8_000_000L
+    private const val TALL_PAGE_PIXELS = 12_000_000L
     internal fun pixelBudget(targetWidth: Int, targetHeight: Int): Long =
-        if (targetWidth >= 3072 && targetHeight >= 8192) HIGH_QUALITY_PIXELS else MAX_PIXELS
+        when {
+            targetWidth >= 3072 && targetHeight >= 16384 -> TALL_PAGE_PIXELS
+            targetWidth >= 3072 && targetHeight >= 8192 -> HIGH_QUALITY_PIXELS
+            else -> MAX_PIXELS
+        }
     // Native AVIF decoding may allocate full-size intermediate planes before scaling.
     private const val MAX_AVIF_SOURCE_PIXELS = 16_000_000L
     private val avifMutex = Mutex()
