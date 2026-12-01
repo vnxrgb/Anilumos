@@ -1,5 +1,7 @@
 # Developer configuration
 
+[Documentation home](README.md)
+
 AniLumos debug builds work without external service configuration. Optional integrations read public
 identifiers from the ignored `.env.infrastructure.local` file, Gradle properties, or environment
 variables. Never commit filled values.
@@ -32,3 +34,7 @@ that environment. Keep the existing APK signing identity and verify it in the st
 
 See [Ownership and external dependencies](OWNERSHIP.md) for the redacted service, authority and
 exported-component map.
+
+---
+
+[Back to documentation](README.md)

@@ -1,8 +1,20 @@
 # Original AniLumos feature implementations
 
-Part of the [AniLumos technical documentation](TECHNICAL_GUIDE.md).
+[Documentation home](README.md) · [Architecture](TECHNICAL_GUIDE.md)
 
-**Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b) on `main`. This describes inspected source, not a new device-test result. Original additions owned by vnxrgb are now offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants for prior versions remain valid and inherited and third-party components retain their terms. See [COPYRIGHT.md](../COPYRIGHT.md).
+> [!NOTE]
+> **Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). This guide documents inspected source, not fresh device-test results. Original contributions owned by vnxrgb are offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants and inherited and third-party terms remain valid. See [copyright and licensing](../COPYRIGHT.md).
+
+
+## Contents
+
+- [Afterglow](#afterglow)
+- [Anime Journal and personalization](#anime-journal-and-personalization)
+- [AniLumos Wrapped](#anilumos-wrapped)
+- [Mood Discovery](#mood-discovery)
+- [Personalized recommendations](#personalized-recommendations)
+- [Franchise watch order](#franchise-watch-order)
+- [Guided tour and Hidden Sparks](#guided-tour-and-hidden-sparks)
 
 ## Afterglow
 
@@ -73,3 +85,7 @@ WhatsNewTour extends the inherited walkthrough with versioned steps and register
 **Code:** [WhatsNewTour.kt](../app/src/main/java/com/anilili/ui/tour/WhatsNewTour.kt) · [HiddenSparks.kt](../app/src/main/java/com/anilili/ui/easteregg/HiddenSparks.kt).
 
 **Checks:** first-run and reopened tour, missing target, theme readability and message lifecycle.
+
+---
+
+[Back to documentation](README.md)

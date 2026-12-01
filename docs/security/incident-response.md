@@ -1,5 +1,7 @@
 # Security incident response
 
+[Documentation home](../README.md)
+
 This document is the maintainer procedure for a credential exposure, signing concern, vulnerable
 release, or compromised external integration.
 
@@ -30,3 +32,7 @@ was affected.
 Coordinate disclosure after containment and a fix are available. Publish only the information users
 need to identify affected versions and recover safely. Afterward, document the root cause and add a
 test, permission boundary, or runbook check that prevents recurrence.
+
+---
+
+[Back to documentation](../README.md)

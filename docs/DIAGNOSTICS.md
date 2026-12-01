@@ -1,6 +1,11 @@
 # Diagnostics and privacy
 
+[Documentation home](README.md)
+
+> [!IMPORTANT]
 > **AniLumos availability:** The following describes inherited diagnostic implementation behavior, not a verified operational AniLumos upload service. The v2.2.0 upload manager accepts only the upstream AniLife diagnostics origin and requires build-time configuration. If no valid endpoint is configured, uploads are unavailable. The distributed APK's endpoint configuration has not been verified. Do not assume upload controls are present or functional in every installed build; use local export where available.
+
+## Inherited upload behavior
 
 Diagnostic collection is local until the one-time privacy notice is acknowledged. On configured
 official builds, **Automatically upload diagnostics** then sends one private, redacted report per
@@ -8,6 +13,8 @@ day to help identify failures. Diagnostic detail remains Standard by default unl
 chosen Enhanced. The notice appears before the first report can be scheduled, and the setting can
 be turned off at any time. Existing explicit choices are preserved. A report can also leave the
 device when the user exports or uploads one manually or approves the crash-report prompt.
+
+## Collection detail
 
 **Diagnostic detail** is independent from upload consent and persists until changed:
 
@@ -28,6 +35,8 @@ and accepts success only when the service returns the same report ID. Turning th
 cancels queued work and removes staged reports. Accepted uploads are private and expire after 30
 days. Local export remains available for review or sharing without enabling uploads.
 
+## Report contents and handling
+
 Manual reports ask the user to describe the problem. A JPEG, PNG or WebP screenshot up to 5 MB can
 also be selected explicitly; it is never captured automatically. The description and screenshot
 are included inside the diagnostic ZIP. Crash reports offer the same optional context, while the
@@ -38,6 +47,8 @@ Reports can include app/device configuration, Android version, memory and CPU sa
 frame-jank windows, playback/decoder/buffering statistics, resolver lifecycle, provider hosts and
 HTTP timing/status data, WorkManager state, app logs, Java/Kotlin crash details, and Android native
 exit traces when the OS exposes them.
+
+## Redaction and retention
 
 Before a report is created, the app centrally redacts the written description plus passwords,
 cookies, authorization headers,
@@ -52,3 +63,7 @@ Generated share-sheet ZIPs remain in Android's disposable app cache for up to 24
 selected target can read them. Android may clear them sooner under storage pressure, and the app
 removes old reports the next time it creates one. Once the user shares a ZIP through another app,
 retention and delivery are controlled by that app.
+
+---
+
+[Back to documentation](README.md)
