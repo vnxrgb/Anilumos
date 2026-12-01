@@ -1,0 +1,89 @@
+name: Compose Reddit banner from original gallery screenshots
+on:
+  push:
+    branches: [promo/reddit-banner]
+    paths: [.github/workflows/reddit-banner.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install image composition library
+        run: python3 -m pip install Pillow
+      - name: Compose the original screenshots
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont, ImageFilter
+          from pathlib import Path
+          import math
+          W,H=2400,1350
+          im=Image.new("RGB",(600,338))
+          pix=im.load()
+          for y in range(338):
+              for x in range(600):
+                  glow=math.exp(-((x-100)/270)**2-((y-95)/180)**2)
+                  glow2=math.exp(-((x-470)/230)**2-((y-220)/180)**2)
+                  pix[x,y]=(int(13+18*glow+6*glow2),int(11+10*glow+5*glow2),int(23+30*glow+18*glow2))
+          im=im.resize((W,H),Image.Resampling.BICUBIC)
+          d=ImageDraw.Draw(im)
+          fontdir=Path("/usr/share/fonts/truetype/dejavu")
+          def font(size,bold=False):
+              return ImageFont.truetype(str(fontdir/("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf")),size)
+          white="#f7f3ff"; lilac="#cdb4f5"; muted="#b7aec6"
+          def txt(x,y,s,size=24,bold=False,color=white,anchor=None):
+              d.text((x,y),s,font=font(size,bold),fill=color,anchor=anchor)
+          def rounded(box,r,fill,outline=None,width=1):
+              d.rounded_rectangle(box,radius=r,fill=fill,outline=outline,width=width)
+          gallery=Path("docs/store/screenshots")
+          # The logo is cropped from the actual Anime Home screenshot.
+          home=Image.open(gallery/"01-home.jpg").convert("RGB")
+          hw,hh=home.size
+          logo=home.crop((round(hw*.045),round(hh*.023),round(hw*.128),round(hh*.063))).resize((65,65),Image.Resampling.LANCZOS)
+          mask=Image.new("L",(65,65)); ImageDraw.Draw(mask).rounded_rectangle((0,0,64,64),radius=14,fill=255)
+          im.paste(logo,(80,56),mask)
+          txt(162,88,"AniLumos",50,True,anchor="lm")
+          rounded((447,64,593,112),24,"#302344","#8f72ba",2)
+          txt(520,88,"v2.2.0",25,True,lilac,"mm")
+          txt(2320,89,"ANDROID  /  STABLE RELEASE",26,False,muted,"rm")
+          txt(80,166,"Watch. Read. All in one app.",83,True)
+          txt(84,274,"Anime  ·  Manga  ·  Manhwa  ·  Manhua",38,False,lilac)
+          txt(2320,296,"REAL APP SCREENSHOTS",23,False,muted,"rm")
+          entries=[
+              ("01-home.jpg","Anime Home","Discover your next watch"),
+              ("manga-home.webp","Manga Home","Explore new stories"),
+              ("03-player.jpg","Ambient Cinema","Video-reactive lighting"),
+              ("manga-reader.webp","Custom Reader","Read your way"),
+              ("manga-discover.webp","Mood Discovery","Find your next read"),
+              ("manga-chapters.webp","Offline Reading","Chapter downloads"),
+          ]
+          left=80; gap=22; cardw=(2240-gap*5)//6; top=343; cardh=755
+          for i,(file,label,desc) in enumerate(entries):
+              x=left+i*(cardw+gap)
+              # Keep every pixel in the original screenshot: aspect-ratio fit, no crop or retouch.
+              rounded((x,top,x+cardw,top+cardh),23,"#171420","#85709d",2)
+              src=Image.open(gallery/file).convert("RGB")
+              src.thumbnail((cardw-14,cardh-32),Image.Resampling.LANCZOS)
+              ix=x+(cardw-src.width)//2; iy=top+(cardh-src.height)//2
+              im.paste(src,(ix,iy))
+              txt(x+cardw//2,1142,label,28,True,white,"mm")
+              txt(x+cardw//2,1182,desc,22,False,muted,"mm")
+          d.line((80,1225,2320,1225),fill="#675379",width=2)
+          txt(80,1277,"Glass UI  •  Personal Journal  •  Franchise Watch Order  •  AniLumos Wrapped",25,False,"#e4d9f1","lm")
+          txt(2320,1277,"github.com/vnxrgb/Anilumos",25,True,lilac,"rm")
+          im.save("AniLumos-v2.2.0-Reddit-banner.png",optimize=True)
+          PY
+      - name: Publish banner to this promotional branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add AniLumos-v2.2.0-Reddit-banner.png
+          git commit -m "Render Reddit banner with original gallery screenshots"
+          git push origin HEAD:promo/reddit-banner
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AniLumos-Reddit-banner
+          path: AniLumos-v2.2.0-Reddit-banner.png
