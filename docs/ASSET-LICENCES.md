@@ -1,20 +1,35 @@
-# Asset licences and provenance
+# Brand assets and provenance
 
-The Anilife logo and startup animation were supplied by the project maintainer for use in the
-Anilife Android and Android TV application, repository presentation, and release materials.
-Derived launcher icons, transparent marks, wordmarks, and TV banners retain that provenance.
+[Documentation home](README.md) · [Copyright and licensing](../COPYRIGHT.md)
 
-The original AniLife round emblem (available in the [upstream repository](https://github.com/anilifecommunity/android-and-tv/blob/main/docs/assets/anilife-logo-round-transparent.png)) was derived from
-the maintainer-supplied `Anilife App icon 1024.png` by removing only the connected outer tile.
-Launcher density variants and the adaptive foreground are mechanical resizes/padding of that file.
-The bundled launch videos are 30 fps H.264/YUV420P transcodes of the maintainer-supplied
-`Anilife Logo.zip` and are used only during app startup. Custom and wallpaper themes select the
-nearest supplied hue while monochrome and neon green use dedicated variants. The earlier
-maintainer-supplied `Kyro_smooth_anilife gif.gif` was superseded and is not redistributed.
+## Current AniLumos branding
 
-Third-party catalogue artwork, posters, backdrops, and provider media are fetched at runtime and
-are not redistributed as project branding.
+<p align="center"><img src="assets/anilumos-logo.svg" alt="AniLumos logo" width="96"></p>
 
-## Anilumos identity (2026-11-23)
+AniLumos uses its own visual identity. The following files are the current branding references in the repository.
 
-The new A-and-candle logo uses vector resources under `app/src/main/res/drawable/anilumos_mark*.xml` and the README presentation source at `docs/assets/anilumos-mark.svg`. Original AniLife art and startup-video resources still referenced by launcher-generation or legacy launch code are retained under `app/src`, while obsolete repository-presentation copies can be removed. These resources are not the Anilumos splash-screen identity. Their original provenance, copyright and license obligations remain unchanged.
+| Asset | Source |
+| --- | --- |
+| Project logo | [SVG](assets/anilumos-logo.svg) |
+| Brand mark | [SVG](assets/anilumos-mark.svg) |
+| Android mark and theme variants | [Drawable resources](../app/src/main/res/drawable/) |
+| Adaptive launcher foreground | [Vector drawable](../app/src/main/res/drawable/anilumos_adaptive_foreground.xml) |
+| Store icon | [PNG](../app/src/main/res/drawable-nodpi/anilumos_store_icon.png) |
+
+Branding and artwork are not included in the GPLv3 software grant unless separately designated. See [copyright and license scope](../COPYRIGHT.md).
+
+## Historical upstream assets
+
+Earlier AniLife artwork and launch animations were supplied by the upstream project maintainer for that project. Any retained original assets or derivatives retain their existing provenance, copyright and applicable permissions.
+
+Legacy emblem, wordmark and launcher artwork remain in the source tree under neutral legacy resource names, along with historical launch-video resources. Their presence does not make them the current AniLumos brand. The obsolete icon-generation script is disabled to prevent accidental overwriting of current artwork.
+
+For the historical asset provenance record, see the [previous version of this guide](https://github.com/vnxrgb/Anilumos/blob/c241e85f2912e5a6ea313df7dc0899bfcfd53e01/docs/ASSET-LICENCES.md) and [upstream emblem reference](https://github.com/anilifecommunity/android-and-tv/blob/main/docs/assets/anilife-logo-round-transparent.png). Required upstream attribution and license obligations remain unchanged.
+
+## Third-party artwork
+
+Catalogue artwork, posters, backdrops and provider media belong to their respective rights holders and are not AniLumos branding. Catalogue assets and provider media are retrieved at runtime; screenshots may depict third-party artwork.
+
+---
+
+[Back to documentation](README.md)
