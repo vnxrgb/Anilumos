@@ -69,7 +69,7 @@ fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {
         ) {
             val backdrop = rememberPopupBackdrop()
             Column(Modifier.width(184.dp).clip(shape).popupGlass(backdrop)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (backdrop == null) 1f else .84f))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (backdrop == null) 1f else .78f))
                 .border(.5.dp, glassRimColor(), shape).padding(5.dp)) {
                 ContentMode.entries.forEach { mode ->
                     val active = mode == selected
@@ -79,7 +79,7 @@ fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {
                         leadingIcon = { Icon(if (mode == ContentMode.ANIME) Icons.Default.PlayArrow else Icons.Default.MenuBook, null) },
                         trailingIcon = { if (active) Icon(Icons.Default.Check, "Selected", tint = MaterialTheme.colorScheme.primary) },
                         modifier = Modifier.clip(RoundedCornerShape(14.dp))
-                            .background(if (active) glassSelectionColor() else Color.Transparent),
+                            .background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = .14f) else Color.Transparent),
                         onClick = {
                             expanded = false
                             if (!active) {
