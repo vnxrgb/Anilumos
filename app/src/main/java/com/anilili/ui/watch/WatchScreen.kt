@@ -106,6 +106,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -1615,6 +1617,18 @@ private fun WatchContent(
         if (fullscreen) return@Column
 
         if (!device.isTv) {
+            val scheme = MaterialTheme.colorScheme
+            val hasAmbient = statusAmbient && ambientPalette.spatialLight != null
+            val darkPage = scheme.background.luminance() <= .5f
+            // Keep the theme hue but raise contrast against bright live lighting.
+            val watchScheme = if (hasAmbient && darkPage) scheme.copy(
+                primary = lerp(scheme.primary, Color.White, .72f),
+                onPrimary = Color.Black,
+            ) else if (hasAmbient) scheme.copy(
+                primary = lerp(scheme.primary, Color.Black, .18f),
+                onPrimary = Color.White,
+            ) else scheme
+            MaterialTheme(colorScheme = watchScheme) {
             MobileWatchDetails(
                 data = data,
                 saved = saved,
@@ -1636,6 +1650,7 @@ private fun WatchContent(
                 ambientCards = statusAmbient && ambientPalette.spatialLight != null,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
+            }
             return@Column
         }
 
