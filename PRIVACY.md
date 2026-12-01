@@ -10,13 +10,13 @@ Backups and exports are created at your request. Keep exported files private, es
 
 ## Diagnostics
 
-Diagnostic events are collected locally. When an official build has a diagnostics service configured and there is no previous stored choice, automatic diagnostic uploads are enabled by default, but reports are not scheduled until the one-time notice is acknowledged. You may turn automatic uploads off in Settings at any time; previous explicit choices are respected. If no upload service is configured, local export remains available.
+Diagnostic events are collected locally. Local diagnostics may be exported or shared where the installed build exposes that option. Review reports and any attached screenshots before sharing.
 
-Automatic uploads send at most one redacted report per day. Enabling uploads starts a new collection window; disabling uploads cancels scheduled work and removes staged reports. Manual uploads, approved crash reports and exports are also available. Screenshots are attached only if selected by the user.
+The source includes an inherited optional diagnostic-upload implementation. This is not a confirmed operational service in AniLumos v2.2.0. Upload requires a valid configured endpoint; the inherited implementation currently accepts only the upstream AniLife diagnostics origin. Without a valid endpoint, automatic and manual uploads cannot transmit reports through that implementation.
 
-Reports can include device and app configuration, performance, playback and networking diagnostics, and crash details. The app redacts sensitive fields before export, but review reports and screenshots before sharing. Diagnostic detail can be set to Standard or Enhanced.
+In a build with a valid configured endpoint, automatic upload can be enabled by default when no previous choice exists, but it is not scheduled until the one-time notice is acknowledged. Explicit choices are respected, and disabling automatic uploads cancels queued work and removes staged reports. Configured automatic upload is designed to send at most one redacted report daily. The inherited service documents 30-day retention; this is not a verified retention commitment by AniLumos.
 
-The documented diagnostics service retention is 30 days; the configured service operator controls server-side retention. The app's local report ZIPs are cached temporarily, and reports shared through another application follow that application's policies. See [diagnostics documentation](docs/DIAGNOSTICS.md) for details.
+Local reports may include device and app configuration, performance, playback, network and crash diagnostics. Sensitive fields are redacted by the app; user-selected screenshots can contain personal information. See [diagnostics documentation](docs/DIAGNOSTICS.md).
 
 ## Third-party services
 
