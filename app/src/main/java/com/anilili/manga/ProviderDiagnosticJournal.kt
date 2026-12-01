@@ -70,23 +70,28 @@ internal object ProviderDiagnosticJournal {
 
     @Synchronized
     fun report(context: Context, state: MangaProviderState, provider: String? = null): String = buildString {
-        appendLine("AniLumos manga provider diagnostic report v1")
+        appendLine("AniLumos manga provider diagnostic report v2")
         appendLine("App: " + token(BuildConfig.VERSION_NAME) + " (" + BuildConfig.VERSION_CODE + ")")
         appendLine("Build: " + token(BuildConfig.GIT_SHA))
         appendLine("Android API: " + Build.VERSION.SDK_INT)
         appendLine("Device: " + token(Build.MANUFACTURER) + " " + token(Build.MODEL))
         appendLine("Report UTC epoch ms: " + System.currentTimeMillis())
-        appendLine("Provider count: " + state.sources.size)
+        appendLine("Registered providers: " + state.sources.size)
         val ids = state.sources.keys.filter { provider == null || it == provider }.sorted()
+        appendLine("Report scope: " + (provider?.let { token(it) } ?: "All providers"))
+        appendLine("Providers in report: " + ids.size)
+        val events = read(context)
+        val scopedEvents = (0 until events.length()).mapNotNull { events.optJSONObject(it) }
+            .filter { it.optString("provider") in ids || (provider != null && it.optString("provider") == provider) }
+        val current = scopedEvents.filter { it.optString("build") == token(BuildConfig.GIT_SHA) }
+        appendLine("Providers with recorded operations on this build: " + current.map { it.optString("provider") }.distinct().size)
+        appendLine("Providers without recorded operations on this build: " + ids.count { id -> current.none { it.optString("provider") == id } })
+        appendLine("Current build failures: " + current.count { it.optString("outcome") == "FAIL" })
         appendLine("Provider status and parser revision:")
         ids.forEach { id -> appendLine(listOf(token(id), token(state.status[id] ?: "NOT_TESTED"), token(state.revisions[id].orEmpty())).joinToString("\t")) }
         appendLine(providerCompatibilityReport(state.diagnostics.filterKeys { provider == null || it == provider }))
         appendLine("Recent local operations (JSON lines; no content URLs or reading history):")
-        val events = read(context)
-        for (i in 0 until events.length()) {
-            val item = events.optJSONObject(i) ?: continue
-            if (item.optString("provider") in ids || (provider != null && item.optString("provider") == provider)) appendLine(item.toString())
-        }
+        scopedEvents.forEach { appendLine(it.toString()) }
         appendLine("Not tested means no recorded attempt; report generation makes no network requests.")
     }
 
