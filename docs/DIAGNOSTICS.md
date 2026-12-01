@@ -1,5 +1,7 @@
 # Diagnostics and privacy
 
+> **AniLumos availability:** The following describes inherited diagnostic implementation behavior, not a verified operational AniLumos upload service. The v2.2.0 upload manager accepts only the upstream AniLife diagnostics origin and requires build-time configuration. If no valid endpoint is configured, uploads are unavailable. The distributed APK's endpoint configuration has not been verified. Do not assume upload controls are present or functional in every installed build; use local export where available.
+
 Diagnostic collection is local until the one-time privacy notice is acknowledged. On configured
 official builds, **Automatically upload diagnostics** then sends one private, redacted report per
 day to help identify failures. Diagnostic detail remains Standard by default unless the user has
