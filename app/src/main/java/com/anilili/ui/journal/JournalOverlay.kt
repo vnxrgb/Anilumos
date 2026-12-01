@@ -243,10 +243,10 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                     onLongClick = if (minimized) null else ({ haptics.performHapticFeedback(HapticFeedbackType.LongPress); JournalStore.setMinimized(true) }),
                     onClick = { if (minimized) { JournalStore.setMinimized(false) } else begin() }),
                 contentAlignment = Alignment.Center) {
-                val dockSurface = if (readerDock && minimized) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .96f), dockShape) else Modifier.opticalGlass(dockShape, navigation = true)
+                val dockSurface = Modifier.opticalGlass(dockShape, navigation = true)
                 Box(Modifier.size(dockWidth, dockHeight).then(dockSurface)
                     .border(.75.dp, rim, dockShape), contentAlignment = Alignment.Center) {
-                    Icon(if (minimized) Icons.Default.KeyboardArrowUp else Icons.Default.Edit, contentDescription = if (minimized) "Restore journal" else if (anime.isManga) "Manga Journal" else "Anime Journal", tint = if (readerDock && minimized) MaterialTheme.colorScheme.onPrimaryContainer else colors.onSurface,
+                    Icon(if (minimized) Icons.Default.KeyboardArrowUp else Icons.Default.Edit, contentDescription = if (minimized) "Restore journal" else if (anime.isManga) "Manga Journal" else "Anime Journal", tint = colors.onSurface,
                         modifier = Modifier.size(if (minimized) 18.dp else 24.dp))
                 }
             }
