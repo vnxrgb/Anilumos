@@ -1239,16 +1239,18 @@ private fun WatchContent(
     // picture immediately. The controls hold themselves clear of its icons with their own padding.
     val windowIsLandscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // Keep the video inset exactly as before, but paint the reserved status-bar
+    // region from the same live palette as the details below the player.
+    val insetPlayer = statusBarStaysOutsidePlayer(fullscreen, windowIsLandscape)
+    val statusAmbient = insetPlayer && !fullscreen && !device.isTv && !afterglowPip && playerAmbientGlow
+    val statusBase = MaterialTheme.colorScheme.background
+    val statusActivity = context.findActivity()
+    AmbientStatusBarContrast(statusActivity, statusAmbient, statusBase)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .then(
-                if (statusBarStaysOutsidePlayer(fullscreen, windowIsLandscape)) {
-                    Modifier.statusBarsPadding()
-                } else {
-                    Modifier
-                },
-            ),
+            .then(if (statusAmbient) Modifier.ambientStatusBarWash(ambientPalette, playerAmbientIntensity, statusBase) else Modifier)
+            .then(if (insetPlayer) Modifier.statusBarsPadding() else Modifier),
     ) {
         val availableWidthDp = maxWidth
         val availableHeightDp = maxHeight
