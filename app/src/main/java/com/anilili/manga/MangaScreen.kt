@@ -1,5 +1,8 @@
 package com.anilili.manga
 
+import com.anilili.ui.tour.TourTarget
+import com.anilili.ui.tour.tourTarget
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -359,7 +362,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                             verticalAlignment = Alignment.CenterVertically) {
                             val foreground = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface
                             Box(Modifier.weight(1f)) { ContentModeWordmark(textColor = foreground) }
-                            IconButton(onClick = { homeTool = MangaHomeTool.DISCOVER }) {
+                            IconButton(onClick = { homeTool = MangaHomeTool.DISCOVER }, modifier = Modifier.tourTarget(TourTarget.MANGA_DISCOVER)) {
                                 Icon(Icons.Default.Casino, "Mood discovery", tint = foreground)
                             }
                             IconButton(onClick = { homeTool = MangaHomeTool.NOTIFICATIONS }) {
