@@ -84,7 +84,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The things on screen a tour step can point at. Each is tagged where it is drawn ([tourTarget]). */
-enum class TourTarget { FOR_YOU, BECAUSE, ROW_HANDLE, DICE, ARRANGE_SETTINGS, NAV_HOME, NAV_LIST, NAV_BROWSE, NAV_DOWNLOADS, NAV_PROFILE, JOURNAL_FLOATING, JOURNAL_LIBRARY, FRANCHISE_CARD, FRANCHISE_GUIDE }
+enum class TourTarget { FOR_YOU, BECAUSE, ROW_HANDLE, DICE, ARRANGE_SETTINGS, NAV_HOME, NAV_LIST, NAV_BROWSE, NAV_DOWNLOADS, NAV_PROFILE, JOURNAL_FLOATING, JOURNAL_LIBRARY, FRANCHISE_CARD, FRANCHISE_GUIDE, CONTENT_SWITCH, MANGA_DISCOVER }
 
 /**
  * One step: what it points at (null for a card on its own), what it says, and what it adds when
@@ -154,6 +154,12 @@ private fun mobileReleaseSteps() = listOf(
     TourStep(TourTarget.JOURNAL_LIBRARY, "Your private anime diary", "Open Anime Journal in My List, even if the floating button is off. Group by anime or view all entries, search and sort by date, title or rating. Long-press to select multiple entries. Delete with confirmation, then Undo if needed.", whenMissing = "Scroll through My List to find Anime Journal.", destination = "more"),
     TourStep(null, "Share your memories", "Tap Share to choose artwork, ratings, episode details and writing. Private writing is excluded by default. Share or save a PNG, or export selected entries as TXT. Choose whether to include your name on shared Journal and Wrapped images."),
     TourStep(TourTarget.NAV_PROFILE, "Make it yours", "In Settings → Appearance → Personalization, set your shared display name, journal grouping and name-sharing defaults. Toggle the journal, choose its floating or minimized style, or reset its position. Themes and TV linking are still available in Settings.", destination = "appearance"),
+    TourStep(TourTarget.CONTENT_SWITCH, "Meet Manga", "Tap the AniLumos logo on Home to switch between Anime and Manga. Explore manga, manhwa and manhua in their own library.", destination = "home"),
+    TourStep(TourTarget.MANGA_DISCOVER, "Discover your next read", "Explore titles by mood or genre. Open a title to see available reading providers and chapters.", destination = "manga-home"),
+    TourStep(TourTarget.NAV_BROWSE, "Find a manga", "Search for a title and choose an available provider and language from its details.", destination = "manga-browse"),
+    TourStep(TourTarget.NAV_LIST, "Your reading library", "Continue reading, organize saved titles or remove them from My List without deleting offline chapters.", destination = "manga-list"),
+    TourStep(null, "Make reading yours", "Choose Webtoon or paged reading, zoom artwork, change appearance and bookmark a page or chapter using the reader controls. Your journal is available while reading. No chapter opens automatically during this tour."),
+    TourStep(TourTarget.NAV_DOWNLOADS, "Read offline", "Download eligible chapters from the chapter list and manage them in Downloads. Pause, resume or remove downloads whenever needed.", whenMissing = "Offline downloads depend on device and source support.", destination = "manga-downloads"),
     TourStep(TourTarget.NAV_HOME, "You're ready", "Enjoy AniLumos. Replay this walkthrough from About whenever you like.", destination = "home"),
 )
 
@@ -167,7 +173,7 @@ private fun mobileReleaseSteps() = listOf(
  */
 object WhatsNewTour {
     /** Change this for the next release's tour; every install then shows it once more. */
-    const val TOUR_ID = "anime-journal-mobile-2026-11-v2"
+    const val TOUR_ID = "anime-manga-mobile-2026-12-v1"
     const val FRANCHISE_DEMO_ID = 19603
     val journalButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.JOURNAL_FLOATING
     val franchiseCardDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_CARD
