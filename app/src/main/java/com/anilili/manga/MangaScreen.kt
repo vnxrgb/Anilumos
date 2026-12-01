@@ -899,7 +899,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                 if (source.metadataOnly) IconButton(onClick = {
                     val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_TEXT, "https://anilist.co/manga/${title.id}")
+                        putExtra(android.content.Intent.EXTRA_TEXT, "${title.title}\nhttps://anilist.co/manga/${title.id}")
                     }
                     runCatching { detailContext.startActivity(android.content.Intent.createChooser(share, title.title)) }
                 }) { Icon(Icons.Default.Share, "Share title", tint = iconTint) }
