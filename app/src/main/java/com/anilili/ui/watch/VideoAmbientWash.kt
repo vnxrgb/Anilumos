@@ -238,16 +238,6 @@ internal fun Modifier.videoAmbientWash(
     var previousLight by remember { mutableStateOf<ImageBitmap?>(null) }
     val blend = remember { Animatable(1f) }
     val ambientLayerPaint = remember { Paint() }
-    // Convert the dark-oriented spatial bitmap into a bright, chromatic light field.
-    // Neutral shadows become near-white, while colored regions retain their hue.
-    val lightFieldFilter = remember {
-        ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-            1.0f, -0.5f, -0.5f, 0f, 242f,
-            -0.5f, 1.0f, -0.5f, 0f, 242f,
-            -0.5f, -0.5f, 1.0f, 0f, 242f,
-            0f, 0f, 0f, 1f, 0f,
-        )))
-    }
     LaunchedEffect(palette.spatialLight) {
         val next = palette.spatialLight
         if (next == null) {
@@ -270,7 +260,7 @@ internal fun Modifier.videoAmbientWash(
         val target = displayedLight ?: palette.spatialLight
         if (target != null) {
             val sizePx = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
-            val strength = intensity.coerceIn(0.2f, 1f)
+            val strength = intensity.coerceIn(0f, 1f) * if (lightPage) .48f else .62f
             val fraction = blend.value
             val outgoing = previousLight
             // Blend into a transparent offscreen layer using additive ("plus")
@@ -280,7 +270,7 @@ internal fun Modifier.videoAmbientWash(
             // Plus produces a true weighted interpolation of premultiplied
             // colors and alpha. Apply strength ONCE to the combined result.
             ambientLayerPaint.alpha = strength
-            ambientLayerPaint.colorFilter = if (lightPage) lightFieldFilter else null
+            ambientLayerPaint.colorFilter = null
             drawContext.canvas.saveLayer(size.toRect(), ambientLayerPaint)
             try {
                 if (outgoing != null) {
@@ -302,29 +292,17 @@ internal fun Modifier.videoAmbientWash(
             } finally {
                 drawContext.canvas.restore()
             }
-            if (!lightPage) return@drawBehind
-            // A pastel live-color bloom supplements the spatial field on light pages.
+            return@drawBehind
         }
         if (left.alpha <= 0f && right.alpha <= 0f && middle.alpha <= 0f) return@drawBehind
 
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@drawBehind
-        val strength = intensity.coerceIn(0.5f, 1f) * if (lightPage) .72f else 1f
-        // Keep light-theme color visible without allowing dark video shadows to
-        // muddy the background. Preserve hue and scale chroma smoothly.
-        fun bloom(color: Color): Color {
-            if (!lightPage || color.alpha <= 0f) return color
-            val peak = maxOf(color.red, color.green, color.blue)
-            val low = minOf(color.red, color.green, color.blue)
-            val range = peak - low
-            val chroma = (range * 1.8f).coerceIn(0f, .55f)
-            fun channel(value: Float) = .98f - chroma * (peak - value) / range.coerceAtLeast(.001f)
-            return Color(channel(color.red), channel(color.green), channel(color.blue), color.alpha)
-        }
-        val leftBloom = bloom(left)
-        val rightBloom = bloom(right)
-        val middleBloom = bloom(middle)
+        val strength = intensity.coerceIn(0f, 1f) * if (lightPage) .38f else .55f
+        val leftBloom = left
+        val rightBloom = right
+        val middleBloom = middle
         // Layer three broad, feathered colour blooms instead of a solid tinted slab.
         // The video itself is never blurred; only the watch-page background is painted.
         val reach = maxOf(w * 1.20f, h * 0.42f)
