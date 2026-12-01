@@ -234,6 +234,38 @@ class MalClient(
         execute(authed("$apiBaseUrl/anime/$malId/my_list_status").delete().build())
     }
 
+    /** Manga-specific API endpoints; never reuse the anime episode fields. */
+    internal suspend fun mangaList(): List<kotlinx.serialization.json.JsonObject> = withContext(Dispatchers.IO) {
+        val result = mutableListOf<kotlinx.serialization.json.JsonObject>()
+        for (page in 0 until MAX_LIST_PAGES) {
+            val raw = get("$apiBaseUrl/users/@me/mangalist?fields=list_status{status,score,num_chapters_read},num_chapters&limit=1000&offset=${page * 1000}")
+            val root = json.parseToJsonElement(raw) as kotlinx.serialization.json.JsonObject
+            val rows = root["data"] as? kotlinx.serialization.json.JsonArray ?: error("Missing MAL manga list")
+            result += rows.mapNotNull { it as? kotlinx.serialization.json.JsonObject }
+            if ((root["paging"] as? kotlinx.serialization.json.JsonObject)?.get("next") == null || rows.isEmpty()) break
+        }
+        result
+    }
+
+    internal suspend fun mangaStatus(malId: Int): kotlinx.serialization.json.JsonObject? = withContext(Dispatchers.IO) {
+        require(malId > 0)
+        val root = json.parseToJsonElement(get("$apiBaseUrl/manga/$malId?fields=my_list_status{status,score,num_chapters_read},num_chapters")) as kotlinx.serialization.json.JsonObject
+        root["my_list_status"] as? kotlinx.serialization.json.JsonObject
+    }
+
+    internal suspend fun saveMangaStatus(malId: Int, status: String, chapters: Int, score: Int?): kotlinx.serialization.json.JsonObject = withContext(Dispatchers.IO) {
+        require(malId > 0 && chapters >= 0 && status in setOf("reading", "completed", "on_hold", "dropped", "plan_to_read"))
+        require(score == null || score in 0..10)
+        val body = FormBody.Builder().apply {
+            add("status", status); add("num_chapters_read", chapters.toString())
+            score?.let { add("score", it.toString()) }
+        }.build()
+        val confirmed = json.parseToJsonElement(execute(authed("$apiBaseUrl/manga/$malId/my_list_status").patch(body).build())) as kotlinx.serialization.json.JsonObject
+        check(confirmed["status"]?.toString() == "\"$status\"" && confirmed["num_chapters_read"]?.toString()?.toIntOrNull() == chapters)
+        if (score != null) check(confirmed["score"]?.toString()?.toIntOrNull() == score)
+        confirmed
+    }
+
     // ---- helpers ----
 
     private suspend fun get(url: String): String = execute(authed(url).get().build())

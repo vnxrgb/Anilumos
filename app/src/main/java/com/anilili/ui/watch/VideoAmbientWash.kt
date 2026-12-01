@@ -1,6 +1,13 @@
 package com.anilili.ui.watch
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Size
@@ -54,6 +61,10 @@ data class VideoAmbientPalette(
     val right: Color,
     val center: Color = left,
     val spatialLight: ImageBitmap? = null,
+    val leftEdge: List<Color> = emptyList(),
+    val rightEdge: List<Color> = emptyList(),
+    val topEdge: List<Color> = emptyList(),
+    val bottomEdge: List<Color> = emptyList(),
 ) {
     companion object {
         val Empty = VideoAmbientPalette(Color.Transparent, Color.Transparent, Color.Transparent)
@@ -130,6 +141,10 @@ internal fun NativeVideoAmbientSampler(
                                 right = colours?.right ?: Color.Transparent,
                                 center = colours?.center ?: Color.Transparent,
                                 spatialLight = light,
+                                leftEdge = colours?.leftEdge.orEmpty(),
+                                rightEdge = colours?.rightEdge.orEmpty(),
+                                topEdge = colours?.topEdge.orEmpty(),
+                                bottomEdge = colours?.bottomEdge.orEmpty(),
                             )
                         }
                     } else null
@@ -163,13 +178,13 @@ private fun extractAmbientPalette(bitmap: Bitmap): VideoAmbientPalette? {
     val height = bitmap.height
     if (width <= 0 || height <= 0) return null
 
-    fun average(startX: Int, endX: Int): Color {
+    fun average(startX: Int, endX: Int, startY: Int = 2, endY: Int = height * 4 / 5): Color {
         var red = 0f
         var green = 0f
         var blue = 0f
         var totalWeight = 0f
         // Ignore extreme letterboxing, subtitles and fully black video frames.
-        for (y in 2 until (height * 4 / 5).coerceAtLeast(3) step 2) {
+        for (y in startY until endY step 2) {
             for (x in startX until endX step 2) {
                 val pixel = bitmap.getPixel(x, y)
                 val r = android.graphics.Color.red(pixel).toFloat() / 255f
@@ -201,6 +216,10 @@ private fun extractAmbientPalette(bitmap: Bitmap): VideoAmbientPalette? {
         left = if (left.alpha == 0f) fallback else left,
         center = if (center.alpha == 0f) fallback else center,
         right = if (right.alpha == 0f) fallback else right,
+        leftEdge = (0..2).map { average(2, width / 4, it * height / 3, (it + 1) * height / 3).let { c -> if (c.alpha == 0f) fallback else c } },
+        rightEdge = (0..2).map { average(width * 3 / 4, width - 2, it * height / 3, (it + 1) * height / 3).let { c -> if (c.alpha == 0f) fallback else c } },
+        topEdge = (0..2).map { average(it * width / 3, (it + 1) * width / 3, 2, height / 4).let { c -> if (c.alpha == 0f) fallback else c } },
+        bottomEdge = (0..2).map { average(it * width / 3, (it + 1) * width / 3, height * 3 / 4, height - 2).let { c -> if (c.alpha == 0f) fallback else c } },
     )
 }
 
@@ -231,16 +250,13 @@ internal fun Modifier.videoAmbientWash(
     var previousLight by remember { mutableStateOf<ImageBitmap?>(null) }
     val blend = remember { Animatable(1f) }
     val ambientLayerPaint = remember { Paint() }
-    // Convert the dark-oriented spatial bitmap into a bright, chromatic light field.
-    // Neutral shadows become near-white, while colored regions retain their hue.
-    val lightFieldFilter = remember {
-        ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-            1.0f, -0.5f, -0.5f, 0f, 242f,
-            -0.5f, 1.0f, -0.5f, 0f, 242f,
-            -0.5f, -0.5f, 1.0f, 0f, 242f,
-            0f, 0f, 0f, 1f, 0f,
-        )))
-    }
+    // Lift shadows uniformly without inverting hues or discarding spatial color differences.
+    val daylightFilter = remember { ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+        .72f, 0f, 0f, 0f, 71f,
+        0f, .72f, 0f, 0f, 71f,
+        0f, 0f, .72f, 0f, 71f,
+        0f, 0f, 0f, 1f, 0f,
+    ))) }
     LaunchedEffect(palette.spatialLight) {
         val next = palette.spatialLight
         if (next == null) {
@@ -263,7 +279,7 @@ internal fun Modifier.videoAmbientWash(
         val target = displayedLight ?: palette.spatialLight
         if (target != null) {
             val sizePx = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
-            val strength = intensity.coerceIn(0.2f, 1f)
+            val strength = intensity.coerceIn(0f, 1f) * if (lightPage) .55f else .62f
             val fraction = blend.value
             val outgoing = previousLight
             // Blend into a transparent offscreen layer using additive ("plus")
@@ -273,7 +289,7 @@ internal fun Modifier.videoAmbientWash(
             // Plus produces a true weighted interpolation of premultiplied
             // colors and alpha. Apply strength ONCE to the combined result.
             ambientLayerPaint.alpha = strength
-            ambientLayerPaint.colorFilter = if (lightPage) lightFieldFilter else null
+            ambientLayerPaint.colorFilter = if (lightPage) daylightFilter else null
             drawContext.canvas.saveLayer(size.toRect(), ambientLayerPaint)
             try {
                 if (outgoing != null) {
@@ -295,29 +311,17 @@ internal fun Modifier.videoAmbientWash(
             } finally {
                 drawContext.canvas.restore()
             }
-            if (!lightPage) return@drawBehind
-            // A pastel live-color bloom supplements the spatial field on light pages.
+            return@drawBehind
         }
         if (left.alpha <= 0f && right.alpha <= 0f && middle.alpha <= 0f) return@drawBehind
 
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@drawBehind
-        val strength = intensity.coerceIn(0.5f, 1f) * if (lightPage) .72f else 1f
-        // Keep light-theme color visible without allowing dark video shadows to
-        // muddy the background. Preserve hue and scale chroma smoothly.
-        fun bloom(color: Color): Color {
-            if (!lightPage || color.alpha <= 0f) return color
-            val peak = maxOf(color.red, color.green, color.blue)
-            val low = minOf(color.red, color.green, color.blue)
-            val range = peak - low
-            val chroma = (range * 1.8f).coerceIn(0f, .55f)
-            fun channel(value: Float) = .98f - chroma * (peak - value) / range.coerceAtLeast(.001f)
-            return Color(channel(color.red), channel(color.green), channel(color.blue), color.alpha)
-        }
-        val leftBloom = bloom(left)
-        val rightBloom = bloom(right)
-        val middleBloom = bloom(middle)
+        val strength = intensity.coerceIn(0f, 1f) * if (lightPage) .38f else .55f
+        val leftBloom = left
+        val rightBloom = right
+        val middleBloom = middle
         // Layer three broad, feathered colour blooms instead of a solid tinted slab.
         // The video itself is never blurred; only the watch-page background is painted.
         val reach = maxOf(w * 1.20f, h * 0.42f)
@@ -462,6 +466,102 @@ internal fun FullscreenSideAmbient(
                 topLeft = Offset(w - side, 0f),
                 size = Size(side, h),
             )
+        }
+    }
+}
+
+/** Reuse the already sampled palette in the inset, without capturing or moving the video.
+ * The contrast wash deliberately uses the same page base as the watch details.
+ */
+@Composable
+internal fun Modifier.ambientStatusBarWash(
+    palette: VideoAmbientPalette,
+    intensity: Float,
+    base: Color,
+): Modifier {
+    val inset = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val light = base.luminance() > .5f
+    fun tint(color: Color): Color {
+        if (color.alpha == 0f) return base
+        // Bound the wash so system glyphs retain a predictable contrast on every frame.
+        val target = if (light) lerp(color, Color.White, .78f) else lerp(color, Color.Black, .65f)
+        return lerp(base, target, intensity.coerceIn(0f, 1f))
+    }
+    val left by animateColorAsState(tint(palette.left), tween(450), label = "statusAmbientLeft")
+    val center by animateColorAsState(tint(palette.center), tween(450), label = "statusAmbientCenter")
+    val right by animateColorAsState(tint(palette.right), tween(450), label = "statusAmbientRight")
+    return drawBehind {
+        val height = inset.toFloat().coerceAtMost(size.height)
+        if (height > 0f && size.width > 0f) {
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(left, center, right), startX = 0f, endX = size.width),
+                size = Size(size.width, height),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AmbientStatusBarContrast(activity: android.app.Activity?, active: Boolean, base: Color) {
+    val window = activity?.window
+    DisposableEffect(window, active) {
+        val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+        val previous = controller?.isAppearanceLightStatusBars
+        onDispose { if (active && previous != null) controller?.isAppearanceLightStatusBars = previous }
+    }
+    SideEffect {
+        if (active && window != null) {
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = base.luminance() > .5f
+        }
+    }
+}
+
+/** Draw only in the unused margins of a fitted native video, never over the picture. */
+@Composable
+internal fun WindowedFitAmbient(
+    palette: VideoAmbientPalette,
+    videoAspectRatio: Float,
+    enabled: Boolean,
+    intensity: Float,
+    modifier: Modifier = Modifier,
+) {
+    val base = MaterialTheme.colorScheme.background
+    val lightPage = base.luminance() > .5f
+    // Animate three independent edge regions instead of a single averaged sidebar color.
+    val edges = listOf(palette.leftEdge, palette.rightEdge, palette.topEdge, palette.bottomEdge)
+    val animated = ArrayList<List<Color>>(4)
+    for (edge in 0..3) {
+        val fallback = when (edge) { 0 -> palette.left; 1 -> palette.right; else -> palette.center }
+        val values = (0..2).map { slot ->
+            val color = edges[edge].getOrNull(slot) ?: fallback
+            val value by animateColorAsState(color, tween(450), label = "fitEdge-$edge-$slot")
+            value
+        }
+        animated.add(values)
+    }
+    if (!enabled || !videoAspectRatio.isFinite() || videoAspectRatio <= 0f) return
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f || palette.left.alpha == 0f) return@Canvas
+        val pictureWidth = minOf(w, h * videoAspectRatio)
+        val pictureHeight = minOf(h, w / videoAspectRatio)
+        val x = (w - pictureWidth) / 2f
+        val y = (h - pictureHeight) / 2f
+        val power = intensity.coerceIn(0f, 1f)
+        if (power <= 0f) return@Canvas
+        fun toned(c: Color) = lerp(base, if (lightPage) lerp(c, Color.White, .28f) else c, power * .72f)
+        val left = Brush.verticalGradient(animated[0].map(::toned), startY = y, endY = h - y)
+        val right = Brush.verticalGradient(animated[1].map(::toned), startY = y, endY = h - y)
+        val top = Brush.horizontalGradient(animated[2].map(::toned), startX = x, endX = w - x)
+        val bottom = Brush.horizontalGradient(animated[3].map(::toned), startX = x, endX = w - x)
+        if (x > 2f) {
+            clipRect(0f, 0f, x, h) { drawRect(left); drawRect(Brush.horizontalGradient(listOf(base.copy(alpha = .32f), Color.Transparent), 0f, x)) }
+            clipRect(w - x, 0f, w, h) { drawRect(right); drawRect(Brush.horizontalGradient(listOf(Color.Transparent, base.copy(alpha = .32f)), w - x, w)) }
+        }
+        if (y > 2f) {
+            clipRect(x, 0f, w - x, y) { drawRect(top) }
+            clipRect(x, h - y, w - x, h) { drawRect(bottom) }
         }
     }
 }

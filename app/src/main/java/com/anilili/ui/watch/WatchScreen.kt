@@ -106,6 +106,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -1239,16 +1241,18 @@ private fun WatchContent(
     // picture immediately. The controls hold themselves clear of its icons with their own padding.
     val windowIsLandscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // Keep the video inset exactly as before, but paint the reserved status-bar
+    // region from the same live palette as the details below the player.
+    val insetPlayer = statusBarStaysOutsidePlayer(fullscreen, windowIsLandscape)
+    val statusAmbient = insetPlayer && !fullscreen && !device.isTv && !afterglowPip && playerAmbientGlow
+    val statusBase = MaterialTheme.colorScheme.background
+    val statusActivity = context.findActivity()
+    AmbientStatusBarContrast(statusActivity, statusAmbient, statusBase)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .then(
-                if (statusBarStaysOutsidePlayer(fullscreen, windowIsLandscape)) {
-                    Modifier.statusBarsPadding()
-                } else {
-                    Modifier
-                },
-            ),
+            .then(if (statusAmbient) Modifier.videoAmbientWash(ambientPalette, playerAmbientIntensity) else Modifier)
+            .then(if (insetPlayer) Modifier.statusBarsPadding() else Modifier),
     ) {
         val availableWidthDp = maxWidth
         val availableHeightDp = maxHeight
@@ -1613,6 +1617,18 @@ private fun WatchContent(
         if (fullscreen) return@Column
 
         if (!device.isTv) {
+            val scheme = MaterialTheme.colorScheme
+            val hasAmbient = statusAmbient && ambientPalette.spatialLight != null
+            val darkPage = scheme.background.luminance() <= .5f
+            // Keep the theme hue but raise contrast against bright live lighting.
+            val watchScheme = if (hasAmbient && darkPage) scheme.copy(
+                primary = lerp(scheme.primary, Color.White, .72f),
+                onPrimary = Color.Black,
+            ) else if (hasAmbient) scheme.copy(
+                primary = lerp(scheme.primary, Color.Black, .18f),
+                onPrimary = Color.White,
+            ) else scheme
+            MaterialTheme(colorScheme = watchScheme) {
             MobileWatchDetails(
                 data = data,
                 saved = saved,
@@ -1631,14 +1647,10 @@ private fun WatchContent(
                 onRetryMiruroSources = onRetryMiruroSources,
                 onSelectEpisode = onSelectEpisode,
                 openSourcePickerRequest = sourcePickerRequest,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .videoAmbientWash(
-                        if (playerAmbientGlow) ambientPalette else VideoAmbientPalette.Empty,
-                        intensity = playerAmbientIntensity,
-                    ),
+                ambientCards = statusAmbient && ambientPalette.spatialLight != null,
+                modifier = Modifier.fillMaxWidth().weight(1f),
             )
+            }
             return@Column
         }
 
@@ -2439,6 +2451,7 @@ private fun MobileWatchDetails(
     onSelectEpisode: (Int) -> Unit,
     openSourcePickerRequest: Int,
     modifier: Modifier = Modifier,
+    ambientCards: Boolean = false,
 ) {
     val device = LocalAppDeviceProfile.current
     val isMovie = isMovieFormat(data.seriesFormat)
@@ -2568,6 +2581,7 @@ private fun MobileWatchDetails(
                 onRetryMiruroSources = onRetryMiruroSources,
                 focusRequester = focusRequester,
                 openRequest = openSourcePickerRequest,
+                ambientPills = ambientCards,
             )
             data.notice?.let { notice ->
                 Text(
@@ -2653,6 +2667,7 @@ private fun MobileWatchDetails(
                     episode = episode,
                     fallbackImage = episodeFallbackImage,
                     blurred = blurEpisodeImages,
+                    ambientCard = ambientCards,
                     selected = index == data.currentIndex,
                     watchedFraction = episodeWatchFraction(resume, episode.number),
                     downloadState = downloadBadges[
@@ -2683,13 +2698,17 @@ private fun MobileEpisodeRow(
     onClick: () -> Unit,
     watchedFraction: Float = 0f,
     downloadState: EpisodeDownloadUi? = null,
+    ambientCard: Boolean = false,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = LocalAppDeviceProfile.current.pagePadding, vertical = 5.dp)
             .focusHighlight(RoundedCornerShape(20.dp))
-            .glassCard(RoundedCornerShape(20.dp))
+            .then(if (ambientCard) Modifier.clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .07f))
+                .border(.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .16f), RoundedCornerShape(20.dp))
+                else Modifier.glassCard(RoundedCornerShape(20.dp)))
             .clickable(onClick = onClick)
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2784,6 +2803,7 @@ private fun SourceSelectors(
      * that a recomposition cannot reopen a dialog the viewer has just closed.
      */
     openRequest: Int = 0,
+    ambientPills: Boolean = false,
 ) {
     val device = LocalAppDeviceProfile.current
     val preferredSourceLanguages by SettingsStore.preferredSourceLanguages.collectAsState()
@@ -2867,6 +2887,7 @@ private fun SourceSelectors(
             label = ProviderCatalog.label(data.provider) +
                 if (data.provider == data.preferredProvider) " ★" else "",
             downloadable = sourceOffersDownload(data.provider, data.sourceVariant, data.capabilities),
+            ambientPill = ambientPills,
             enabled = sourceChoices.isNotEmpty(),
             focusRequester = focusRequester,
             onClick = {
@@ -2879,6 +2900,7 @@ private fun SourceSelectors(
             label = data.sourceVariant.label,
             enabled = alternateAudio != null,
             active = data.category == com.anilili.data.model.Category.DUB,
+            ambientPill = ambientPills,
             showArrow = false,
             onClick = { alternateAudio?.let { onChangeCategory(it.api) } },
         )
@@ -3255,6 +3277,7 @@ private fun CompactClickablePill(
     active: Boolean = false,
     showArrow: Boolean = true,
     downloadable: Boolean = false,
+    ambientPill: Boolean = false,
     onClick: () -> Unit,
 ) {
     val fillFocus7 = rememberFocusFill()
@@ -3277,7 +3300,7 @@ private fun CompactClickablePill(
             .clip(CircleShape)
             .background(
                 fillFocus7.background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                else glassPanelColor()),
+                else if (ambientPill) MaterialTheme.colorScheme.onSurface.copy(alpha = .08f) else glassPanelColor()),
             )
             .border(
                 1.dp,

@@ -11,7 +11,6 @@ package com.anilili.ui.watch
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -36,21 +35,16 @@ internal class MorpheAmbientRenderer {
     private val encoded = FloatArray(grid.size)
     private val presented = FloatArray(grid.size)
     private val imagePixels = IntArray(gridWidth * gridHeight)
-    // The vertical attenuation depends only on row, not on video content. Cache
-    // pow() and rounding once rather than 88 times for every captured frame.
-    private val rowAlpha = IntArray(gridHeight) { y ->
-        ((1f - y.toFloat() / gridHeight).coerceIn(0f, 1f).pow(1.40f) * 168f)
-            .roundToInt().coerceIn(0, 255)
-    }
+    // Keep the spatial field visible throughout the watch page; the UI applies strength and contrast.
     private val pageLinear = FloatArray(3)
     private val virtualWidth = 640
-    private val virtualHeight = 880
+    private val virtualHeight = 1320
     private val videoHeight = 360
-    private val picture = intArrayOf(0, -videoHeight, virtualWidth, 0)
+    private val picture = intArrayOf(0, 48, virtualWidth, 48 + videoHeight)
     private val frameBounds = intArrayOf(0, 0, 96, 54)
     private val fullPicture = intArrayOf(0, 0, width, height)
-    private val pageSpace = floatArrayOf(0f, -videoHeight.toFloat() * gridHeight / virtualHeight,
-        gridWidth.toFloat(), 0f)
+    private val pageSpace = floatArrayOf(0f, 48f * gridHeight / virtualHeight,
+        gridWidth.toFloat(), (48f + videoHeight) * gridHeight / virtualHeight)
     private var hasFrame = false
     private var lastFrame: IntArray? = null
 
@@ -104,7 +98,7 @@ internal class MorpheAmbientRenderer {
         AmbientLightMath.encode(grid, encoded, presented, gridWidth, gridHeight, pageSpace)
         encoded.copyInto(presented)
         for (y in 0 until gridHeight) {
-            val alpha = rowAlpha[y]
+            val alpha = 255
             for (x in 0 until gridWidth) {
                 val n = (y * gridWidth + x) * 3
                 val r = (encoded[n].coerceIn(0f, 1f) * 255).roundToInt()

@@ -39,7 +39,7 @@ internal suspend fun renderJournalImage(context: Context, entries: List<JournalE
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setMaxLines(lines)
             .setEllipsize(android.text.TextUtils.TruncateAt.END).setLineSpacing(6f, 1f).build()
         val details = entries.map { entry -> buildString {
-            if (entry.episode.isNotBlank()) appendLine("Episode ${journalEpisodeLabel(entry.episode)}")
+            if (entry.episode.isNotBlank()) appendLine("${if (entry.isManga) "Chapter" else "Episode"} ${journalEpisodeLabel(entry.episode)}")
             if (entry.rating > 0) appendLine("Personal rating  •  ${entry.rating}/10")
             if (entry.notes.isNotBlank()) appendLine("\nMY THOUGHTS\n${entry.notes}")
             if (entry.review.isNotBlank()) appendLine("\nREVIEW\n${entry.review}")
@@ -97,5 +97,5 @@ internal suspend fun shareJournalImage(context: Context, entries: List<JournalEn
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type="image/png"; putExtra(Intent.EXTRA_STREAM,uri); clipData=ClipData.newUri(context.contentResolver,"AniLumos Journal",uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    },"Share Anime Journal"))
+    },"Share Journal"))
 }

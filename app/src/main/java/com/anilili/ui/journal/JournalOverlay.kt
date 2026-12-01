@@ -66,7 +66,7 @@ import com.anilili.data.journal.JournalEntry
 import com.anilili.data.journal.JournalStore
 import kotlin.math.roundToInt
 
-data class JournalContext(val animeId: Int? = null, val title: String = "", val episode: String = "", val fullscreen: Boolean = false, val artwork: String? = null)
+data class JournalContext(val animeId: Int? = null, val title: String = "", val episode: String = "", val fullscreen: Boolean = false, val artwork: String? = null, val isManga: Boolean = false, val mangaKey: String? = null, val readerBottomSpace: androidx.compose.ui.unit.Dp? = null)
 val LocalJournalReport = compositionLocalOf<(JournalContext) -> Unit> { {} }
 val LocalOpenJournal = compositionLocalOf<() -> Unit> { {} }
 
@@ -98,7 +98,8 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         cursorColor = colors.primary,
     )
     val fieldShape = RoundedCornerShape(18.dp)
-    val entries by JournalStore.entries.collectAsState()
+    val allEntries by JournalStore.entries.collectAsState()
+    val entries = allEntries.filter { it.isManga == anime.isManga }
     val stored = remember { JournalStore.position() }
     var fx by remember { mutableStateOf(stored.first.coerceIn(0f, 1f)) }
     var fy by remember { mutableStateOf(stored.second.coerceIn(0f, 1f)) }
@@ -110,7 +111,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
     var saved by remember { mutableStateOf(true) }
     var exportText by remember { mutableStateOf("") }
     val journalName by JournalStore.journalName.collectAsState()
-    val personalTitle = journalTitle(journalName)
+    val personalTitle = journalTitle(journalName, anime.isManga)
     var renameOpen by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf("") }
     var includeName by remember { mutableStateOf(false) }
@@ -185,11 +186,11 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         }, "Share journal"))
     }
     fun begin() {
-        val found = if (anime.animeId != null) JournalStore.find(anime.animeId, anime.episode) else null
-        draft = found?.copy(artwork = found.artwork ?: anime.artwork, episode = journalEpisodeLabel(found.episode)) ?: JournalEntry(animeId = anime.animeId, animeTitle = anime.title, episode = journalEpisodeLabel(anime.episode), artwork = anime.artwork,
+        val found = if (anime.isManga) anime.mangaKey?.let { JournalStore.findManga(it, anime.episode) } else if (anime.animeId != null) JournalStore.find(anime.animeId, anime.episode) else null
+        draft = found?.copy(artwork = found.artwork ?: anime.artwork, episode = journalEpisodeLabel(found.episode)) ?: JournalEntry(animeId = anime.animeId, animeTitle = anime.title, episode = journalEpisodeLabel(anime.episode), artwork = anime.artwork, isManga = anime.isManga, mangaKey = anime.mangaKey,
             notes = if (anime.animeId != null && anime.episode.isNotBlank()) JournalStore.episodeNote(anime.animeId, anime.episode) else "")
         selection = emptySet(); selecting = false
-        library = anime.animeId == null
+        library = anime.animeId == null && anime.mangaKey == null
         saved = true
         open = true
     }
@@ -198,7 +199,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         if (visible && openRequest != handledRequest) {
             handledRequest = openRequest
             begin()
-            library = true
+            if (!anime.isManga || anime.mangaKey == null) library = true
         }
     }
     fun close() { focus.clearFocus(); if (!library && draft.hasContent()) edit(draft); if (saved) open = false }
@@ -221,10 +222,11 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         val animatedX by animateFloatAsState(fx, spring(dampingRatio = .85f, stiffness = 450f), label = "journal dock")
         val dockProgress by animateFloatAsState(if (minimized) 1f else 0f, spring(dampingRatio = .86f, stiffness = 390f), label = "journal minimize")
         val dockT = dockProgress.coerceIn(0f, 1f)
-        val dockWidth = (54f - 10f * dockT).dp
+        val readerDock = anime.readerBottomSpace != null
+        val dockWidth = (54f - (if (readerDock) 2f else 10f) * dockT).dp
         val dockHeight = (54f - 26f * dockT).dp
         val dockX = with(density) { (maxWidth - dockWidth - 12.dp).toPx().coerceAtLeast(0f) }
-        val dockY = with(density) { (maxHeight - 48.dp - 12.dp).toPx().coerceAtLeast(0f) }
+        val dockY = with(density) { (maxHeight - 48.dp - (if (readerDock) 4.dp else 12.dp)).toPx().coerceAtLeast(0f) }
         val dockShape = RoundedCornerShape(50)
         if (floatingEnabled && expansion < .98f) {
             Box(Modifier.offset { IntOffset(((if (dragging) fx else animatedX) * maxX * (1f-dockT) + dockX * dockT).roundToInt(), (fy * maxY * (1f-dockT) + dockY * dockT).roundToInt()) }
@@ -236,14 +238,15 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                     }, onDragCancel = { dragging = false; JournalStore.position(fx, fy) }) { change, delta ->
                         change.consume(); fx = (fx + delta.x / maxX).coerceIn(0f, 1f); fy = (fy + delta.y / maxY).coerceIn(0f, 1f)
                     }
-                }.combinedClickable(enabled = !open, onClickLabel = if (minimized) "Restore floating journal" else "Open Anime Journal",
+                }.combinedClickable(enabled = !open, onClickLabel = if (minimized) "Restore floating journal" else if (anime.isManga) "Open Manga Journal" else "Open Anime Journal",
                     onLongClickLabel = if (minimized) null else "Minimize journal",
                     onLongClick = if (minimized) null else ({ haptics.performHapticFeedback(HapticFeedbackType.LongPress); JournalStore.setMinimized(true) }),
                     onClick = { if (minimized) { JournalStore.setMinimized(false) } else begin() }),
                 contentAlignment = Alignment.Center) {
-                Box(Modifier.size(dockWidth, dockHeight).opticalGlass(dockShape, navigation = true)
+                val dockSurface = Modifier.opticalGlass(dockShape, navigation = true)
+                Box(Modifier.size(dockWidth, dockHeight).then(dockSurface)
                     .border(.75.dp, rim, dockShape), contentAlignment = Alignment.Center) {
-                    Icon(if (minimized) Icons.Default.KeyboardArrowUp else Icons.Default.Edit, contentDescription = if (minimized) "Restore Anime Journal" else "Anime Journal", tint = colors.onSurface,
+                    Icon(if (minimized) Icons.Default.KeyboardArrowUp else Icons.Default.Edit, contentDescription = if (minimized) "Restore journal" else if (anime.isManga) "Manga Journal" else "Anime Journal", tint = colors.onSurface,
                         modifier = Modifier.size(if (minimized) 18.dp else 24.dp))
                 }
             }
@@ -263,7 +266,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                 }
                 if (!imeVisible) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { focus.clearFocus(); if (!library && draft.hasContent()) edit(draft); library = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (library) colors.onSurface else colors.surfaceContainerHigh, contentColor = if (library) colors.surface else colors.onSurface)) { Text("Journal library") }
-                    Button(onClick = { focus.clearFocus(); draft = JournalEntry(animeId=anime.animeId, animeTitle=anime.title, episode=journalEpisodeLabel(anime.episode), artwork=anime.artwork); library = false; saved = true; selecting = false; selection = emptySet() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (!library) colors.onSurface else colors.surfaceContainerHigh, contentColor = if (!library) colors.surface else colors.onSurface)) { Text("New entry") }
+                    Button(onClick = { focus.clearFocus(); draft = JournalEntry(animeId=anime.animeId, animeTitle=anime.title, episode=journalEpisodeLabel(anime.episode), artwork=anime.artwork, isManga=anime.isManga, mangaKey=anime.mangaKey); library = false; saved = true; selecting = false; selection = emptySet() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (!library) colors.onSurface else colors.surfaceContainerHigh, contentColor = if (!library) colors.surface else colors.onSurface)) { Text("New entry") }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (library) {
@@ -275,7 +278,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                             else -> matches.sortedByDescending { it.updatedAt }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = grouped, onClick = { grouped = true }, label = { Text("By anime") })
+                            FilterChip(selected = grouped, onClick = { grouped = true }, label = { Text(if (anime.isManga) "By manga" else "By anime") })
                             FilterChip(selected = !grouped, onClick = { grouped = false }, label = { Text("All") })
                             Spacer(Modifier.weight(1f))
                             Box {
@@ -308,15 +311,15 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                                 if (!insideGroup) AsyncImage(model = cover(entry), contentDescription = null, contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(44.dp, 64.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerHighest))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(if (insideGroup) entry.episode.takeIf { it.isNotBlank() }?.let { "Episode ${journalEpisodeLabel(it)}" } ?: "Series entry" else entry.animeTitle.ifBlank { "Personal journal" }, style = MaterialTheme.typography.titleMedium)
-                                    Text(listOfNotNull(entry.episode.takeIf { !insideGroup && it.isNotBlank() }?.let { "Episode ${journalEpisodeLabel(it)}" }, entry.rating.takeIf { it > 0 }?.let { "$it/10" }).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                    Text(if (insideGroup) entry.episode.takeIf { it.isNotBlank() }?.let { "${if (entry.isManga) "Chapter" else "Episode"} ${journalEpisodeLabel(it)}" } ?: "Series entry" else entry.animeTitle.ifBlank { "Personal journal" }, style = MaterialTheme.typography.titleMedium)
+                                    Text(listOfNotNull(entry.episode.takeIf { !insideGroup && it.isNotBlank() }?.let { "${if (entry.isManga) "Chapter" else "Episode"} ${journalEpisodeLabel(it)}" }, entry.rating.takeIf { it > 0 }?.let { "$it/10" }).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                     Text(entry.notes.ifBlank { entry.review.ifBlank { entry.favoriteMoment } }.take(100), style = MaterialTheme.typography.bodySmall, maxLines = 2)
                                 }
                                 if (!selecting) IconButton(onClick = { deleteIds = setOf(entry.id) }) { Icon(Icons.Default.Delete, "Delete entry", tint = colors.onSurfaceVariant) }
                             }
                         }
                         if (grouped) {
-                            filtered.groupBy { entry -> entry.animeId?.let { "id:$it" } ?: "title:" + entry.animeTitle.trim().lowercase(Locale.ROOT) }.forEach { (key, group) ->
+                            filtered.groupBy { entry -> entry.mangaKey?.let { "manga:$it" } ?: entry.animeId?.let { "id:$it" } ?: "title:" + entry.animeTitle.trim().lowercase(Locale.ROOT) }.forEach { (key, group) ->
                                 val first = group.first()
                                 val expanded = key in expandedGroups || query.isNotBlank()
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surfaceContainerLow).border(.5.dp, rim, RoundedCornerShape(22.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -339,7 +342,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                         } else filtered.forEach { entryCard(it, false) }
                     } else {
                         OutlinedTextField(draft.animeTitle, { edit(draft.copy(animeTitle=it.take(180))) }, label={ Text("Anime title") }, singleLine=false, minLines=1, maxLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
-                        OutlinedTextField(draft.episode, { edit(draft.copy(episode=it.take(40))) }, label={ Text("Episode (optional)") }, singleLine=true, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
+                        OutlinedTextField(draft.episode, { edit(draft.copy(episode=it.take(40))) }, label={ Text(if (anime.isManga) "Chapter (optional)" else "Episode (optional)") }, singleLine=true, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
                         Text("Personal rating: " + if(draft.rating==0) "Unrated" else "${draft.rating}/10")
                         Slider(value=draft.rating.toFloat(), onValueChange={edit(draft.copy(rating=it.roundToInt()))}, valueRange=0f..10f, steps=9, colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary, inactiveTrackColor = colors.surfaceContainerHighest), thumb = { Box(Modifier.size(22.dp).background(colors.onSurface, CircleShape).border(2.dp, colors.primary, CircleShape)) })
                         OutlinedTextField(draft.notes, { edit(draft.copy(notes=it.take(8000))) }, label={ Text("Your thoughts") }, minLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
@@ -374,7 +377,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                     Text("Use your name or a nickname. Leave blank to restore the default.")
                     OutlinedTextField(nameDraft, { nameDraft = it.filterNot { ch -> ch.isISOControl() }.take(48) },
                         label = { Text("Name or nickname") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = fieldShape, colors = fieldColors)
-                    Text(journalTitle(nameDraft), style = MaterialTheme.typography.titleMedium)
+                    Text(journalTitle(nameDraft, anime.isManga), style = MaterialTheme.typography.titleMedium)
                 }
             },
             confirmButton = { Button(onClick = { JournalStore.setJournalName(nameDraft); renameOpen = false }) { Text("Save") } },
@@ -394,14 +397,14 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                 episode = if (includeEpisode) journalEpisodeLabel(entry.episode) else "", artwork = if (includeArtwork) cover(entry) else null)
         }
         val accent = colors.primary.toArgb()
-        val sharedTitle = journalTitle(if (includeName) journalName else "")
+        val sharedTitle = journalTitle(if (includeName) journalName else "", anime.isManga)
         AlertDialog(onDismissRequest = { if (!sharing) shareOpen = false },
             title = { Text("Share journal") },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Choose what to include. Private writing is excluded by default.", style = MaterialTheme.typography.bodySmall)
                     listOf(Triple("Artwork", includeArtwork, { v: Boolean -> includeArtwork = v }),
-                        Triple("Episode", includeEpisode, { v: Boolean -> includeEpisode = v }),
+                        Triple(if (anime.isManga) "Chapter" else "Episode", includeEpisode, { v: Boolean -> includeEpisode = v }),
                         Triple("Rating", includeRating, { v: Boolean -> includeRating = v }),
                         Triple("Personal notes", includeNotes, { v: Boolean -> includeNotes = v }),
                         Triple("Private review", includeReview, { v: Boolean -> includeReview = v }),

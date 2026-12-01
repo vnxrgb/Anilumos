@@ -532,6 +532,11 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val readerTurn = com.anilili.manga.ReaderVolumeKeys.turn
+        if (readerTurn != null && (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) readerTurn(if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) 1 else -1)
+            return true
+        }
         // Volume stays live while the startup animation has focus.
         val volume = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
             event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
@@ -833,6 +838,8 @@ private fun MiruroRoot(
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = Routes.tabRoute(backStack?.destination?.route)
+    var mangaSelected by rememberSaveable { mutableStateOf(false) }
+    val mangaMode = mangaSelected && !deviceProfile.isTv && !inPictureInPicture
     // Scope artwork contrast to the visible back-stack entry, including detail-to-detail navigation.
     // A screen exiting through an animation must not override the screen coming in.
     var artworkBarReport by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -852,8 +859,8 @@ private fun MiruroRoot(
     val menuLanguage by SettingsStore.menuLanguage.collectAsState()
     val appLayoutMode by SettingsStore.appLayoutMode.collectAsState()
     val cinema = appLayoutMode == AppLayoutMode.CINEMA
-    val navigationTabs = if (cinema) cinemaPhoneTabs else phoneTabs
-    val railTabs = if (cinema) cinemaTabs else Tab.entries
+    val navigationTabs = (if (cinema) cinemaPhoneTabs else phoneTabs).filter { !mangaMode || it.route != Routes.DOWNLOADS || com.anilili.manga.mangaOfflineSupported() }
+    val railTabs = (if (cinema) cinemaTabs else Tab.entries).filter { !mangaMode || it.route != Routes.DOWNLOADS || com.anilili.manga.mangaOfflineSupported() }
     var chromeVisible by remember { mutableStateOf(true) }
     var dockCollapsed by remember { mutableStateOf(false) }
     val tvSearchRailFocusRequester = remember { FocusRequester() }
@@ -1043,8 +1050,9 @@ private fun MiruroRoot(
     var journalOpenRequest by remember { mutableStateOf(0) }
     var journalReport by remember { mutableStateOf<Pair<String?, com.anilili.ui.journal.JournalContext>?>(null) }
     val journalEntryId = backStack?.id
-    val journalContext = journalReport?.takeIf { it.first == journalEntryId }?.second
+    val journalContext = journalReport?.takeIf { it.first == journalEntryId && it.second.isManga == mangaMode }?.second
         ?: com.anilili.ui.journal.JournalContext(
+            isManga = mangaMode,
             animeId = if (currentRoute == Routes.DETAIL || Routes.hostsPlayer(currentRoute)) backStack?.arguments?.getInt(Routes.Arg.ID)?.takeIf { it > 0 } else null,
             episode = backStack?.arguments?.getString(Routes.Arg.EPISODE).orEmpty(),
             fullscreen = Routes.hostsPlayer(currentRoute) && (currentRoute == Routes.DOWNLOAD || backStack?.arguments?.getBoolean(Routes.Arg.FULLSCREEN) == true),
@@ -1052,7 +1060,17 @@ private fun MiruroRoot(
     val journalProfileOverlay by com.anilili.ui.profiles.ProfilesUi.overlay.collectAsState()
     val chromeTakeover = remember { AppChromeTakeover() }
     val opticalBackdrop = rememberLayerBackdrop()
+    val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode)
     CompositionLocalProvider(
+        com.anilili.manga.LocalMangaProviderState provides mangaProviders,
+        com.anilili.manga.LocalContentMode provides if (mangaMode) com.anilili.manga.ContentMode.MANGA else com.anilili.manga.ContentMode.ANIME,
+        com.anilili.manga.LocalContentModeSwitchEnabled provides (!deviceProfile.isTv && !inPictureInPicture),
+        com.anilili.manga.LocalSelectContentMode provides { mode ->
+            if (!deviceProfile.isTv && !inPictureInPicture) {
+                mangaSelected = mode == com.anilili.manga.ContentMode.MANGA
+                if (currentRoute != Routes.HOME) nav.navigateTab(Routes.HOME)
+            }
+        },
         LocalAppChromeTakeover provides chromeTakeover,
         com.anilili.ui.journal.LocalOpenJournal provides { journalOpenRequest++ },
         com.anilili.ui.journal.LocalJournalReport provides { report -> journalReport = journalEntryId to report },
@@ -1178,7 +1196,7 @@ private fun MiruroRoot(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .swipeBetweenTabs(
+                                 .swipeBetweenTabs(
                                     state = tabSwipe,
                                     enabled = showPhoneCapsule && swipeTabIndex >= 0,
                                     hasPrevious = swipeTabIndex > 0,
@@ -1235,7 +1253,7 @@ private fun MiruroRoot(
                 // that one with a drawn books-on-a-shelf vector, which was the right picture for a
                 // destination called "Library" and the wrong one for a list: a shelf says "things
                 // you own", and a bookmark says "things you marked", which is what the page is.
-                val navItems = remember(menuLanguage, cinema) {
+                val navItems = remember(menuLanguage, cinema, mangaMode) {
                     navigationTabs.map { tab ->
                         FloatingNavItem(
                             route = tab.route,
@@ -1261,11 +1279,11 @@ private fun MiruroRoot(
             com.anilili.ui.journal.JournalOverlay(
                 visible = !deviceProfile.isTv && !inPictureInPicture && currentRoute != null &&
                     currentRoute != Routes.SETTINGS && currentRoute != Routes.DOWNLOAD &&
-                    !journalContext.fullscreen && journalProfileOverlay == null && !showRandomPick && !chromeTakeover.active &&
+                    (!journalContext.fullscreen || mangaMode) && journalProfileOverlay == null && !showRandomPick && (!chromeTakeover.active || mangaMode) &&
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),
                 anime = journalContext,
                 openRequest = journalOpenRequest,
-                bottomSpace = if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
+                bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
             )
             if (showRandomPick) {
                 val randomState by randomVm.state.collectAsState()
@@ -1308,12 +1326,17 @@ private fun MiruroRoot(
             // Over the app and its bars, the dice included, since it points at them; under the
             // profile screens, which it waits for anyway.
             // Last, so the first-run setup and the profile switcher draw over everything else.
-            if (currentRoute == Routes.HOME && !inPictureInPicture && !showRandomPick && !chromeTakeover.active) {
+            if (currentRoute == Routes.HOME && !mangaMode && !inPictureInPicture && !showRandomPick && !chromeTakeover.active) {
                 com.anilili.ui.tour.StartWhatsNewTourWhenSettled()
             }
             if (!inPictureInPicture) {
                 com.anilili.ui.tour.WhatsNewReleaseDialog { destination ->
+                    if (!deviceProfile.isTv) mangaSelected = destination.startsWith("manga-")
                     when (destination) {
+                        "manga-home" -> nav.navigateTab(Routes.HOME)
+                        "manga-browse" -> nav.navigateTab(Routes.SEARCH)
+                        "manga-list" -> nav.navigateTab(Routes.MORE)
+                        "manga-downloads" -> nav.navigateTab(if (com.anilili.manga.mangaOfflineSupported()) Routes.DOWNLOADS else Routes.HOME)
                         "appearance", "accounts", "player" -> {
                             com.anilili.ui.tour.WhatsNewTour.requestedSettingsSection = destination
                             nav.navigateTab(Routes.SETTINGS)
@@ -2098,7 +2121,9 @@ private fun AppNavHost(
     ) {
             composable(Routes.HOME) { entry ->
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route HOME content entered") }
-                HomeScreen(
+                if (com.anilili.manga.LocalContentMode.current == com.anilili.manga.ContentMode.MANGA) {
+                    com.anilili.manga.MangaScreen(onBack = { nav.popBackStack() }, section = com.anilili.manga.MangaSection.HOME, onHeroUnderBarsChanged = { over -> if (nav.currentBackStackEntry?.id == entry.id) onArtworkUnderBarsChanged(entry.id, over) })
+                } else HomeScreen(
                     onAnimeClick = { id -> nav.navigate(Routes.detail(id)) },
                     onWatchNow = { id ->
                         val saved = com.anilili.data.library.LibraryStore.historyFor(id)
@@ -2155,7 +2180,9 @@ private fun AppNavHost(
             ) { entry ->
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route SEARCH content entered") }
                 TvTopNavigationInset {
-                    SearchScreen(
+                    if (com.anilili.manga.LocalContentMode.current == com.anilili.manga.ContentMode.MANGA) {
+                        com.anilili.manga.MangaScreen(onBack = { nav.navigateTab(Routes.HOME) }, section = com.anilili.manga.MangaSection.BROWSE)
+                    } else SearchScreen(
                         onAnimeClick = { id -> nav.navigate(Routes.detail(id)) },
                         tvFieldFocusTarget = tvSearchFieldFocusTarget,
                         initialStudioId = entry.arguments?.getInt(Routes.Arg.STUDIO_ID)?.takeIf { it > 0 },
@@ -2174,7 +2201,9 @@ private fun AppNavHost(
             composable(Routes.MORE) {
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route MORE content entered") }
                 TvTopNavigationInset {
-                    ProfileScreen(
+                    if (com.anilili.manga.LocalContentMode.current == com.anilili.manga.ContentMode.MANGA) {
+                        com.anilili.manga.MangaScreen(onBack = { nav.navigateTab(Routes.HOME) }, section = com.anilili.manga.MangaSection.LIBRARY)
+                    } else ProfileScreen(
                         onAnimeClick = { id -> nav.navigate(Routes.detail(id)) },
                         onResume = { e ->
                             nav.navigate(resumeRoute(context, e.anilistId, e.provider, e.category, e.episodeLabel))
@@ -2189,7 +2218,9 @@ private fun AppNavHost(
             composable(Routes.DOWNLOADS) {
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route DOWNLOADS content entered") }
                 TvTopNavigationInset {
-                    DownloadsScreen(
+                    if (com.anilili.manga.LocalContentMode.current == com.anilili.manga.ContentMode.MANGA && com.anilili.manga.mangaOfflineSupported()) {
+                        com.anilili.manga.MangaScreen(onBack = { nav.navigateTab(Routes.HOME) }, section = com.anilili.manga.MangaSection.DOWNLOADS)
+                    } else DownloadsScreen(
                         onPlayDownload = { downloadId -> nav.navigate(Routes.download(downloadId)) },
                     )
                 }

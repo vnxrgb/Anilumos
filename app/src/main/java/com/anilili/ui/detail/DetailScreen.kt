@@ -1589,7 +1589,7 @@ private fun NextAiringCard(airingAt: Long, episode: Int?) {
 }
 
 @Composable
-private fun GenreRow(genres: List<String>) {
+internal fun GenreRow(genres: List<String>) {
     // Centred while the chips fit, scrolling once they do not — the same rule as the tabs.
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
@@ -1614,7 +1614,7 @@ private fun GenreRow(genres: List<String>) {
 }
 
 @Composable
-private fun Description(description: String?) {
+internal fun Description(description: String?, heading: String = "Overview") {
     if (description.isNullOrBlank()) return
     var expanded by remember { mutableStateOf(false) }
     val clean = remember(description) { androidx.core.text.HtmlCompat.fromHtml(description, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim() }
@@ -1623,13 +1623,13 @@ private fun Description(description: String?) {
             .fillMaxWidth()
             .padding(horizontal = LocalAppDeviceProfile.current.pagePadding, vertical = 8.dp)
             .glassCard(RoundedCornerShape(20.dp))
-            .clickable(onClickLabel = if (expanded) "Collapse overview" else "Expand overview") {
+            .clickable(onClickLabel = if (expanded) "Collapse $heading" else "Expand $heading") {
                 expanded = !expanded
             }
             .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
             .padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
-        Text("Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             text = clean,
             style = MaterialTheme.typography.bodyMedium,
@@ -1647,17 +1647,11 @@ private fun Description(description: String?) {
     }
 }
 
-/**
- * Hands the title's `anilili://anime/<id>` link to the share sheet, whose own Copy is the "copy
- * link" (Android 10 and later). Phones and tablets only: a television has nothing to share to.
- *
- * The link opens this page in either Anilili app. Most chat apps don't make a custom scheme
- * tappable, so on the other end it is often something to paste rather than to tap.
- */
+/** Share a public AniList link; incoming legacy deep links remain supported. */
 private fun shareAnimeLink(context: Context, animeId: Int, title: String?) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, AnililiLink.Anime(animeId).toUrl())
+        putExtra(Intent.EXTRA_TEXT, listOfNotNull(title?.takeIf { it.isNotBlank() }, "https://anilist.co/anime/$animeId").joinToString("\n"))
         title?.let { putExtra(Intent.EXTRA_TITLE, it) }
     }
     runCatching { context.startActivity(Intent.createChooser(send, title ?: "Share link")) }

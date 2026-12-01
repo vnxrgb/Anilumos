@@ -27,13 +27,13 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /** One small artwork sample per title, never a video capture or a per-frame bitmap. */
 @Composable
-internal fun DetailAmbient(artwork: String?, fallback: Color, modifier: Modifier = Modifier) {
+internal fun DetailAmbient(artwork: String?, fallback: Color, modifier: Modifier = Modifier, imageLoader: coil.ImageLoader = LocalContext.current.imageLoader) {
     val context = LocalContext.current
     var target by remember(artwork, fallback) { mutableStateOf(fallback) }
     LaunchedEffect(artwork, fallback) {
         if (artwork.isNullOrBlank()) return@LaunchedEffect
         try {
-            val result = context.imageLoader.execute(
+            val result = imageLoader.execute(
                 ImageRequest.Builder(context).data(artwork).size(64, 64).allowHardware(false).build()
             ) as? SuccessResult ?: return@LaunchedEffect
             val bitmap = (result.drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect

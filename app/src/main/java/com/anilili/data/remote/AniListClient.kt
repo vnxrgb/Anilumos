@@ -251,6 +251,175 @@ class AniListClient(
         )
     }
 
+    /** Complementary manga discovery metadata; no chapter scraping, bulk mirror or offline catalogue. */
+    suspend fun mangaDiscovery(
+        search: String, country: String?, genre: String?, recent: Boolean, page: Int, perPage: Int = 24,
+    ): JsonObject {
+        require(page in 1..500 && perPage in 1..30 && search.length <= 200)
+        require(country == null || country in setOf("JP", "KR", "CN"))
+        val query = """
+            query (${'$'}page: Int, ${'$'}size: Int, ${'$'}search: String, ${'$'}country: CountryCode, ${'$'}genre: String, ${'$'}sort: [MediaSort]) {
+              Page(page: ${'$'}page, perPage: ${'$'}size) {
+                pageInfo { hasNextPage currentPage }
+                media(type: MANGA, format: MANGA, isAdult: false, search: ${'$'}search, countryOfOrigin: ${'$'}country, genre: ${'$'}genre, sort: ${'$'}sort) {
+                  id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                  externalLinks { site url type }
+                }
+              }
+            }
+        """.trimIndent()
+        val vars = buildJsonObject {
+            put("page", page); put("size", perPage)
+            search.trim().takeIf { it.isNotEmpty() }?.let { put("search", it) }
+            country?.let { put("country", it) }; genre?.let { put("genre", it) }
+            put("sort", buildJsonArray {
+                add(if (search.isNotBlank()) "SEARCH_MATCH" else if (recent) "UPDATED_AT_DESC" else "POPULARITY_DESC")
+                add("ID")
+            })
+        }
+        return parseMangaDiscovery(post(query, vars))
+    }
+
+    /** Bounded refresh of explicitly saved manga, through the existing shared rate gate. */
+    suspend fun mangaSavedUpdates(ids: List<Int>): JsonObject {
+        require(ids.size in 1..30 && ids.all { it > 0 })
+        val query = """
+            query (${'$'}ids: [Int]) {
+              Page(page: 1, perPage: 30) {
+                media(type: MANGA, isAdult: false, id_in: ${'$'}ids) {
+                  id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                }
+              }
+            }
+        """.trimIndent()
+        return parseMangaDiscovery(post(query, buildJsonObject {
+            put("ids", buildJsonArray { ids.distinct().forEach { add(it) } })
+        }))
+    }
+
+    /** First publication dates, not a chapter airing schedule. */
+    suspend fun mangaPublicationMonth(after: Int, before: Int, page: Int): JsonObject {
+        require(after < before && page in 1..5)
+        val query = """
+            query (${'$'}after: FuzzyDateInt, ${'$'}before: FuzzyDateInt, ${'$'}page: Int) {
+              Page(page: ${'$'}page, perPage: 30) {
+                pageInfo { hasNextPage currentPage }
+                media(type: MANGA, format: MANGA, isAdult: false, startDate_greater: ${'$'}after, startDate_lesser: ${'$'}before, sort: [START_DATE, ID]) {
+                  id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                }
+              }
+            }
+        """.trimIndent()
+        return parseMangaDiscovery(post(query, buildJsonObject {
+            put("after", after); put("before", before); put("page", page)
+        }))
+    }
+
+    /** Authenticated manga list, kept separate from anime progress. */
+    internal suspend fun mangaAccountList(userId: Int): JsonArray {
+        require(userId > 0)
+        val query = """
+            query (${'$'}userId: Int) {
+              MediaListCollection(userId: ${'$'}userId, type: MANGA) {
+                lists { entries {
+                  status progress score(format: POINT_10_DECIMAL)
+                  media { id idMal type isAdult title { userPreferred english romaji native } countryOfOrigin
+                    coverImage { large extraLarge } bannerImage description(asHtml: false)
+                    genres status chapters averageScore popularity startDate { year month day } siteUrl
+                  }
+                } }
+              }
+            }
+        """.trimIndent()
+        val root = json.parseToJsonElement(post(query, buildJsonObject { put("userId", userId) }, authenticated = true)).jsonObject
+        check((root["errors"] as? JsonArray).isNullOrEmpty()) { "Manga list request failed" }
+        val collection = root["data"]?.jsonObject?.get("MediaListCollection") as? JsonObject ?: error("Missing manga list")
+        val lists = collection["lists"] as? JsonArray ?: error("Missing manga list groups")
+        return JsonArray(lists.flatMap { ((it as? JsonObject)?.get("entries") as? JsonArray).orEmpty() })
+    }
+
+    /** Resolve exact MAL manga IDs only; never match a write by title text. */
+    internal suspend fun mangaByMalIds(ids: List<Int>): JsonObject {
+        require(ids.size in 1..30 && ids.all { it > 0 })
+        val query = """
+            query (${'$'}ids: [Int]) {
+              Page(page: 1, perPage: 30) {
+                media(type: MANGA, isAdult: false, idMal_in: ${'$'}ids) {
+                  id idMal type isAdult title { userPreferred english romaji native } countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                }
+              }
+            }
+        """.trimIndent()
+        return parseMangaDiscovery(post(query, buildJsonObject { put("ids", buildJsonArray { ids.distinct().forEach { add(it) } }) }))
+    }
+
+    internal suspend fun mangaAccountEntry(mediaId: Int): JsonObject? {
+        require(mediaId > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: MANGA) {
+                mediaListEntry { status progress score(format: POINT_10_DECIMAL) }
+              }
+            }
+        """.trimIndent()
+        val root = json.parseToJsonElement(post(query, buildJsonObject { put("id", mediaId) }, authenticated = true)).jsonObject
+        check((root["errors"] as? JsonArray).isNullOrEmpty()) { "Manga entry request failed" }
+        return (root["data"]?.jsonObject?.get("Media") as? JsonObject)?.get("mediaListEntry") as? JsonObject
+    }
+
+    internal suspend fun saveMangaAccountEntry(mediaId: Int, status: String, progress: Int, score: Int?): JsonObject {
+        require(mediaId > 0 && progress >= 0 && status in setOf("CURRENT", "COMPLETED", "PLANNING", "PAUSED", "DROPPED", "REPEATING"))
+        require(score == null || score in 0..10)
+        val query = """
+            mutation (${'$'}id: Int, ${'$'}status: MediaListStatus, ${'$'}progress: Int, ${'$'}score: Int) {
+              SaveMediaListEntry(mediaId: ${'$'}id, status: ${'$'}status, progress: ${'$'}progress, scoreRaw: ${'$'}score) {
+                status progress score(format: POINT_10_DECIMAL) media { id type }
+              }
+            }
+        """.trimIndent()
+        val root = json.parseToJsonElement(post(query, buildJsonObject {
+            put("id", mediaId); put("status", status); put("progress", progress)
+            score?.let { put("score", it * 10) }
+        }, authenticated = true)).jsonObject
+        check((root["errors"] as? JsonArray).isNullOrEmpty()) { "Manga update rejected" }
+        val confirmed = root["data"]?.jsonObject?.get("SaveMediaListEntry") as? JsonObject ?: error("Missing manga update confirmation")
+        check(confirmed["media"]?.jsonObject?.get("type")?.jsonPrimitive?.contentOrNull == "MANGA")
+        check(confirmed["status"]?.jsonPrimitive?.contentOrNull == status && confirmed["progress"]?.jsonPrimitive?.intOrNull == progress)
+        if (score != null) check(confirmed["score"]?.jsonPrimitive?.doubleOrNull == score.toDouble())
+        return confirmed
+    }
+
+    /** Related manga metadata is loaded only when the related tab is opened. */
+    suspend fun mangaRelations(id: Int): JsonObject {
+        require(id > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: MANGA) {
+                relations { nodes {
+                  id idMal type title { userPreferred romaji english native } isAdult countryOfOrigin
+                  coverImage { large extraLarge } bannerImage description(asHtml: false)
+                  genres status chapters averageScore popularity startDate { year month day } siteUrl
+                  externalLinks { site url type }
+                } }
+              }
+            }
+        """.trimIndent()
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList related manga response is missing data")
+        val nodes = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("nodes") as? JsonArray ?: JsonArray(emptyList())
+        return buildJsonObject {
+            put("media", JsonArray(nodes.filter { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "MANGA" }))
+        }
+    }
+
     suspend fun search(query: String, page: Int = 1, perPage: Int = 20, hideAdult: Boolean = false): MediaPage {
         val gql = """
             query (${'$'}search: String, ${'$'}page: Int, ${'$'}perPage: Int, ${'$'}isAdult: Boolean) {
@@ -1834,4 +2003,11 @@ private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine
             }
         }
     })
+}
+
+internal fun parseMangaDiscovery(body: String): JsonObject {
+    val root = Json.parseToJsonElement(body).jsonObject
+    if ((root["errors"] as? JsonArray)?.isNotEmpty() == true) throw IOException("Manga catalogue request failed")
+    return (root["data"] as? JsonObject)?.get("Page") as? JsonObject
+        ?: throw IOException("Manga catalogue response missing")
 }

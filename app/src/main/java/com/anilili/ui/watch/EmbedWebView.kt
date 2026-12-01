@@ -2776,7 +2776,13 @@ internal fun captionCss(style: CaptionStyle): String {
         "font-size: ${style.textScalePercent}% !important; " +
         "font-weight: ${if (style.boldText) 700 else 400} !important;" +
         style.font.cssFamily?.let { " font-family: $it !important;" }.orEmpty()
-    return "::cue { $declarations }\n$DOM_CAPTION_SELECTORS { $declarations }"
+    // Player-rendered caption spans can explicitly set font-weight, defeating inheritance
+    // from the caption container. Override only typography on descendants, not layout or
+    // backgrounds (which would paint a separate box around every word).
+    val weight = "font-weight: ${if (style.boldText) 700 else 400} !important;"
+    val typography = weight + style.font.cssFamily?.let { " font-family: $it !important;" }.orEmpty()
+    val descendants = DOM_CAPTION_SELECTORS.split(", ").joinToString(", ") { "$it *" }
+    return "::cue { $declarations }\n$DOM_CAPTION_SELECTORS { $declarations }\n$descendants { $typography }"
 }
 
 private const val DOM_CAPTION_SELECTORS =

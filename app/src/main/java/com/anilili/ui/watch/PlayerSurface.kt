@@ -2107,6 +2107,14 @@ fun PlayerSurface(
                 },
             )
         }
+        WindowedFitAmbient(
+            palette = fullscreenAmbientPalette,
+            videoAspectRatio = contentAspectRatio,
+            enabled = !isFullscreen && !device.isTv && !inPictureInPicture &&
+                contentScale == PlayerContentScale.FIT && onAmbientPaletteChanged != null,
+            intensity = ambientStrength,
+            modifier = Modifier.fillMaxSize(),
+        )
         FullscreenSideAmbient(
             palette = fullscreenAmbientPalette,
             videoAspectRatio = contentAspectRatio,

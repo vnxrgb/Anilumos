@@ -104,6 +104,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.imageLoader
+import androidx.compose.ui.platform.LocalContext
 import com.anilili.data.model.Media
 import com.anilili.data.settings.SettingsStore
 import com.anilili.data.settings.ThemeAccent
@@ -344,6 +346,12 @@ private fun LandscapeDiscover(
 }
 
 @Composable
+internal fun MangaDiscoverCardStack(state: RandomAnimeState, imageLoader: coil.ImageLoader, onSkip: () -> Unit, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val swipe = remember(state.pick?.id) { SwipeState() }
+    CardStack(state, swipe, onSkip, onOpen, modifier, readAction = true, imageLoader = imageLoader)
+}
+
+@Composable
 private fun CardStack(
     state: RandomAnimeState,
     swipe: SwipeState,
@@ -351,6 +359,8 @@ private fun CardStack(
     onOpen: (Int) -> Unit,
     modifier: Modifier = Modifier,
     posterOnly: Boolean = false,
+    readAction: Boolean = false,
+    imageLoader: coil.ImageLoader? = null,
 ) {
     val pick = state.pick
     val scope = rememberCoroutineScope()
@@ -444,7 +454,7 @@ private fun CardStack(
                         .semantics {
                             contentDescription = pick.title.preferred
                             customActions = listOf(
-                                CustomAccessibilityAction("Watch") { open(pick); true },
+                                CustomAccessibilityAction(if (readAction) "Read" else "Watch") { open(pick); true },
                                 CustomAccessibilityAction("Skip") { skip(); true },
                             )
                         }
@@ -460,6 +470,7 @@ private fun CardStack(
             AnimeCard(
                 media = state.upNext,
                 posterOnly = posterOnly,
+                readAction = readAction, imageLoader = imageLoader,
                 rolling = state.rolling,
                 failure = null,
                 modifier = Modifier
@@ -476,6 +487,7 @@ private fun CardStack(
         AnimeCard(
             media = pick,
             posterOnly = posterOnly,
+            readAction = readAction, imageLoader = imageLoader,
             rolling = state.rolling,
             failure = state.failure?.withCode(),
             swipe = swipe,
@@ -588,6 +600,8 @@ private fun AnimeCard(
     swipe: SwipeState? = null,
     ringed: Boolean = false,
     posterOnly: Boolean = false,
+    readAction: Boolean = false,
+    imageLoader: coil.ImageLoader? = null,
 ) {
     val shape = RoundedCornerShape(18.dp)
     Box(
@@ -624,8 +638,10 @@ private fun AnimeCard(
         val tablet = LocalAppDeviceProfile.current.isTablet
         var coverFailed by remember(media.id, media.coverImage.best) { mutableStateOf(false) }
         AsyncImage(
-            model = if (tablet && (coverFailed || media.coverImage.best.isNullOrBlank())) media.bannerImage else media.coverImage.best,
-            onError = { if (tablet) coverFailed = true },
+            model = if (readAction && (coverFailed || media.coverImage.best.isNullOrBlank())) media.coverImage.large ?: media.bannerImage
+                else if (tablet && (coverFailed || media.coverImage.best.isNullOrBlank())) media.bannerImage else media.coverImage.best,
+            imageLoader = imageLoader ?: LocalContext.current.imageLoader,
+            onError = { if (tablet || readAction) coverFailed = true },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
@@ -640,7 +656,7 @@ private fun AnimeCard(
                     .background(if (swipe.offset.value.x >= 0f) Midnight.Green else Midnight.Red),
             )
             Stamp(
-                text = "WATCH",
+                text = if (readAction) "READ" else "WATCH",
                 colour = Midnight.Green,
                 rotation = -18f,
                 strength = { swipe.progress.coerceAtLeast(0f) },
