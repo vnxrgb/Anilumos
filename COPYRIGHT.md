@@ -4,38 +4,23 @@ Copyright (c) 2026 vnxrgb, for original contributions owned by vnxrgb.
 
 ## Original contributions
 
-The [MIT License](LICENSE-ANILUMOS) applies to original software and associated
-documentation contributed by vnxrgb, solely to the extent vnxrgb owns the
-applicable copyright and can grant the license. Examples may include independently
-authored portions of AniLumos-specific interface work, Anime Journal, Afterglow,
-other feature additions, and website code. These examples do not establish
-exclusive ownership of entire features, files or upstream-derived works.
+Effective with this licensing change, original software and associated documentation contributions owned by vnxrgb in AniLumos are offered under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE-ANILUMOS). This applies solely to copyright interests held by vnxrgb, including future original contributions unless explicitly licensed otherwise. Examples include independently authored portions of the interface, Anime Journal, Afterglow, other features and website code. These examples do not establish ownership of entire features, files or upstream-derived works.
 
-The MIT grant permits commercial and noncommercial use, modification and
-redistribution of the covered material subject to its notice requirement.
-It is not a grant of rights to third-party artwork, media, services, data,
-names or logos. No trademark rights in AniLumos branding are granted.
-Original standalone branding and visual artwork are not included in this
-software license unless separately identified as licensed under MIT.
+The GPL permits commercial and noncommercial use, modification and distribution under its conditions, including corresponding source obligations when conveying covered binaries. No trademark rights in AniLumos branding are granted. Standalone branding and visual artwork are excluded unless separately identified as licensed under GPLv3.
+
+## Earlier MIT grants
+
+Previous versions of independently owned material offered under MIT remain available under those previously granted terms. This change does not revoke those permissions, impose GPL retroactively on those copies, or remove required MIT notices. The [historical MIT license](licenses/anilumos/MIT-2026.txt) is retained.
 
 ## Inherited and third-party material
 
-- **AniLife:** The existing [LICENSE](LICENSE) and applicable permissions from
-  upstream rights holders remain in effect.
-- **Morphe:** GPLv3 and applicable notices remain in effect. See
-  [GPLv3](licenses/morphe/GPL-3.0.txt) and [Morphe notice](licenses/morphe/NOTICE).
-  The MIT grant for independently owned additions does not remove the GPLv3
-  obligations applicable to a covered combined work.
-- **Other contributors and third-party assets:** Their own copyright notices,
-  licenses and permissions continue to apply. See [NOTICE](NOTICE) and
-  [asset licenses](docs/ASSET-LICENCES.md).
+- **AniLife:** The existing [LICENSE](LICENSE), historical applicable licenses and permissions from upstream rights holders remain in effect. This change does not relicense AniLife material.
+- **Morphe:** GPLv3 and applicable notices remain in effect; see [GPLv3](licenses/morphe/GPL-3.0.txt) and [Morphe notice](licenses/morphe/NOTICE).
+- **Manga engine:** See [its license](manga-engine/LICENSE) and [notice](manga-engine/NOTICE). Upstream components retain their respective licenses.
+- **Other contributors and third-party assets:** Their copyright notices, licenses and permissions remain applicable. See [NOTICE](NOTICE) and [asset licenses](docs/ASSET-LICENCES.md).
 
-For files containing mixed contributions, the MIT grant extends only to the
-copyright interests held by vnxrgb, not the entire file irrespective of
-its provenance. Existing notices and license terms must be retained where
-required.
+For mixed-contribution files, this GPL grant extends only to copyright interests held by vnxrgb. Existing notices and license terms must be retained where required. Third-party data, services, artwork and media are not relicensed by this grant.
 
-This document does not grant permission to distribute the entire AniLumos
-application solely under MIT, establish upstream redistribution permission,
-or resolve any incompatibility among existing licenses. Applicable licensing
-requirements for the combined application must be satisfied independently.
+## Combined application
+
+This notice does not establish that the entire repository or APK can be distributed under GPLv3 alone. The restrictive AniLife license may conflict with GPLv3 obligations for covered combined works. Separate upstream redistribution permission is not necessarily permission to distribute under GPLv3. Resolve the applicable rights and compatibility before distributing such a combination. This change neither grants additional third-party rights nor establishes that existing distribution is compliant.

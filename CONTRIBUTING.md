@@ -4,7 +4,7 @@ Report bugs or propose changes through [GitHub Issues](https://github.com/vnxrgb
 
 ## Licensing and attribution
 
-Only contribute material you have the right to submit. The inherited [AniLife license](LICENSE), including its contribution terms where applicable, and third-party licenses remain in effect. The [AniLumos MIT license](LICENSE-ANILUMOS) covers only the independently owned original contributions identified in [COPYRIGHT.md](COPYRIGHT.md). Retain applicable copyright and attribution notices; contributing does not grant permission to redistribute the entire application under MIT.
+Only contribute material you have the right to submit. The inherited [AniLife license](LICENSE), including its contribution terms where applicable, and third-party licenses remain in effect. The [AniLumos GPLv3 license](LICENSE-ANILUMOS) covers only independently owned original contributions as identified in [COPYRIGHT.md](COPYRIGHT.md). Earlier MIT grants remain valid. Retain applicable notices and identify the license and rights for new contributions; contributing does not grant permission to redistribute the entire application under GPLv3.
 
 ## Development setup
 

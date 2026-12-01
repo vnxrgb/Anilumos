@@ -15,9 +15,11 @@ claim ownership of upstream code, adapted third-party code, artwork or
 other third-party materials, and does not alter their licensing terms.
 
 Original software and associated documentation contributions owned by vnxrgb
-are additionally offered under the MIT License in LICENSE-ANILUMOS. See
-COPYRIGHT.md for the scope. This does not relicense the combined application
-or any third-party material and grants no trademark rights.
+are offered under GNU GPL version 3 only in LICENSE-ANILUMOS from this
+licensing change onward. Earlier MIT grants remain valid; the original MIT
+notice is retained in licenses/anilumos/MIT-2026.txt. See COPYRIGHT.md for
+scope and compatibility limitations. This does not relicense the combined
+application or third-party material and grants no trademark rights.
 
 This app uses code from Morphe. To learn more, visit https://morphe.software
 
