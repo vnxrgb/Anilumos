@@ -129,6 +129,17 @@ data class AppDeviceProfile(
         return minOf(posterColumns, fitting.coerceAtLeast(1))
     }
 
+    /** Detail content is capped at 920dp on tablets; narrow windows must not cram
+     * six episode chips into a phone-sized pane. Reserve the same margins and gaps
+     * as DetailScreen, with a 48dp minimum touch target width. */
+    val detailEpisodeColumns: Int
+        get() {
+            if (!isTablet) return episodeColumns
+            val contentWidth = minOf(widthDp, 920) - 2 * pagePadding.value
+            val fitting = ((contentWidth + 8f) / 56f).toInt().coerceAtLeast(1)
+            return minOf(episodeColumns, fitting)
+        }
+
     val episodeColumns: Int
         get() = when {
             isTv -> scaledTvColumns(TV_EPISODE_COLUMNS)
