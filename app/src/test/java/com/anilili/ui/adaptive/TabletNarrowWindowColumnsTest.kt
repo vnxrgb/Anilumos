@@ -64,6 +64,21 @@ class TabletNarrowWindowColumnsTest {
         assertEquals(3, profile.homePosterColumns(180.dp, 12.dp))
     }
 
+    @Test fun detailEpisodeGridFitsNarrowTabletWindows() {
+        assertEquals(1, tablet.copy(widthDp = 100).detailEpisodeColumns)
+        assertEquals(5, tablet.copy(widthDp = 320).detailEpisodeColumns)
+        assertEquals(6, tablet.copy(widthDp = 600).detailEpisodeColumns)
+        assertEquals(7, expandedTablet.detailEpisodeColumns)
+        assertEquals(8, expandedTablet.copy(widthDp = 1440).detailEpisodeColumns)
+    }
+
+    @Test fun detailEpisodeGridPreservesOtherFormFactors() {
+        for (profile in listOf(AppDeviceProfile(AppFormFactor.PHONE, 390),
+            AppDeviceProfile(AppFormFactor.TV, 1920))) {
+            assertEquals(profile.episodeColumns, profile.detailEpisodeColumns)
+        }
+    }
+
     @Test fun phoneAndTvPoliciesRemainUnchanged() {
         assertEquals(3, AppDeviceProfile(AppFormFactor.PHONE, 390).homePosterColumns(100.dp, 12.dp))
         assertEquals(3, AppDeviceProfile(AppFormFactor.PHONE, 390).homePosterColumns(212.dp, 12.dp))
