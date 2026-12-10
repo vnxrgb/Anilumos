@@ -37,11 +37,15 @@ class AppDeviceProfileTest {
     }
 
     @Test
-    fun `expanded Home grid keeps phone and TV column counts`() {
+    fun `expanded Home grid preserves phone counts and fits TV viewport`() {
         val phone = resolveAppDeviceProfile(Configuration.UI_MODE_TYPE_NORMAL, 412)
         val tv = resolveAppDeviceProfile(Configuration.UI_MODE_TYPE_TELEVISION, 960)
         assertEquals(phone.posterColumns, phone.homePosterColumns(300.dp, 9.dp))
-        assertEquals(tv.posterColumns, tv.homePosterColumns(700.dp, 16.dp))
+        assertEquals(4, tv.homePosterColumns(700.dp, 16.dp))
+        assertEquals(6, tv.homePosterColumns(960.dp, 16.dp))
+        assertEquals(2, tv.homePosterColumns(320.dp, 16.dp))
+        val enlargedTv = resolveAppDeviceProfile(Configuration.UI_MODE_TYPE_TELEVISION, 960, uiScale = 1.15f)
+        assertEquals(5, enlargedTv.homePosterColumns(960.dp, 16.dp))
     }
 
     @Test
