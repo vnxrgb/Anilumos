@@ -10,6 +10,8 @@ import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import com.anilili.ui.adaptive.focusHighlight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -72,7 +74,7 @@ internal fun wrappedStats(days: Map<Long, Int>, today: LocalDate): WrappedStats 
 internal fun WrappedSummaryCard(stats: WrappedStats, artwork: String?, onOpen: (() -> Unit)?, modifier: Modifier = Modifier, onEditName: (() -> Unit)? = null) {
     val journalName by JournalStore.journalName.collectAsState()
     val shape = RoundedCornerShape(28.dp)
-    Box(modifier.fillMaxWidth().glassCard(shape).then(if (onOpen != null) Modifier.clickable(onClickLabel = "View AniLumos Wrapped", onClick = onOpen) else Modifier)) {
+    Box(modifier.fillMaxWidth().glassCard(shape).then(if (onOpen != null) Modifier.focusHighlight(shape, focusedScale = 1f).clickable(onClickLabel = "View AniLumos Wrapped", onClick = onOpen) else Modifier)) {
         if (!artwork.isNullOrBlank()) {
             AsyncImage(model = artwork, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize().clip(shape))
@@ -208,17 +210,17 @@ internal fun AnimeWrappedScreen(days: Map<Long, Int>, history: List<HistoryEntry
         PageTitleBar(title = "Wrapped", subtitle = "${stats.year} · AniLumos",
             leading = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
             trailing = {
-                IconButton(enabled = !exporting, onClick = { includeName = includeNameDefault; shareOpen = true }) {
+                if (!device.isTv) IconButton(enabled = !exporting, onClick = { includeName = includeNameDefault; shareOpen = true }) {
                     if (exporting) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Default.Share, contentDescription = "Share recap image")
                 }
             })
-        LazyColumn(modifier = Modifier.widthIn(max = 1000.dp).fillMaxWidth().align(Alignment.CenterHorizontally), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding,
+        LazyColumn(modifier = Modifier.widthIn(max = 1000.dp).fillMaxWidth().align(Alignment.CenterHorizontally).then(if (device.isTv) Modifier.focusable() else Modifier), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding,
             top = 8.dp, bottom = LocalAppChromeBottomInset.current + 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 WrappedSummaryCard(stats, localHistory.firstOrNull()?.cover, onOpen = null,
-                    onEditName = { nameDraft = journalName; renameOpen = true })
+                    onEditName = if (device.isTv) null else { { nameDraft = journalName; renameOpen = true } })
             }
             item {
                 Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(26.dp)).padding(16.dp),
