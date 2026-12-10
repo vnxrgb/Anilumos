@@ -1,6 +1,15 @@
 package com.anilili.ui.pairing
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import io.nayuki.qrcodegen.QrCode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -100,16 +109,18 @@ fun TvPairingScreen(
                 is TvPairingState.Waiting -> {
                     Heading("Sign in from your phone")
                     Body(
-                        "Open Anilife on your phone, go to your profile and choose " +
-                            "\"Link a TV\". This television will appear in the list.",
+                        "Open AniLumos on your phone, go to your profile and choose " +
+                            "\"Link a TV\". Choose your account and scan the QR code, or select this television in the list.",
                     )
                     if (current.addresses.isEmpty()) {
                         Body("This television has no network address — check its connection.")
                     } else {
-                        Body("If it doesn't appear, type one of these on the phone instead:")
+                        val qrAddress = current.addresses.first().substringBefore("  (")
+                        PairingAddressQr(qrAddress)
+                        Body("Keep both devices on the same local network. If scanning fails, enter an address on your phone:")
                         current.addresses.forEach { address ->
                             Text(
-                                text = address,
+                                text = address.substringBefore("  ("),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -252,5 +263,18 @@ private fun Actions(
     LaunchedEffect(primaryLabel, secondaryLabel) {
         awaitFrame()
         runCatching { focus.requestFocus() }
+    }
+}
+
+/** Encode only the local host and port; never put OAuth credentials in a QR code. */
+@Composable
+private fun PairingAddressQr(address: String) {
+    val qr = remember(address) { QrCode.encodeText(address, QrCode.Ecc.MEDIUM) }
+    Canvas(Modifier.padding(top = 16.dp).size(224.dp).background(Color.White)
+        .semantics { contentDescription = "Scan this TV pairing QR code with AniLumos on your phone" }) {
+        val unit = minOf(size.width, size.height) / (qr.size + 8)
+        for (y in 0 until qr.size) for (x in 0 until qr.size) {
+            if (qr.getModule(x, y)) drawRect(Color.Black, Offset((x + 4) * unit, (y + 4) * unit), Size(unit, unit))
+        }
     }
 }
