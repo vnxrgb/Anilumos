@@ -2481,7 +2481,11 @@ private fun MobileWatchDetails(
                         "${data.seriesTitle} · Episode ${data.current.displayNumber}",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    OutlinedTextField(
+                    if (device.isTv) com.anilili.ui.adaptive.TvNativeTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it.take(2000) },
+                        hint = "My notes",
+                    ) else OutlinedTextField(
                         value = noteDraft,
                         onValueChange = { noteDraft = it.take(2000) },
                         label = { Text("My notes") },
