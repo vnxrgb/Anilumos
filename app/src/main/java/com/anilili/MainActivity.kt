@@ -1497,7 +1497,7 @@ private fun AppTvTopNavigation(
         val tab = Tab.entries.firstOrNull { it.route == currentRoute } ?: return@LaunchedEffect
         val requester = focusRequesters.getValue(tab)
         repeat(TV_FOCUS_ATTEMPTS) { attempt ->
-            if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
             withFrameNanos {}
             if (attempt == TV_FOCUS_ATTEMPTS - 1) {
                 DiagnosticsLog.event("TV top navigation focus never attached route=$currentRoute")
