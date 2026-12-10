@@ -302,6 +302,11 @@ fun ProfileScreen(
     val history by LibraryStore.history.collectAsState()
     val localActivity by WatchActivityStore.days.collectAsState()
     var wrappedOpen by rememberSaveable { mutableStateOf(false) }
+    var tvJournalOpen by rememberSaveable { mutableStateOf(false) }
+    if (device.isTv && tvJournalOpen) {
+        TvJournalScreen(onBack = { tvJournalOpen = false })
+        return
+    }
     if (wrappedOpen) {
         AnimeWrappedScreen(localActivity, history, onBack = { wrappedOpen = false })
         return
@@ -769,13 +774,12 @@ fun ProfileScreen(
                             }
                         }
 
-                        if (!device.isTv) {
                             item(key = "anilumos-journal") {
                                 val journalEntries by com.anilili.data.journal.JournalStore.entries.collectAsState()
                                 val journalName by com.anilili.data.journal.JournalStore.journalName.collectAsState()
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = device.pagePadding, vertical = 6.dp)
-                                        .tourTarget(TourTarget.JOURNAL_LIBRARY).glassCard(RoundedCornerShape(22.dp)).clickable(onClick = openJournal).padding(16.dp),
+                                        .tourTarget(TourTarget.JOURNAL_LIBRARY).glassCard(RoundedCornerShape(22.dp)).then(if (device.isTv) Modifier.focusHighlight(RoundedCornerShape(22.dp), focusedScale = 1f) else Modifier).clickable(onClick = { if (device.isTv) tvJournalOpen = true else openJournal() }).padding(16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
@@ -786,7 +790,6 @@ fun ProfileScreen(
                                     Text("Open ›", color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
-                        }
                             item(key = "anilumos-wrapped") {
                                 val stats = wrappedStats(localActivity, LocalDate.now())
                                 val artwork = history.firstOrNull { !it.fromRemote && !it.cover.isNullOrBlank() }?.cover
