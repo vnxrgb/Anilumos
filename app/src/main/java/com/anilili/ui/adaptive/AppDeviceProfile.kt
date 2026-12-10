@@ -75,7 +75,7 @@ data class AppDeviceProfile(
         get() = when {
             isTv -> 48.dp
             isExpanded -> 32.dp
-            isTablet -> 24.dp
+            isTablet && widthDp >= 600 -> 24.dp
             else -> 16.dp
         }
 
@@ -123,9 +123,22 @@ data class AppDeviceProfile(
      */
     fun homePosterColumns(availableWidth: Dp, spacing: Dp): Int {
         if (!isTablet) return posterColumns
-        val fitting = ((availableWidth.value + spacing.value) / (gridMinWidth.value + spacing.value)).toInt()
-        return minOf(posterColumns, fitting.coerceAtLeast(2))
+        val width = availableWidth.value.coerceAtLeast(0f)
+        val gap = spacing.value.coerceAtLeast(0f)
+        val fitting = ((width + gap) / (gridMinWidth.value + gap)).toInt()
+        return minOf(posterColumns, fitting.coerceAtLeast(1))
     }
+
+    /** Detail content is capped at 920dp on tablets; narrow windows must not cram
+     * six episode chips into a phone-sized pane. Reserve the same margins and gaps
+     * as DetailScreen, with a 48dp minimum touch target width. */
+    val detailEpisodeColumns: Int
+        get() {
+            if (!isTablet) return episodeColumns
+            val contentWidth = minOf(widthDp, 920) - 2 * pagePadding.value
+            val fitting = ((contentWidth + 8f) / 56f).toInt().coerceAtLeast(1)
+            return minOf(episodeColumns, fitting)
+        }
 
     val episodeColumns: Int
         get() = when {
@@ -178,11 +191,12 @@ fun resolveAppDeviceProfile(
     uiScale: Float = 1f,
     signals: TelevisionSignals = TelevisionSignals(),
     preference: FormFactorPreference = FormFactorPreference.AUTOMATIC,
+    deviceSmallestWidthDp: Int = widthDp,
 ): AppDeviceProfile {
     val television = televisionSignal(uiModeType, widthDp, signals, preference)
     val formFactor = when {
         television != null -> AppFormFactor.TV
-        widthDp >= TELEVISION_MIN_WIDTH_DP -> AppFormFactor.TABLET
+        maxOf(widthDp, deviceSmallestWidthDp) >= TELEVISION_MIN_WIDTH_DP -> AppFormFactor.TABLET
         else -> AppFormFactor.PHONE
     }
     return AppDeviceProfile(formFactor, widthDp, isLowRamDevice, memoryClassMb, uiScale, television)
@@ -215,7 +229,7 @@ fun rememberAppDeviceProfile(): AppDeviceProfile {
     // Mobile users must never enter the ten-foot UI, even after migrating a
     // saved television override or running on hardware advertising Leanback.
     val resolvedPreference = if (BuildConfig.FLAVOR == "mobile") FormFactorPreference.HANDHELD else preference
-    return remember(uiModeType, configuration.screenWidthDp, lowRam, memoryClassMb, uiScale, signals, resolvedPreference) {
+    return remember(uiModeType, configuration.screenWidthDp, configuration.smallestScreenWidthDp, lowRam, memoryClassMb, uiScale, signals, resolvedPreference) {
         resolveAppDeviceProfile(
             uiModeType,
             configuration.screenWidthDp,
@@ -224,6 +238,7 @@ fun rememberAppDeviceProfile(): AppDeviceProfile {
             uiScale,
             signals,
             resolvedPreference,
+            configuration.smallestScreenWidthDp,
         )
     }
 }

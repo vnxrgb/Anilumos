@@ -1,0 +1,264 @@
+name: Tablet UI regression
+on:
+  push:
+    branches: [feature/tablet-polish-current]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tablet-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Build emulator APK and run mobile regression tests
+        run: ./gradlew :app:testMobileDebugUnitTest :app:assembleMobileDebug :app:assembleMobileDebugAndroidTest -PtabletEmulator=true --max-workers=2 --no-configuration-cache --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tablet-emulator-apk
+          path: |
+            app/build/outputs/apk/mobile/debug/*x86_64.apk
+            app/build/outputs/apk/androidTest/mobile/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: tablet-unit-tests
+          path: app/build/reports/tests/
+          if-no-files-found: warn
+  tablet:
+    needs: build
+    name: Tablet ${{ matrix.label }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {label: compact-portrait-light, size: "600x960", font: "1.0", night: "no", theme: LIGHT, reduced: "false"}
+          - {label: compact-portrait-dark, size: "600x960", font: "1.0", night: "yes", theme: DARK, reduced: "false"}
+          - {label: large-landscape-light, size: "1440x960", font: "1.3", night: "no", theme: LIGHT, reduced: "false"}
+          - {label: large-landscape-dark, size: "1440x960", font: "1.3", night: "yes", theme: DARK, reduced: "false"}
+          - {label: medium-portrait-amoled, size: "800x1280", font: "1.0", night: "yes", theme: AMOLED, reduced: "false"}
+          - {label: expanded-landscape-amoled, size: "1280x800", font: "1.0", night: "yes", theme: AMOLED, reduced: "false"}
+          - {label: narrow-resized, size: "400x800", font: "1.3", night: "yes", theme: AMOLED, reduced: "false"}
+          - {label: compact-light-reduced, size: "600x960", font: "1.0", night: "no", theme: LIGHT, reduced: "true"}
+          - {label: large-light-reduced, size: "1440x960", font: "1.3", night: "no", theme: LIGHT, reduced: "true"}
+    env:
+      TABLET_API: "34"
+      TABLET_LABEL: ${{ matrix.label }}
+      TABLET_SIZE: ${{ matrix.size }}
+      TABLET_FONT: ${{ matrix.font }}
+      TABLET_NIGHT: ${{ matrix.night }}
+      TABLET_THEME: ${{ matrix.theme }}
+      TABLET_REDUCED: ${{ matrix.reduced }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: tablet-emulator-apk
+          path: emulator-apk
+      - name: Prepare Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          if [ ! -x "$sdk_tools/sdkmanager" ]; then
+            sdkmanager_path="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -n "$sdkmanager_path"
+            sdk_tools="$(dirname "$sdkmanager_path")"
+          fi
+          test -x "$sdk_tools/sdkmanager"
+          test -x "$sdk_tools/avdmanager"
+          export PATH="$sdk_tools:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$sdk_tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # Emulator libraries are from Ubuntu; unrelated third-party apt feeds can fail independently.
+          apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          test -f /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get "${apt_sources[@]}" update
+          sudo apt-get "${apt_sources[@]}" install -y --no-install-recommends libpulse0 libgl1 libegl1 libnss3 libx11-6 libxcb1 libxcomposite1 libxcursor1 libxi6 libxrandr2 libxrender1 libxtst6 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libdbus-1-3 libfontconfig1 libasound2t64
+          sudo chmod a+rw /dev/kvm
+          "$sdk_tools/sdkmanager" --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' "system-images;android-$TABLET_API;default;x86_64"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          test -x "$qemu"
+          export LD_LIBRARY_PATH="$ANDROID_HOME/emulator/lib64:$ANDROID_HOME/emulator/lib64/qt/lib:${LD_LIBRARY_PATH:-}"
+          ldd "$qemu" | tee "$RUNNER_TEMP/tablet-emulator-libraries.log"
+          if grep -q 'not found' "$RUNNER_TEMP/tablet-emulator-libraries.log"; then
+            echo "::error::Unresolved emulator runtime libraries"
+            exit 1
+          fi
+          "$ANDROID_HOME/emulator/emulator" -version
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          export ANDROID_USER_HOME="$RUNNER_TEMP/tablet-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          avd_dir="$ANDROID_AVD_HOME/tablet-ci.avd"
+          printf 'no\n' | "$sdk_tools/avdmanager" create avd --force --name tablet-ci --package "system-images;android-$TABLET_API;default;x86_64" --path "$avd_dir"
+          test -s "$avd_dir/config.ini"
+          # Set the hardware display size before boot rather than resizing the compositor immediately after launch.
+          sed -i '/^hw.lcd.width=/d; /^hw.lcd.height=/d; /^hw.lcd.density=/d' "$avd_dir/config.ini"
+          boot_size="$TABLET_SIZE"
+          if [ "$TABLET_LABEL" = narrow-resized ]; then boot_size=800x1280; fi
+          printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=160\n' "${boot_size%x*}" "${boot_size#*x}" >> "$avd_dir/config.ini"
+          # Use an absolute AVD pointer, independent of SDK tool home-directory defaults.
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$avd_dir" "$TABLET_API" > "$ANDROID_AVD_HOME/tablet-ci.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$RUNNER_TEMP/tablet-avds.log"
+          grep -Fx tablet-ci "$RUNNER_TEMP/tablet-avds.log"
+      - name: Capture tablet launch and resize regression evidence
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tablet-evidence"
+          out="$RUNNER_TEMP/tablet-evidence"
+          export ANDROID_SERIAL=emulator-5554
+          pkg=com.anilumos.app.debug
+          apk=$(find emulator-apk -name '*x86_64.apk' -print -quit)
+          test -n "$apk"
+          test_apk=$(find emulator-apk -path '*/androidTest/*' -name '*.apk' -print -quit)
+          test -n "$test_apk"
+          pid=""
+          adb_cmd() { timeout -k 5s 45s adb "$@" </dev/null; }
+          stop_emulator() {
+            timeout -k 2s 10s adb logcat -d -t 3000 > "$out/logcat-last.txt" 2>&1 || true
+            if [ -n "$pid" ]; then
+              kill "$pid" 2>/dev/null || true
+              for _ in 1 2 3 4 5; do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 1
+              done
+              kill -9 "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+            fi
+            pid=""
+          }
+          trap stop_emulator EXIT
+          boot() {
+            local label="$1"
+            timeout -k 2s 15s adb start-server || return 1
+            "$ANDROID_HOME/emulator/emulator" -avd tablet-ci -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -no-metrics -memory 3072 -cores 2 < /dev/null > "$out/$label-emulator.log" 2>&1 &
+            pid=$!
+            local deadline=$((SECONDS + 360))
+            until [ "$(timeout -k 2s 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; do
+              kill -0 "$pid" 2>/dev/null || return 1
+              [ "$SECONDS" -lt "$deadline" ] || return 1
+              sleep 5
+            done
+            adb_cmd shell input keyevent 82 || return 1
+            timeout -k 5s 180s adb install -r "$apk" || return 1
+            timeout -k 5s 180s adb install -r "$test_apk" || return 1
+            timeout -k 5s 120s adb shell am instrument -w -r -e class com.anilili.ui.TabletThemeSetupTest -e tabletTheme "$TABLET_THEME" -e tabletReducedEffects "$TABLET_REDUCED" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$out/$label-theme.txt" || return 1
+            grep -F 'OK (1 test)' "$out/$label-theme.txt" || { cat "$out/$label-theme.txt"; return 1; }
+            echo "Configured app theme $TABLET_THEME, reduced effects $TABLET_REDUCED"
+            adb_cmd shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
+            adb_cmd shell settings put system accelerometer_rotation 0 || return 1
+            adb_cmd shell settings put system user_rotation 0 || return 1
+            adb_cmd shell wm density 160 || return 1
+            adb_cmd logcat -c || return 1
+          }
+          capture() {
+            local label="$1" size="$2" font="$3" night="$4"
+            if [ "$label" = narrow-resized ]; then
+              adb_cmd shell am start -W -n "$pkg/com.anilili.MainActivity" || return 1
+              sleep 8
+              adb_cmd shell wm size "$size" || return 1
+            fi
+            adb_cmd shell settings put system font_scale "$font" || return 1
+            adb_cmd shell cmd uimode night "$night" || return 1
+            adb_cmd shell am start -W -n "$pkg/com.anilili.MainActivity" > "$out/$label-launch.txt" || return 1
+            grep -F 'Status: ok' "$out/$label-launch.txt" || return 1
+            # Collect evidence before the previous disconnect window.
+            timeout -k 2s 8s adb shell dumpsys meminfo "$pkg" > "$out/$label-meminfo.txt" 2>&1 || true
+            timeout -k 2s 8s adb shell dumpsys gfxinfo "$pkg" > "$out/$label-gfxinfo.txt" 2>&1 || true
+            timeout -k 2s 8s adb logcat -d -t 1000 > "$out/$label-early-logcat.txt" 2>&1 || true
+            free -m > "$out/$label-host-memory.txt"
+            ps -p "$pid" -o pid,rss,vsz,stat,cmd > "$out/$label-emulator-process.txt" || true
+            sleep 5
+            echo "Checking app process"
+            adb_cmd shell pidof "$pkg" >/dev/null || return 1
+            echo "Capturing screenshot"
+            # Use a device-side screenshot plus pull rather than a long-lived exec-out stream.
+            adb_cmd shell rm -f /data/local/tmp/tablet-regression.png || return 1
+            rm -f "$out/$label.png"
+            if ! adb_cmd shell screencap -p /data/local/tmp/tablet-regression.png || ! adb_cmd pull /data/local/tmp/tablet-regression.png "$out/$label.png"; then
+              echo "::warning::Device-side capture failed; trying bounded exec-out"
+              adb_cmd exec-out screencap -p > "$out/$label.png" || return 1
+            fi
+            python3 -c 'import sys,struct; d=open(sys.argv[1],"rb").read(); assert d[:8]==bytes.fromhex("89504e470d0a1a0a") and d[-8:-4]==b"IEND"; dims=struct.unpack(">II",d[16:24]); assert dims==tuple(map(int,sys.argv[2].split("x"))),dims; print("Screenshot dimensions:",dims)' "$out/$label.png" "$size" || return 1
+            echo "Checking activity and focus"
+            adb_cmd shell dumpsys activity activities > "$out/$label-activity.txt" || return 1
+            adb_cmd shell dumpsys window > "$out/$label-window.txt" || return 1
+            grep -E 'mCurrentFocus|mFocusedApp' "$out/$label-window.txt" > "$out/$label-focus.txt" || return 1
+            grep -F "$pkg" "$out/$label-focus.txt" || return 1
+            adb_cmd logcat -b crash -d > "$out/$label-crashes.txt" || return 1
+            if grep -F "Process: $pkg" "$out/$label-crashes.txt"; then return 2; fi
+            # Keep a sustained liveness check: early capture alone is not a pass.
+            sleep 25
+            adb_cmd shell pidof "$pkg" >/dev/null || return 1
+            adb_cmd logcat -b crash -d > "$out/$label-crashes.txt" || return 1
+            if grep -F "Process: $pkg" "$out/$label-crashes.txt"; then return 2; fi
+            return 0
+          }
+          failures=0
+          label="$TABLET_LABEL"; size="$TABLET_SIZE"; font="$TABLET_FONT"; night="$TABLET_NIGHT"
+          {
+            success=0
+            for attempt in 1 2 3; do
+              echo "::group::$label attempt $attempt"
+              if [ -z "$pid" ] || ! timeout -k 2s 8s adb shell getprop sys.boot_completed | grep -q 1; then
+                stop_emulator
+                timeout -k 2s 10s adb kill-server || true
+                if ! boot "$label-$attempt"; then
+                  echo "::warning::Emulator boot/install failed for $label"
+                  stop_emulator
+                  echo "::endgroup::"
+                  continue
+                fi
+              fi
+              result=0
+              capture "$label" "$size" "$font" "$night" || result=$?
+              if [ "$result" -eq 0 ]; then
+                success=1
+                echo "::endgroup::"
+                break
+              fi
+              echo "::warning::Capture failed for $label (exit $result)"
+              timeout -k 2s 10s adb logcat -d -t 3000 > "$out/$label-$attempt-logcat.txt" 2>&1 || true
+              stop_emulator
+              echo "::endgroup::"
+              # Do not retry confirmed application crashes.
+              if [ "$result" -eq 2 ]; then break; fi
+            done
+            if [ "$success" -ne 1 ]; then
+              failures=$((failures + 1))
+              echo "::error::Tablet configuration failed: $label"
+            fi
+            printf '%s %s\n' "$label" "$success" >> "$out/results.txt"
+          }
+          test "$(wc -l < "$out/results.txt")" -eq 1
+          test "$failures" -eq 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: tablet-regression-${{ matrix.label }}
+          path: |
+            ${{ runner.temp }}/tablet-evidence/
+            ${{ runner.temp }}/tablet-emulator-libraries.log
+          if-no-files-found: warn
+          retention-days: 7
