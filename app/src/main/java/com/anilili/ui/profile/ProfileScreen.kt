@@ -302,7 +302,7 @@ fun ProfileScreen(
     val history by LibraryStore.history.collectAsState()
     val localActivity by WatchActivityStore.days.collectAsState()
     var wrappedOpen by rememberSaveable { mutableStateOf(false) }
-    if (wrappedOpen && !device.isTv) {
+    if (wrappedOpen) {
         AnimeWrappedScreen(localActivity, history, onBack = { wrappedOpen = false })
         return
     }
@@ -786,6 +786,7 @@ fun ProfileScreen(
                                     Text("Open ›", color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
+                        }
                             item(key = "anilumos-wrapped") {
                                 val stats = wrappedStats(localActivity, LocalDate.now())
                                 val artwork = history.firstOrNull { !it.fromRemote && !it.cover.isNullOrBlank() }?.cover
@@ -796,7 +797,6 @@ fun ProfileScreen(
                                     modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
                                 )
                             }
-                        }
                         if (!device.isTv && listOf("Weekend Queue", "Comfort Rewatches", "Movie Night")
                                 .any { starter -> customLists.none { it.name.equals(starter, ignoreCase = true) } }) {
                             item(key = "anilumos-collection-starters") {
