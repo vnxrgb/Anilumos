@@ -580,7 +580,7 @@ private fun HomeContent(
         // read across, so the card only has to be legible, not to tile. The grid an expanded rail
         // opens is what the column count is for, and it comes from the profile so Home lands on the
         // same poster grid Search and Browse use instead of inventing a second one.
-        val columns = if (device.isTv) 7 else device.homePosterColumns(available, gridSpacing)
+        val columns = device.homePosterColumns(available, gridSpacing)
         val cardWidth = if (device.isTv) {
             device.posterWidth
         } else {
@@ -896,8 +896,8 @@ private fun HeroPager(
         else -> 378.dp
     }
     if (device.isTv) {
-        LaunchedEffect(heroIds, safeTvPage, tvHeroHasFocus) {
-            if (items.size <= 1 || tvHeroHasFocus) return@LaunchedEffect
+        LaunchedEffect(heroIds, safeTvPage, tvHeroHasFocus, device.useLowCostTvEffects) {
+            if (items.size <= 1 || tvHeroHasFocus || device.useLowCostTvEffects) return@LaunchedEffect
             delay(HERO_AUTO_ADVANCE_MS)
             tvPage = nextHeroPage(safeTvPage, items.size)
         }
