@@ -69,8 +69,8 @@ android {
 
     defaultConfig {
         applicationId = "com.anilumos.app"
-        // Fire OS 5 devices (including the 1st/2nd-gen Fire TV Sticks) report API 22.
-        minSdk = 22
+        // Compose 1.10 requires API 23; Fire OS 5 (API 22) is no longer supported.
+        minSdk = 23
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
@@ -149,7 +149,7 @@ android {
     flavorDimensions += "form"
     productFlavors {
         create("mobile") {
-            // Manga engine requires Android 8.0 or newer; TV retains its original minimum.
+            // Manga engine requires Android 8.0 or newer; TV uses the API 23 baseline.
             minSdk = 26
             dimension = "form"
             isDefault = true
