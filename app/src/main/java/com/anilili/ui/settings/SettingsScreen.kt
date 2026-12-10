@@ -4100,6 +4100,7 @@ private fun TvSettingsTwoPane(
         return
     }
     // One requester per category, so Left out of the open section can land on that section's row.
+    val device = LocalAppDeviceProfile.current
     val railRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val openRequester = openSection?.id?.let { id -> railRequesters.getOrPut(id) { FocusRequester() } }
     Row(
@@ -4113,7 +4114,7 @@ private fun TvSettingsTwoPane(
     ) {
         Column(
             modifier = Modifier
-                .width(TV_SETTINGS_RAIL_WIDTH)
+                .width(TV_SETTINGS_RAIL_WIDTH.coerceAtMost((device.widthDp * 0.30f / device.uiScale.coerceAtLeast(1f)).dp))
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 // Left out of a section returns to that section's row. Left alone, Compose's search
