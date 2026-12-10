@@ -1000,14 +1000,14 @@ private fun ProfileHero(
             ) {
                 SignInOptionRow(
                     title = "Continue with AniList",
-                    subtitle = "Sync with anilist.co",
+                    subtitle = if (device.isTv) "Sign in manually using the TV keyboard" else "Sync with anilist.co",
                     onClick = { onLogin(AccountService.ANILIST) },
                     emphasized = true,
                     badge = { ServiceLogo(R.drawable.ic_brand_anilist) },
                 )
                 SignInOptionRow(
                     title = "Continue with MyAnimeList",
-                    subtitle = "Sync with myanimelist.net",
+                    subtitle = if (device.isTv) "Sign in manually using the TV keyboard" else "Sync with myanimelist.net",
                     onClick = { onLogin(AccountService.MAL) },
                     badge = { ServiceLogo(R.drawable.ic_brand_mal) },
                 )
@@ -1018,7 +1018,7 @@ private fun ProfileHero(
                 SignInOptionRow(
                     title = if (device.isTv) "Sign in from my phone" else "Link a TV",
                     subtitle = if (device.isTv) {
-                        "Skip typing with the remote"
+                        "Scan a QR code with your phone (recommended)"
                     } else {
                         "Sign your TV in from this phone"
                     },
