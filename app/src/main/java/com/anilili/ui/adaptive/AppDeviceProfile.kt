@@ -119,10 +119,10 @@ data class AppDeviceProfile(
         }
 
     /** Fit expanded Home posters within the actual content width on tablets, including
-     * landscape split-screen windows. Other form factors keep their existing columns.
+     * landscape split-screen windows. TV also fits its actual content width; phones retain their existing columns.
      */
     fun homePosterColumns(availableWidth: Dp, spacing: Dp): Int {
-        if (!isTablet) return posterColumns
+        if (!isTablet && !isTv) return posterColumns
         val fitting = ((availableWidth.value + spacing.value) / (gridMinWidth.value + spacing.value)).toInt()
         return minOf(posterColumns, fitting.coerceAtLeast(2))
     }
