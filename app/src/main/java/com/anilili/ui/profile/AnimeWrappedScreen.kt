@@ -11,6 +11,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.anilili.ui.adaptive.focusHighlight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -206,6 +210,9 @@ internal fun AnimeWrappedScreen(days: Map<Long, Int>, history: List<HistoryEntry
             }) { Text("Share image") } },
             dismissButton = { TextButton(onClick = { shareOpen = false }) { Text("Cancel") } })
     }
+    val recapList = rememberLazyListState()
+    val recapFocus = remember { FocusRequester() }
+    LaunchedEffect(device.isTv) { if (device.isTv) runCatching { recapFocus.requestFocus() } }
     Column(Modifier.fillMaxSize().glassAtmosphere()) {
         PageTitleBar(title = "Wrapped", subtitle = "${stats.year} · AniLumos",
             leading = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
@@ -215,7 +222,21 @@ internal fun AnimeWrappedScreen(days: Map<Long, Int>, history: List<HistoryEntry
                     else Icon(Icons.Default.Share, contentDescription = "Share recap image")
                 }
             })
-        LazyColumn(modifier = Modifier.widthIn(max = 1000.dp).fillMaxWidth().align(Alignment.CenterHorizontally).then(if (device.isTv) Modifier.focusable() else Modifier), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding,
+        LazyColumn(modifier = Modifier.widthIn(max = 1000.dp).fillMaxWidth().align(Alignment.CenterHorizontally).then(if (device.isTv) Modifier.focusRequester(recapFocus).onPreviewKeyEvent { event ->
+            val key = event.nativeKeyEvent
+            val direction = when (key.keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> 1
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> -1
+                else -> 0
+            }
+            if (direction == 0) false else {
+                if (key.action == android.view.KeyEvent.ACTION_DOWN) scope.launch {
+                    val count = recapList.layoutInfo.totalItemsCount
+                    if (count > 0) recapList.animateScrollToItem((recapList.firstVisibleItemIndex + direction).coerceIn(0, count - 1))
+                }
+                true
+            }
+        }.focusable() else Modifier), state = recapList, contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding,
             top = 8.dp, bottom = LocalAppChromeBottomInset.current + 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
