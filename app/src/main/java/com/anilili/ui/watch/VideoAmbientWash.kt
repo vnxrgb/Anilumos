@@ -84,6 +84,8 @@ internal fun NativeVideoAmbientSampler(
     active: Boolean,
     onPalette: (VideoAmbientPalette) -> Unit,
 ) {
+    val device = com.anilili.ui.adaptive.LocalAppDeviceProfile.current
+    val sampleInterval = if (device.isTv) 250L else 125L
     val currentCallback by rememberUpdatedState(onPalette)
     val context = LocalContext.current
     // Hardware capability does not change while this composable is mounted.
@@ -91,8 +93,8 @@ internal fun NativeVideoAmbientSampler(
         (context.getSystemService(Context.ACTIVITY_SERVICE)
             as? ActivityManager)?.isLowRamDevice == true
     }
-    LaunchedEffect(playerView, active, lowMemoryDevice) {
-        if (!active || lowMemoryDevice || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
+    LaunchedEffect(playerView, active, lowMemoryDevice, sampleInterval, device.useLowCostTvEffects) {
+        if (!active || lowMemoryDevice || device.useLowCostTvEffects || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
         val surface = playerView?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
         val handler = Handler(Looper.getMainLooper())
         val spatialRenderer = MorpheAmbientRenderer()
@@ -167,7 +169,7 @@ internal fun NativeVideoAmbientSampler(
             // GPU crossfades avoids the visibly stepped 260ms bitmap replacement.
             // The renderer skips unchanged frames and low-memory devices opt out.
             // All CPU bitmap work now runs off main; no extra video decoder is used.
-            delay(125L)
+            delay(sampleInterval)
         }
     }
 }
