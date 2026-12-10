@@ -22,11 +22,13 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
       - name: Build emulator APK and run mobile regression tests
-        run: ./gradlew :app:testMobileDebugUnitTest :app:assembleMobileDebug -PtabletEmulator=true --max-workers=2 --no-configuration-cache --console=plain
+        run: ./gradlew :app:testMobileDebugUnitTest :app:assembleMobileDebug :app:assembleMobileDebugAndroidTest -PtabletEmulator=true --max-workers=2 --no-configuration-cache --console=plain
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: tablet-emulator-apk
-          path: app/build/outputs/apk/mobile/debug/*x86_64.apk
+          path: |
+            app/build/outputs/apk/mobile/debug/*x86_64.apk
+            app/build/outputs/apk/androidTest/mobile/debug/*.apk
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -45,17 +47,23 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - {label: compact-portrait, size: "600x960", font: "1.0", night: "no"}
-          - {label: medium-portrait, size: "800x1280", font: "1.0", night: "yes"}
-          - {label: expanded-landscape, size: "1280x800", font: "1.0", night: "yes"}
-          - {label: large-landscape, size: "1440x960", font: "1.3", night: "no"}
-          - {label: narrow-resized, size: "400x800", font: "1.3", night: "yes"}
+          - {label: compact-portrait-light, size: "600x960", font: "1.0", night: "no", theme: LIGHT, reduced: "false"}
+          - {label: compact-portrait-dark, size: "600x960", font: "1.0", night: "yes", theme: DARK, reduced: "false"}
+          - {label: large-landscape-light, size: "1440x960", font: "1.3", night: "no", theme: LIGHT, reduced: "false"}
+          - {label: large-landscape-dark, size: "1440x960", font: "1.3", night: "yes", theme: DARK, reduced: "false"}
+          - {label: medium-portrait-amoled, size: "800x1280", font: "1.0", night: "yes", theme: AMOLED, reduced: "false"}
+          - {label: expanded-landscape-amoled, size: "1280x800", font: "1.0", night: "yes", theme: AMOLED, reduced: "false"}
+          - {label: narrow-resized, size: "400x800", font: "1.3", night: "yes", theme: AMOLED, reduced: "false"}
+          - {label: compact-light-reduced, size: "600x960", font: "1.0", night: "no", theme: LIGHT, reduced: "true"}
+          - {label: large-light-reduced, size: "1440x960", font: "1.3", night: "no", theme: LIGHT, reduced: "true"}
     env:
       TABLET_API: "34"
       TABLET_LABEL: ${{ matrix.label }}
       TABLET_SIZE: ${{ matrix.size }}
       TABLET_FONT: ${{ matrix.font }}
       TABLET_NIGHT: ${{ matrix.night }}
+      TABLET_THEME: ${{ matrix.theme }}
+      TABLET_REDUCED: ${{ matrix.reduced }}
     steps:
       - uses: actions/download-artifact@v5
         with:
@@ -123,6 +131,8 @@ jobs:
           pkg=com.anilumos.app.debug
           apk=$(find emulator-apk -name '*x86_64.apk' -print -quit)
           test -n "$apk"
+          test_apk=$(find emulator-apk -path '*/androidTest/*' -name '*.apk' -print -quit)
+          test -n "$test_apk"
           pid=""
           adb_cmd() { timeout -k 5s 45s adb "$@" </dev/null; }
           stop_emulator() {
@@ -152,6 +162,10 @@ jobs:
             done
             adb_cmd shell input keyevent 82 || return 1
             timeout -k 5s 180s adb install -r "$apk" || return 1
+            timeout -k 5s 180s adb install -r "$test_apk" || return 1
+            timeout -k 5s 120s adb shell am instrument -w -r -e class com.anilili.ui.TabletThemeSetupTest -e tabletTheme "$TABLET_THEME" -e tabletReducedEffects "$TABLET_REDUCED" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" > "$out/$label-theme.txt" || return 1
+            grep -F 'OK (1 test)' "$out/$label-theme.txt" || { cat "$out/$label-theme.txt"; return 1; }
+            echo "Configured app theme $TABLET_THEME, reduced effects $TABLET_REDUCED"
             adb_cmd shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
             adb_cmd shell settings put system accelerometer_rotation 0 || return 1
             adb_cmd shell settings put system user_rotation 0 || return 1
@@ -169,7 +183,13 @@ jobs:
             adb_cmd shell cmd uimode night "$night" || return 1
             adb_cmd shell am start -W -n "$pkg/com.anilili.MainActivity" > "$out/$label-launch.txt" || return 1
             grep -F 'Status: ok' "$out/$label-launch.txt" || return 1
-            sleep 15
+            # Collect evidence before the previous disconnect window.
+            timeout -k 2s 8s adb shell dumpsys meminfo "$pkg" > "$out/$label-meminfo.txt" 2>&1 || true
+            timeout -k 2s 8s adb shell dumpsys gfxinfo "$pkg" > "$out/$label-gfxinfo.txt" 2>&1 || true
+            timeout -k 2s 8s adb logcat -d -t 1000 > "$out/$label-early-logcat.txt" 2>&1 || true
+            free -m > "$out/$label-host-memory.txt"
+            ps -p "$pid" -o pid,rss,vsz,stat,cmd > "$out/$label-emulator-process.txt" || true
+            sleep 5
             echo "Checking app process"
             adb_cmd shell pidof "$pkg" >/dev/null || return 1
             echo "Capturing screenshot"
@@ -186,6 +206,11 @@ jobs:
             adb_cmd shell dumpsys window > "$out/$label-window.txt" || return 1
             grep -E 'mCurrentFocus|mFocusedApp' "$out/$label-window.txt" > "$out/$label-focus.txt" || return 1
             grep -F "$pkg" "$out/$label-focus.txt" || return 1
+            adb_cmd logcat -b crash -d > "$out/$label-crashes.txt" || return 1
+            if grep -F "Process: $pkg" "$out/$label-crashes.txt"; then return 2; fi
+            # Keep a sustained liveness check: early capture alone is not a pass.
+            sleep 25
+            adb_cmd shell pidof "$pkg" >/dev/null || return 1
             adb_cmd logcat -b crash -d > "$out/$label-crashes.txt" || return 1
             if grep -F "Process: $pkg" "$out/$label-crashes.txt"; then return 2; fi
             return 0
