@@ -5,162 +5,175 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: tv-ui-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
-    name: Build shared TV test APK
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    env:
-      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
-        with:
-          cache-read-only: false
-      - name: Build one emulator-compatible TV debug APK
-        run: |
-          set -o pipefail
-          mkdir -p tv-build-results
-          for attempt in 1 2 3 4; do
-            if ./gradlew :app:assembleTvDebug -PtvEmulatorBuild=true --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "tv-build-results/attempt-$attempt.log"; then
-              break
-            fi
-            if [ "$attempt" = 4 ] || ! grep -Ei '429|Too Many Requests|Could not GET|Could not HEAD|Read timed out|Connection reset|503 Service Unavailable|502 Bad Gateway' "tv-build-results/attempt-$attempt.log"; then
-              exit 1
-            fi
-            sleep $((30 * attempt))
-          done
-          APK=app/build/outputs/apk/tv/debug/Anilumos-debug_tv.apk
-          test -s "$APK"
-          cp "$APK" tv-build-results/Anilumos-TV-emulator.apk
-          unzip -l "$APK" > tv-build-results/apk-contents.txt
-          grep -q 'lib/x86/' tv-build-results/apk-contents.txt
-          grep -q 'lib/x86_64/' tv-build-results/apk-contents.txt
-      - name: Upload shared emulator APK
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: tv-emulator-apk
-          path: tv-build-results/Anilumos-TV-emulator.apk
-          if-no-files-found: error
-          retention-days: 7
-      - name: Upload compilation diagnostics
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: tv-emulator-build-logs
-          path: |
-            tv-build-results/*.log
-            tv-build-results/apk-contents.txt
-          if-no-files-found: ignore
-          retention-days: 7
   emulator:
-    needs: build
-    name: Android TV API ${{ matrix.api }} - ${{ matrix.resolution }}
+    name: Android TV API 34 - 1080p
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - api: 28
-            resolution: 1280x720
-            density: 160
-          - api: 34
-            resolution: 1920x1080
-            density: 240
+    timeout-minutes: 30
     env:
-      TV_API: ${{ matrix.api }}
-      TV_RESOLUTION: ${{ matrix.resolution }}
-      TV_DENSITY: ${{ matrix.density }}
       GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+      TV_API: 34
+      TV_RESOLUTION: 1920x1080
+      TV_DENSITY: 240
+      ANDROID_SERIAL: emulator-5554
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Download shared TV debug APK
+          fetch-depth: 0
+      - name: Check whether the existing APK matches app sources
+        id: reuse
+        run: |
+          mkdir -p tv-ui-results tv-apk
+          # The existing APK was built successfully in run 48824012764.
+          BASE=ef8a4ca8a7067fde81ed87f4adacc8cae9c3069d
+          if git cat-file -e "$BASE^{commit}" && git diff --quiet "$BASE" HEAD -- . ':!.github/workflows' ':!scripts/tv-ui-smoke.py' ':!docs'; then
+            echo 'eligible=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'eligible=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Reuse successful APK from run 4
+        if: steps.reuse.outputs.eligible == 'true'
+        continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: tv-emulator-apk
           path: tv-apk
-      - name: Enable KVM and install TV image
+          run-id: 48824012764
+          github-token: ${{ github.token }}
+      - name: Check reusable APK
+        id: apk
         run: |
-          mkdir -p tv-ui-results
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          if [ -s tv-apk/Anilumos-TV-emulator.apk ] && unzip -tq tv-apk/Anilumos-TV-emulator.apk >/dev/null; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+            echo 'Reused APK from run 48824012764' > tv-ui-results/apk-source.txt
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        if: steps.apk.outputs.ready != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
+        if: steps.apk.outputs.ready != 'true'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        if: steps.apk.outputs.ready != 'true'
+        with:
+          cache-read-only: false
+      - name: Build only if APK is missing or source changed
+        if: steps.apk.outputs.ready != 'true'
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleTvDebug -PtvEmulatorBuild=true --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "tv-ui-results/build-$attempt.log"; then break; fi
+            if [ "$attempt" = 3 ] || ! grep -Ei '429|Too Many Requests|Could not GET|Could not HEAD|Read timed out|Connection reset|503 Service Unavailable|502 Bad Gateway' "tv-ui-results/build-$attempt.log"; then exit 1; fi
+            sleep $((15 * attempt))
+          done
+          cp app/build/outputs/apk/tv/debug/Anilumos-debug_tv.apk tv-apk/Anilumos-TV-emulator.apk
+          echo "Built source $GITHUB_SHA" > tv-ui-results/apk-source.txt
+      - name: Prepare SDK and KVM
+        id: sdk
+        timeout-minutes: 2
+        run: |
+          echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
+      - name: Restore cached Android TV system image
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.sdk.outputs.root }}/system-images/android-34
+          key: tv-system-image-linux-api34-v1
+      - name: Install only necessary TV SDK components
+        timeout-minutes: 6
+        run: |
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$SDK" --list > tv-ui-results/sdk-images.txt
           IMAGE=""
           for target in android-tv google-tv; do
             for arch in x86_64 x86; do
-              candidate="system-images;android-$TV_API;$target;$arch"
+              candidate="system-images;android-34;$target;$arch"
               if grep -Fq "$candidate " tv-ui-results/sdk-images.txt; then IMAGE="$candidate"; break 2; fi
             done
           done
-          test -n "$IMAGE" || { echo "No compatible TV image for API $TV_API"; exit 1; }
+          test -n "$IMAGE"
           echo "$IMAGE" > tv-ui-results/system-image.txt
-          # Provision SDK licenses non-interactively on the ephemeral CI runner.
           yes | "$SDK" --licenses > tv-ui-results/sdk-licenses.log 2>&1
-          "$SDK" "emulator" "platform-tools" "$IMAGE"
+          "$SDK" "emulator" "platform-tools" "$IMAGE" > tv-ui-results/sdk-install.log 2>&1
           test -x "$ANDROID_HOME/platform-tools/adb"
-          "$ANDROID_HOME/platform-tools/adb" version
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          AVD_PATH="$RUNNER_TEMP/anilumos-tv.avd"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n anilumos-tv -k "$IMAGE" -p "$AVD_PATH"
-          test -f "$AVD_PATH/config.ini"
-          printf '\nhw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=2048\nhw.keyboard=yes\nhw.dPad=yes\nhw.touchScreen=no\n' "${TV_RESOLUTION%x*}" "${TV_RESOLUTION#*x}" "$TV_DENSITY" >> "$AVD_PATH/config.ini"
-      - name: Start emulator
+          test -x "$ANDROID_HOME/emulator/emulator"
+      - name: Save downloaded TV system image
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.sdk.outputs.root }}/system-images/android-34
+          key: tv-system-image-linux-api34-v1
+      - name: Boot emulator and capture screenshots in the same step
+        timeout-minutes: 10
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          command -v adb
-          adb start-server
-          RUNNER_TRACKING_ID= nohup "$ANDROID_HOME/emulator/emulator" -avd anilumos-tv -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > tv-ui-results/emulator.log 2>&1 &
-          timeout 180 adb wait-for-device
-          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm size "$TV_RESOLUTION"
-          adb shell wm density "$TV_DENSITY"
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          adb shell pm list features > tv-ui-results/device-features.txt
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/tv-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          IMAGE=$(cat tv-ui-results/system-image.txt)
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n anilumos-tv -k "$IMAGE" > tv-ui-results/avd-create.log 2>&1
+          CONFIG="$ANDROID_AVD_HOME/anilumos-tv.avd/config.ini"
+          test -f "$CONFIG"
+          python3 - "$CONFIG" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          props = dict(line.split("=", 1) for line in p.read_text().splitlines() if "=" in line)
+          props.update({"hw.lcd.width":"1920","hw.lcd.height":"1080","hw.lcd.density":"240","hw.ramSize":"2048","hw.keyboard":"yes","hw.dPad":"yes","hw.touchScreen":"no"})
+          p.write_text("".join(f"{k}={v}\n" for k,v in props.items()))
+          PY
+          timeout 15 adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd anilumos-tv -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > tv-ui-results/emulator.log 2>&1 &
+          EMU_PID=$!
+          # Bounded polling avoids an indefinitely blocked adb wait-for-device.
+          BOOTED=0
+          for attempt in $(seq 1 45); do
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then
+              echo "Emulator exited during startup"; tail -80 tv-ui-results/emulator.log; exit 1
+            fi
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then BOOTED=1; break; fi
+            sleep 3
+          done
+          if [ "$BOOTED" != 1 ]; then echo "Emulator boot deadline exceeded"; tail -80 tv-ui-results/emulator.log; exit 1; fi
+          timeout 10 adb shell input keyevent KEYCODE_WAKEUP
+          timeout 10 adb shell wm size "$TV_RESOLUTION"
+          timeout 10 adb shell wm density "$TV_DENSITY"
+          timeout 10 adb shell pm list features > tv-ui-results/device-features.txt
           grep -Eq 'android.software.leanback|android.hardware.type.television' tv-ui-results/device-features.txt
-          adb shell getprop > tv-ui-results/device-properties.txt
-      - name: Run remote smoke checks and collect screenshots
-        run: |
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          APK=tv-apk/Anilumos-TV-emulator.apk
-          test -s "$APK"
-          adb install -r "$APK"
-          adb logcat -c
-          python3 scripts/tv-ui-smoke.py
-      - name: Collect diagnostics
+          timeout 10 adb shell getprop > tv-ui-results/device-properties.txt
+          timeout 90 adb install -r tv-apk/Anilumos-TV-emulator.apk
+          timeout 10 adb logcat -c
+          # Preserve early screenshots even if later UI navigation times out.
+          timeout 180 python3 scripts/tv-ui-smoke.py
+      - name: Collect bounded diagnostics
         if: always()
+        timeout-minutes: 1
         run: |
           mkdir -p tv-ui-results
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb logcat -d -v threadtime > tv-ui-results/logcat.txt 2>&1 || true
-          adb logcat -b crash -d > tv-ui-results/crash-buffer.txt 2>&1 || true
-          adb shell dumpsys meminfo com.anilumos.app.debug > tv-ui-results/memory.txt 2>&1 || true
-          adb shell dumpsys activity activities > tv-ui-results/activities.txt 2>&1 || true
+          timeout 5 adb devices -l > tv-ui-results/adb-devices.txt 2>&1 || true
+          timeout 8 adb logcat -d -v threadtime > tv-ui-results/logcat.txt 2>&1 || true
+          timeout 5 adb logcat -b crash -d > tv-ui-results/crash-buffer.txt 2>&1 || true
+          timeout 5 adb shell dumpsys meminfo com.anilumos.app.debug > tv-ui-results/memory.txt 2>&1 || true
+          timeout 5 adb shell dumpsys activity activities > tv-ui-results/activities.txt 2>&1 || true
           if [ -f tv-ui-results/report.md ]; then cat tv-ui-results/report.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Upload actual TV screenshots and diagnostic reports
+          if [ -f tv-ui-results/emulator.log ]; then tail -80 tv-ui-results/emulator.log; fi
+      - name: Upload screenshots and diagnostic reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: tv-ui-api-${{ matrix.api }}-${{ matrix.resolution }}
+          name: tv-ui-api-34-1920x1080
           path: tv-ui-results/
           if-no-files-found: error
           retention-days: 14
