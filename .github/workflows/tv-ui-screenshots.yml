@@ -1,0 +1,103 @@
+name: TV UI screenshots and smoke tests
+on:
+  push:
+    branches: [feature/tv-compat-current]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tv-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  emulator:
+    name: Android TV API ${{ matrix.api }} - ${{ matrix.resolution }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 28
+            resolution: 1280x720
+            density: 160
+          - api: 34
+            resolution: 1920x1080
+            density: 240
+    env:
+      TV_API: ${{ matrix.api }}
+      TV_RESOLUTION: ${{ matrix.resolution }}
+      TV_DENSITY: ${{ matrix.density }}
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-read-only: true
+      - name: Build TV debug APK
+        run: ./gradlew :app:assembleTvDebug --max-workers=2 --no-configuration-cache --console=plain
+      - name: Enable KVM and install TV image
+        run: |
+          mkdir -p tv-ui-results
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDK" --list > tv-ui-results/sdk-images.txt
+          IMAGE=""
+          for target in android-tv google-tv; do
+            for arch in x86 x86_64; do
+              candidate="system-images;android-$TV_API;$target;$arch"
+              if grep -Fq "$candidate " tv-ui-results/sdk-images.txt; then IMAGE="$candidate"; break 2; fi
+            done
+          done
+          test -n "$IMAGE" || { echo "No compatible TV image for API $TV_API"; exit 1; }
+          echo "$IMAGE" > tv-ui-results/system-image.txt
+          "$SDK" "emulator" "platform-tools" "$IMAGE"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n anilumos-tv -k "$IMAGE"
+          printf '\nhw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=2048\nhw.keyboard=yes\nhw.dPad=yes\nhw.touchScreen=no\n' "${TV_RESOLUTION%x*}" "${TV_RESOLUTION#*x}" "$TV_DENSITY" >> "$HOME/.android/avd/anilumos-tv.avd/config.ini"
+      - name: Start emulator
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd anilumos-tv -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > tv-ui-results/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm size "$TV_RESOLUTION"
+          adb shell wm density "$TV_DENSITY"
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell pm list features > tv-ui-results/device-features.txt
+          grep -Eq 'android.software.leanback|android.hardware.type.television' tv-ui-results/device-features.txt
+          adb shell getprop > tv-ui-results/device-properties.txt
+      - name: Run remote smoke checks and collect screenshots
+        run: |
+          APK=$(find app/build/outputs/apk/tv/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          adb install -r "$APK"
+          adb logcat -c
+          python3 scripts/tv-ui-smoke.py
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p tv-ui-results
+          adb logcat -d -v threadtime > tv-ui-results/logcat.txt 2>&1 || true
+          adb logcat -b crash -d > tv-ui-results/crash-buffer.txt 2>&1 || true
+          adb shell dumpsys meminfo com.anilumos.app.debug > tv-ui-results/memory.txt 2>&1 || true
+          adb shell dumpsys activity activities > tv-ui-results/activities.txt 2>&1 || true
+          if [ -f tv-ui-results/report.md ]; then cat tv-ui-results/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload actual TV screenshots and diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tv-ui-api-${{ matrix.api }}-${{ matrix.resolution }}
+          path: tv-ui-results/
+          if-no-files-found: error
+          retention-days: 14

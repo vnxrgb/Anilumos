@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Bounded, real-device TV smoke probe. Missing targets are reported, never assumed passed."""
+import pathlib
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+OUT = pathlib.Path("tv-ui-results")
+OUT.mkdir(exist_ok=True)
+PACKAGE = "com.anilumos.app.debug"
+COMPONENT = PACKAGE + "/com.anilili.MainActivity"
+rows = []
+counter = 0
+
+def adb(*args, timeout=25, check=True):
+    result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    if check and result.returncode:
+        raise RuntimeError(result.stderr.decode(errors="replace"))
+    return result.stdout
+
+def key(name, delay=.45):
+    adb("shell", "input", "keyevent", "KEYCODE_" + name)
+    time.sleep(delay)
+
+def tree():
+    adb("shell", "uiautomator", "dump", "/sdcard/anilumos-ui.xml", timeout=18)
+    return ET.fromstring(adb("exec-out", "cat", "/sdcard/anilumos-ui.xml"))
+
+def snapshot(name, wait=1):
+    global counter
+    time.sleep(wait)
+    counter += 1
+    stem = OUT / ("%02d-%s" % (counter, name))
+    png = adb("exec-out", "screencap", "-p")
+    if not png.startswith(b"\x89PNG"):
+        raise RuntimeError("Invalid screencap")
+    stem.with_suffix(".png").write_bytes(png)
+    try:
+        root = tree()
+        stem.with_suffix(".xml").write_bytes(ET.tostring(root, encoding="utf-8"))
+        return root
+    except Exception as exc:
+        stem.with_suffix(".txt").write_text(str(exc))
+        return ET.Element("hierarchy")
+
+def label(node):
+    return (node.get("text", "") + " " + node.get("content-desc", "")).strip()
+
+def matches(node, target):
+    return bool(re.search(target, label(node), re.I))
+
+def contains(root, target):
+    return any(matches(n, target) for n in root.iter("node"))
+
+def focus_label(root):
+    return " | ".join(label(n) for n in root.iter("node") if n.get("focused") == "true")
+
+def record(name, status, detail):
+    rows.append((name, status, detail.replace("|", "/").replace("\n", " ")[:220]))
+    print(name, status, detail, flush=True)
+
+def select(target, max_moves=10, tap_fallback=False):
+    """Attempt real D-pad selection first; fallback is explicitly recorded as touch."""
+    root = tree()
+    for direction in ["DOWN", "RIGHT", "UP", "LEFT"]:
+        for _ in range(max_moves // 4 + 1):
+            focused = [n for n in root.iter("node") if n.get("focused") == "true"]
+            if any(matches(n, target) or contains(n, target) for n in focused):
+                key("DPAD_CENTER")
+                return "D-pad"
+            key("DPAD_" + direction)
+            root = tree()
+    if tap_fallback:
+        for n in root.iter("node"):
+            if matches(n, target):
+                bounds = list(map(int, re.findall(r"\d+", n.get("bounds", ""))))
+                if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+                    adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
+                    time.sleep(1)
+                    return "touch fallback (not a D-pad pass)"
+    return None
+
+def alive():
+    return bool(adb("shell", "pidof", PACKAGE, check=False).strip())
+
+def foreground():
+    state = adb("shell", "dumpsys", "activity", "activities", check=False).decode(errors="replace")
+    return any(PACKAGE in line for line in state.splitlines() if "ResumedActivity" in line or "topResumedActivity" in line)
+
+def launch():
+    adb("shell", "am", "start", "-W", "-n", COMPONENT)
+    time.sleep(5)
+
+def reach(target, name, expected=None):
+    mode = select(target, tap_fallback=True)
+    root = snapshot(name)
+    ok = bool(mode and (not expected or contains(root, expected)))
+    record(name, "REACHED" if ok else "NOT VERIFIED", (mode or "target not reachable") + "; focused: " + focus_label(root))
+    return ok
+
+def main():
+    launch()
+    start = snapshot("startup")
+    record("Launch", "PASS" if alive() and foreground() else "FAIL", "Process and foreground activity checked")
+    if not alive():
+        return
+    if contains(start, "who.s watching|your name|welcome"):
+        # A synthetic name only. Capture the keyboard with text still visible, before dismissing.
+        key("DPAD_CENTER", 1)
+        adb("shell", "input", "text", "TVSmoke")
+        snapshot("setup-keyboard", 1)
+        record("Keyboard visibility", "REVIEW", "Inspect screenshot; no assertion of visual overlap")
+        key("BACK")
+        if not reach(r"^Next$", "setup-next", "pick a picture"):
+            # IME Done may have advanced the wizard already.
+            snapshot("setup-after-next")
+        if contains(tree(), "pick a picture"):
+            reach(r"TVSmoke", "setup-avatar", "lock your profile|optional")
+        if contains(tree(), "lock your profile|optional"):
+            reach(r"^Skip$", "setup-pin-skip")
+        if contains(tree(), "Use my phone|Sign in with AniList|Skip for now"):
+            if reach("Use my phone", "qr-pairing", "scan|pairing|sign in from"):
+                record("QR", "REVIEW", "Actual pairing screen captured; no phone authorization attempted")
+                key("BACK")
+            # Open manual login without entering any account credentials.
+            if contains(tree(), "Sign in with AniList"):
+                mode = select("Sign in with AniList", tap_fallback=True)
+                snapshot("manual-anilist", 6)
+                record("Manual login launch", "PASS" if mode and alive() and foreground() else "NOT VERIFIED", (mode or "unreached") + "; no credentials used")
+                if not alive():
+                    return
+                key("BACK")
+            if contains(tree(), "Skip for now"):
+                reach("Skip for now", "setup-complete")
+    launch()
+    root = snapshot("home", 8)
+    record("Home", "REVIEW", "Actual frame; verify spotlight, content and theme")
+    for i in range(3):
+        key("DPAD_DOWN", .8)
+        root = snapshot("home-down-%d" % (i+1), .5)
+        record("D-pad down %d" % (i+1), "OBSERVED", focus_label(root) or "focus unavailable in hierarchy")
+    if contains(root, "Top 10 Trending Anime"):
+        record("Ranked rail", "REVIEW", "Heading detected; inspect rank screenshots")
+    else:
+        record("Ranked rail", "NOT VERIFIED", "No matching label in captured hierarchy")
+    # Open a focused anime card if one is present, otherwise do not invent a Details pass.
+    focused = [n for n in root.iter("node") if n.get("focused") == "true"]
+    if any(re.search("open|anime|episode", label(n), re.I) for n in focused):
+        key("DPAD_CENTER", 4)
+        details = snapshot("anime-details")
+        record("Details", "REVIEW", "Navigation attempted; inspect screenshot and hierarchy")
+        if contains(details, "Anime Journal"):
+            if reach("Anime Journal", "anime-journal", "journal|new note"):
+                key("BACK")
+        if contains(tree(), r"^Download$"):
+            if reach(r"^Download$", "download-picker", "download episodes"):
+                key("BACK")
+        key("BACK")
+    else:
+        record("Details / Journal / Downloads", "NOT VERIFIED", "No identifiable focused anime card")
+    # Settings and themes. Explicitly mark whether the requested state is visible.
+    if reach(r"^Settings$", "settings", "settings|appearance"):
+        if reach(r"^Appearance$", "appearance", "background|theme"):
+            if reach(r"^Background$", "theme-picker"):
+                for theme in ["Light", "Dark", "AMOLED black"]:
+                    if contains(tree(), "^" + theme + "$"):
+                        reach("^" + theme + "$", "theme-" + theme.lower().replace(" ", "-"))
+                    else:
+                        record("Theme " + theme, "NOT VERIFIED", "Choice not visible")
+                key("BACK")
+    record("Playback / player / Wrapped / completed pairing", "NOT RUN", "Requires a suitable media fixture or signed-in/paired device; no automatic success claimed")
+
+try:
+    main()
+except Exception as exc:
+    record("Probe interruption", "ERROR", str(exc))
+    try:
+        snapshot("interrupted")
+    except Exception:
+        pass
+finally:
+    record("Final process", "PASS" if alive() else "FAIL", "pidof")
+    report = "# TV UI smoke evidence\n\nScreenshots are actual emulator frames; REVIEW/OBSERVED/NOT VERIFIED are not passing assertions.\n\n| Check | Result | Detail |\n|---|---|---|\n"
+    report += "".join("| %s | %s | %s |\n" % row for row in rows)
+    (OUT / "report.md").write_text(report, encoding="utf-8")
+    if any(status in {"FAIL", "ERROR"} for _, status, _ in rows):
+        raise SystemExit(1)
