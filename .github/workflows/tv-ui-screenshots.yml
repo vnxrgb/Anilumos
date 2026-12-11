@@ -29,6 +29,7 @@ jobs:
           cache-read-only: false
       - name: Build one emulator-compatible TV debug APK
         run: |
+          set -o pipefail
           mkdir -p tv-build-results
           for attempt in 1 2 3 4; do
             if ./gradlew :app:assembleTvDebug -PtvEmulatorBuild=true --max-workers=2 --no-configuration-cache --console=plain 2>&1 | tee "tv-build-results/attempt-$attempt.log"; then
