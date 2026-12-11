@@ -98,7 +98,8 @@ internal class PairingServer(
                     val response = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body"
                     runCatching { socket.getOutputStream().write(response.toByteArray()); socket.getOutputStream().flush() }
                     PairingDiagnostics.log("Browser request rejected; use the in-app QR scanner")
-                    if (++browserRequests <= 16) attempts--
+                    if (++browserRequests > 16) throw java.io.IOException("Too many browser connections; reopen pairing and use the in-app scanner")
+                    attempts--
                     continue
                 }
                 socket.soTimeout = READ_TIMEOUT_MS

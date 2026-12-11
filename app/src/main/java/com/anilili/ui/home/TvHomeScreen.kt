@@ -594,7 +594,7 @@ private fun TvHero(
                 )
                 Text(
                     // Brand as written; the eyebrow keeps its wide tracking without shouting it.
-                    "${stringResource(R.string.app_name)} Featured",
+                    if (pageCount > 1) "Spotlight · ${pageIndex + 1} of $pageCount" else "${stringResource(R.string.app_name)} Featured",
                     color = Color.White.copy(.78f),
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
@@ -878,7 +878,7 @@ internal fun TvMediaCard(
 
     Column(
         modifier = modifier
-            .width(if (rank == null) cardWidth else cardWidth + 32.dp)
+            .width(if (rank == null) cardWidth else cardWidth + if (rank >= 10) 60.dp else 40.dp)
             .then(
                 if (lowCostTvEffects) Modifier else Modifier.zIndex(if (focused) 1f else 0f).scale(scale),
             )

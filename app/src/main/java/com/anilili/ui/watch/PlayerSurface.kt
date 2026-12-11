@@ -1232,7 +1232,7 @@ fun PlayerSurface(
         var attempt = 0
         while (
             attempt < TV_CONTROLS_FOCUS_ATTEMPTS &&
-            runCatching { tvPlayPauseFocus.requestFocus() }.isFailure
+            !runCatching { tvPlayPauseFocus.requestFocus() }.getOrDefault(false)
         ) {
             attempt++
             delay(TV_CONTROLS_FOCUS_RETRY_MS)
@@ -1244,11 +1244,12 @@ fun PlayerSurface(
         val openedByDown = tvControlsOpenedByDown
         tvControlsOpenedByDown = false
         delay(32)
+        if (tvSkipActionFocused && !openedByDown) return@LaunchedEffect
         // A row opened while a timed skip is offered opens on the skip: "Skip Intro" only shows
         // with the row, so this is the press that reveals it, and OK should answer it. A row opened
         // from the skip itself (Down, with "Skip Outro" lit) is a viewer asking for the row instead.
         if (tvTimedSkipOffered && !tvSkipActionFocused &&
-            runCatching { tvSkipActionFocus.requestFocus() }.isSuccess
+            runCatching { tvSkipActionFocus.requestFocus() }.getOrDefault(false)
         ) {
             return@LaunchedEffect
         }
@@ -1261,7 +1262,7 @@ fun PlayerSurface(
             )
         ) {
             repeat(TV_CONTROLS_FOCUS_ATTEMPTS) {
-                if (runCatching { tvSkipActionFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                if (runCatching { tvSkipActionFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
                 delay(TV_CONTROLS_FOCUS_RETRY_MS)
             }
         }
@@ -3074,10 +3075,8 @@ fun PlayerSurface(
             )
             if (!device.isTv || !focusPlayerOnStart || panelOwnsScreen || screenReaderActive) return@LaunchedEffect
             when {
-                // A timed skip over bare picture takes the remote, so OK alone answers it. With the
-                // row up it is the row's opening that hands it over; see the effect on
-                // tvControlsVisible. Taking it here as well would pull the ring off a viewer
-                // already working the row — scrubbing through an opening, say.
+                // A newly appearing timed skip takes remote focus even when controls are visible.
+                // The effect is keyed to the action, not the playback clock or control visibility.
                 actionTakesRemote -> {
                     // The button is composed this frame; the requester is attached by the next.
                     delay(64)

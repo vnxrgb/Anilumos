@@ -808,14 +808,6 @@ private fun NameStep(
         stepLabel?.let { StepLabel(it) }
         Text(title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
-        Text(
-            body,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 620.dp),
-        )
-        Spacer(Modifier.height(12.dp))
         Box(Modifier.widthIn(max = 420.dp).focusRequester(fieldFocus)) {
             TvNativeTextField(
                 value = name,
@@ -825,6 +817,15 @@ private fun NameStep(
                 onMoveDown = { nextFocus.requestFocus() },
             )
         }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 620.dp),
+        )
+        Spacer(Modifier.height(12.dp))
         Spacer(Modifier.height(24.dp))
         PillButton(
             "Next",
