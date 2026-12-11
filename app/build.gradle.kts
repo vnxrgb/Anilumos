@@ -205,6 +205,10 @@ android {
             isEnable = true
             reset()
             include("armeabi-v7a", "arm64-v8a")
+            // Only the isolated emulator workflow opts in; distributed APKs remain ARM-only.
+            if (providers.gradleProperty("tvEmulatorBuild").orNull == "true") {
+                include("x86", "x86_64")
+            }
             isUniversalApk = true
         }
     }
