@@ -54,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -491,6 +493,7 @@ private fun PlayerSidePanel(
     // Back before this ever runs, so the player claims the key in its remote handler instead.
     BackHandler(onBack = onDismiss)
     val initialFocus = remember { FocusRequester() }
+    val panelFocusManager = LocalFocusManager.current
     LaunchedEffect(tv) {
         // Only a remote arrives with nothing under its cursor. Pulling focus onto the close button
         // of a panel a thumb just opened would paint a focus ring nobody asked for.
@@ -539,6 +542,17 @@ private fun PlayerSidePanel(
                 .pointerInput(Unit) { detectTapGestures { } }
                 // Keep the remote inside the panel; Back and the close button leave it.
                 .focusProperties { exit = { FocusRequester.Cancel } }
+                .then(if (tv) Modifier.onPreviewKeyEvent { event ->
+                    val direction = when (event.key) {
+                        Key.DirectionUp -> FocusDirection.Up
+                        Key.DirectionDown -> FocusDirection.Down
+                        else -> null
+                    }
+                    if (direction == null) false else {
+                        if (event.type == KeyEventType.KeyDown) panelFocusManager.moveFocus(direction)
+                        true
+                    }
+                } else Modifier)
                 .focusGroup()
                 .semantics { this.paneTitle = paneTitle }
                 // A landscape phone puts its cutout and gesture pill down the panel's own edges.

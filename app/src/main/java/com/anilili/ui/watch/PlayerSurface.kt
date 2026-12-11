@@ -3065,24 +3065,26 @@ fun PlayerSurface(
         SideEffect {
             tvTimedSkipOffered = actionTakesRemote
             // A removed node is not guaranteed a last focus callback.
-            if (action == null) tvSkipActionFocused = false
+            // Preserve the last focus flag until the dismissal effect can restore it.
         }
-        LaunchedEffect(action?.first, playerView, device.isTv, focusPlayerOnStart, controlsVisible) {
+        LaunchedEffect(action?.first, playerView, device.isTv, focusPlayerOnStart, panelOwnsScreen) {
             DiagnosticsLog.event(
                 "PlayerSurface skip action=${action?.first ?: "none"} positionMs=$positionMs " +
                     "status=${skipTimingStatus.name.lowercase()}",
             )
-            if (!device.isTv || !focusPlayerOnStart) return@LaunchedEffect
+            if (!device.isTv || !focusPlayerOnStart || panelOwnsScreen || screenReaderActive) return@LaunchedEffect
             when {
                 // A timed skip over bare picture takes the remote, so OK alone answers it. With the
                 // row up it is the row's opening that hands it over; see the effect on
                 // tvControlsVisible. Taking it here as well would pull the ring off a viewer
                 // already working the row — scrubbing through an opening, say.
-                actionTakesRemote && !controlsVisible -> {
+                actionTakesRemote -> {
                     // The button is composed this frame; the requester is attached by the next.
                     delay(64)
-                    runCatching { tvSkipActionFocus.requestFocus() }
-                        .onFailure { DiagnosticsLog.throwable("PlayerSurface skip action unfocusable", it) }
+                    repeat(TV_CONTROLS_FOCUS_ATTEMPTS) {
+                        if (runCatching { tvSkipActionFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                        delay(32)
+                    }
                 }
                 reclaimsPlayerFocusOnSkipAction(controlsVisible) -> {
                     // Compose may focus a newly inserted skip/next action before PlayerView can
@@ -3092,7 +3094,10 @@ fun PlayerSurface(
                 }
                 // The skip the ring was on became "+Ns" once its window passed: the same node, so
                 // the ring stays put, and a second OK would jump the episode on. The row has it.
-                !actionTakesRemote && tvSkipActionFocused -> requestTvControlsFocus()
+                !actionTakesRemote && tvSkipActionFocused -> {
+                    tvSkipActionFocused = false
+                    if (controlsVisible) requestTvControlsFocus() else runCatching { tvPlayerFocus.requestFocus() }
+                }
             }
         }
         // The other half of that: an overlay the viewer actually pressed. Both of these are

@@ -2,6 +2,7 @@ package com.anilili.data.pairing
 
 import com.anilili.diagnostics.DiagnosticsLog
 import java.io.Closeable
+import java.io.BufferedInputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -75,6 +76,26 @@ internal class PairingServer(
             }
             attempts++
             try {
+                socket.soTimeout = 5_000
+                val input = BufferedInputStream(socket.getInputStream())
+                input.mark(4)
+                val prefix = ByteArray(4)
+                var read = 0
+                while (read < prefix.size) {
+                    val n = input.read(prefix, read, prefix.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                input.reset()
+                // A browser opening a host:port QR sends HTTP, not a pairing frame.
+                if (read == 4 && String(prefix, Charsets.US_ASCII) in setOf("GET ", "HEAD", "POST", "OPTI", "CONN")) {
+                    val body = "Open AniLumos on your phone > Profile > Link a TV > Scan TV QR code. Keep both devices on the same local network."
+                    val response = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body"
+                    runCatching { socket.getOutputStream().write(response.toByteArray()); socket.getOutputStream().flush() }
+                    PairingDiagnostics.log("Browser request rejected; use the in-app QR scanner")
+                    attempts--
+                    continue
+                }
                 socket.soTimeout = READ_TIMEOUT_MS
                 socket.tcpNoDelay = true
                 DiagnosticsLog.event(
@@ -86,7 +107,7 @@ internal class PairingServer(
                     "Connection $attempts/$MAX_ATTEMPTS from ${socket.inetAddress?.hostAddress ?: "?"}",
                 )
                 PairingConversation.responder(
-                    input = socket.getInputStream(),
+                    input = input,
                     output = socket.getOutputStream(),
                     deviceLabel = deviceLabel,
                     keyPair = PairingCrypto.generateKeyPair(),

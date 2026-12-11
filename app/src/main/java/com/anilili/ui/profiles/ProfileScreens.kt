@@ -28,6 +28,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -798,9 +801,9 @@ private fun NameStep(
     val nextFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { fieldFocus.requestSoon() }
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 96.dp, vertical = 48.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Top,
     ) {
         stepLabel?.let { StepLabel(it) }
         Text(title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -812,7 +815,7 @@ private fun NameStep(
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 620.dp),
         )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(12.dp))
         Box(Modifier.widthIn(max = 420.dp).focusRequester(fieldFocus)) {
             TvNativeTextField(
                 value = name,

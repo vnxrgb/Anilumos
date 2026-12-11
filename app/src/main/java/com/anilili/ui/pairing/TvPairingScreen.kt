@@ -12,6 +12,8 @@ import androidx.compose.ui.semantics.semantics
 import io.nayuki.qrcodegen.QrCode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,9 +101,9 @@ fun TvPairingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 48.dp, vertical = 32.dp),
+                .padding(horizontal = 32.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Top,
         ) {
             when (val current = state) {
                 is TvPairingState.Starting -> Busy("Getting ready…")
@@ -109,15 +111,16 @@ fun TvPairingScreen(
                 is TvPairingState.Waiting -> {
                     Heading("Sign in from your phone")
                     Body(
-                        "Open AniLumos on your phone, go to your profile and choose " +
-                            "\"Link a TV\". Choose your account and scan the QR code, or select this television in the list.",
+                        "On your phone: AniLumos → Profile → Link a TV → choose account → Scan TV QR code. Do not use the camera or browser.",
                     )
                     if (current.addresses.isEmpty()) {
                         Body("This television has no network address — check its connection.")
                     } else {
                         val qrAddress = current.addresses.first().substringBefore("  (")
+                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                         PairingAddressQr(qrAddress)
-                        Body("Keep both devices on the same local network. If scanning fails, enter an address on your phone:")
+                        Column(Modifier.widthIn(max = 330.dp)) {
+                        Body("Same local network required. Or enter this address in Link a TV:")
                         current.addresses.forEach { address ->
                             Text(
                                 text = address.substringBefore("  ("),
@@ -127,18 +130,15 @@ fun TvPairingScreen(
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }
+                        }
+                        }
                     }
-                    CircularProgressIndicator(Modifier.padding(top = 20.dp))
                     Actions(
                         secondaryLabel = "Cancel",
                         onSecondary = {
                             vm.cancel()
                             onCancel()
                         },
-                    )
-                    PairingDiagnosticsPanel(
-                        modifier = Modifier.padding(top = 20.dp).fillMaxWidth(0.8f),
-                        compact = true,
                     )
                 }
 
@@ -270,7 +270,7 @@ private fun Actions(
 @Composable
 private fun PairingAddressQr(address: String) {
     val qr = remember(address) { QrCode.encodeText(address, QrCode.Ecc.MEDIUM) }
-    Canvas(Modifier.padding(top = 16.dp).size(224.dp).background(Color.White)
+    Canvas(Modifier.padding(top = 16.dp).size(176.dp).background(Color.White)
         .semantics { contentDescription = "Scan this TV pairing QR code with AniLumos on your phone" }) {
         val unit = minOf(size.width, size.height) / (qr.size + 8)
         for (y in 0 until qr.size) for (x in 0 until qr.size) {

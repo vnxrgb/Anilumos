@@ -19,7 +19,7 @@ import com.anilili.ui.adaptive.focusHighlight
 
 /** Remote-first local notes; no floating overlay, file picker or share intent. */
 @Composable
-internal fun TvJournalScreen(onBack: () -> Unit) {
+internal fun TvJournalScreen(animeId: Int? = null, animeTitle: String = "", artwork: String? = null, onBack: () -> Unit) {
     val device = LocalAppDeviceProfile.current
     val entries by JournalStore.entries.collectAsState()
     val name by JournalStore.journalName.collectAsState()
@@ -34,11 +34,11 @@ internal fun TvJournalScreen(onBack: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Button(onClick = { if (editing != null) { draft = null; failed = false } else onBack() }) { Text("Back") }
             Text(journalTitle(name), style = MaterialTheme.typography.headlineMedium)
-            if (editing == null) Button(onClick = { draft = JournalEntry(); failed = false }) { Text("New note") }
+            if (editing == null) Button(onClick = { draft = JournalEntry(animeId = animeId, animeTitle = animeTitle, artwork = artwork); failed = false }) { Text("New note") }
         }
         Text("Private, on this device", style = MaterialTheme.typography.bodyMedium)
         if (editing == null) {
-            val animeEntries = entries.filterNot { it.isManga }
+            val animeEntries = entries.filter { !it.isManga && (animeId == null || it.animeId == animeId) }
             if (animeEntries.isEmpty()) Text("No notes yet. Add a note or save an episode note while watching.")
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(8.dp)) {
