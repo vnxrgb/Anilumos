@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.RenderProcessGoneDetail
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -399,6 +400,8 @@ fun LoginWebView(
     // Reset per page: a fresh navigation starts with focus back in the top document.
     var tvFocusInFrame by remember(authorizeUrl) { mutableStateOf(false) }
     var factoryAttempt by remember(authorizeUrl) { mutableIntStateOf(0) }
+    var rendererGone by remember(authorizeUrl) { mutableStateOf(false) }
+    var deadWebView by remember(authorizeUrl) { mutableStateOf<WebView?>(null) }
     var challengeStuck by remember(authorizeUrl) { mutableStateOf(false) }
 
     // Closing the editor keeps what was typed and leaves focus on the field it was editing —
@@ -551,7 +554,7 @@ fun LoginWebView(
                 .fillMaxSize()
                 .then(if (device.isTv) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)),
         ) {
-            key(authorizeUrl, factoryAttempt) {
+            if (!rendererGone) key(authorizeUrl, factoryAttempt) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
@@ -672,6 +675,19 @@ fun LoginWebView(
                                     request: WebResourceRequest?,
                                 ): Boolean {
                                     return handleRedirect(view, request?.url?.toString())
+                                }
+
+                                @androidx.annotation.RequiresApi(26)
+                                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                    if (!device.isTv) return super.onRenderProcessGone(view, detail)
+                                    DiagnosticsLog.event("TV OAuth renderer stopped crashed=${detail.didCrash()}")
+                                    deadWebView = view
+                                    webView = null
+                                    tvEditor = null
+                                    pageLoading = false
+                                    loadProblem = LoginLoadProblem.WEBVIEW_UNAVAILABLE
+                                    rendererGone = true
+                                    return true
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -814,6 +830,12 @@ fun LoginWebView(
                         val web = view as? WebView ?: return@AndroidView
                         if (webView === web) webView = null
                         tvEditor = null
+                        if (deadWebView === web) {
+                            deadWebView = null
+                            WebViewProcessController.release(web, "account-login")
+                            runCatching { web.destroy() }
+                            return@AndroidView
+                        }
                         DiagnosticsLog.event(
                             "LoginWebView release host=${web.url.oauthHost()} size=${web.width}x${web.height}",
                         )
@@ -845,6 +867,7 @@ fun LoginWebView(
                         pageLoading = true
                         loadProblem = null
                         if (activeWebView == null) {
+                            rendererGone = false
                             factoryAttempt++
                             return@LoginLoadStatus
                         }

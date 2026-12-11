@@ -318,6 +318,7 @@ internal fun rememberSeasonDownloads(
                     batchSelectedIds - episode.pipeId
                 }
             },
+            onReplaceSelection = { ids -> batchSelectedIds = ids },
             onSelectAll = { checked ->
                 batchSelectedIds = if (checked) {
                     batchCandidates

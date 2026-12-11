@@ -6,6 +6,7 @@ import java.io.BufferedInputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -45,6 +46,7 @@ internal class PairingServer(
 
     fun bind(): Int {
         serverSocket.reuseAddress = true
+        serverSocket.soTimeout = 1_000
         serverSocket.bind(InetSocketAddress(0))
         DiagnosticsLog.event(
             category = "pairing",
@@ -67,13 +69,16 @@ internal class PairingServer(
         onCredential: suspend (PairingResult) -> Unit,
     ): Unit = withContext(Dispatchers.IO) {
         var attempts = 0
+        var browserRequests = 0
         while (attempts < MAX_ATTEMPTS) {
             coroutineContext.ensureActive()
             val socket = runCatching { serverSocket.accept() }.getOrElse { failure ->
                 // A closed socket is how cancellation reaches a blocked accept().
                 coroutineContext.ensureActive()
+                if (failure is SocketTimeoutException) return@getOrElse null
                 throw failure
             }
+            if (socket == null) continue
             attempts++
             try {
                 socket.soTimeout = 5_000
@@ -93,7 +98,7 @@ internal class PairingServer(
                     val response = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${body.toByteArray().size}\r\nConnection: close\r\n\r\n$body"
                     runCatching { socket.getOutputStream().write(response.toByteArray()); socket.getOutputStream().flush() }
                     PairingDiagnostics.log("Browser request rejected; use the in-app QR scanner")
-                    attempts--
+                    if (++browserRequests <= 16) attempts--
                     continue
                 }
                 socket.soTimeout = READ_TIMEOUT_MS

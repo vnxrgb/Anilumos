@@ -88,6 +88,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -292,8 +294,9 @@ internal fun TvHomeContent(
         heroLogos[preview.id] = AppGraph.repository.seriesLogo(preview.id)
     }
 
-    LaunchedEffect(spotlight.map(Media::id), spotlightIndex, heroHasFocus, railPreview) {
-        if (spotlight.size <= 1 || heroHasFocus || railPreview != null) return@LaunchedEffect
+    val lowCost = LocalAppDeviceProfile.current.useLowCostTvEffects
+    LaunchedEffect(spotlight.map(Media::id), spotlightIndex, heroHasFocus, railPreview, lowCost) {
+        if (spotlight.size <= 1 || heroHasFocus || railPreview != null || lowCost) return@LaunchedEffect
         delay(TV_HERO_AUTO_ADVANCE_MS)
         spotlightIndex = nextHeroPage(spotlightIndex, spotlight.size)
     }
@@ -388,13 +391,14 @@ internal fun TvHomeContent(
                         val section = row.catalogSection ?: return@forEach
                         item(key = row.key) {
                             TvMediaRail(
-                                title = row.label(isTv = true),
-                                media = data.section(section),
+                                title = if (row == HomeRow.TRENDING) "Top 10 Trending Anime" else row.label(isTv = true),
+                                media = if (row == HomeRow.TRENDING) data.section(section).take(10) else data.section(section),
+                                ranked = row == HomeRow.TRENDING,
                                 onAnimeClick = onAnimeClick,
                                 onPreview = { railPreview = it },
                                 blockDown = blockDown,
-                                isLoadingMore = section in loadingMore,
-                                onLoadMore = { onLoadMore(section) },
+                                isLoadingMore = row != HomeRow.TRENDING && section in loadingMore,
+                                onLoadMore = if (row == HomeRow.TRENDING) null else { { onLoadMore(section) } },
                                 onFocusUp = onFocusUp,
                             )
                         }
@@ -468,14 +472,16 @@ private fun TvHero(
             // bottom edge. All that stayed on screen was the top sliver of each button, which is
             // why a viewer photographed two empty pills and reported the play button as missing.
             // Letting the hero grow keeps the actions reachable at any text size.
-            .heightIn(min = 284.dp)
+            .heightIn(min = (LocalConfiguration.current.screenHeightDp * 0.90f).dp.coerceAtLeast(284.dp))
             // The dim belongs to the whole slide, artwork included, and the focus target below
             // starts 66dp down — but a parent's onFocusChanged still reports a focused descendant,
             // so it can be read here while the target keeps the geometry the focus search needs.
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
             .indication(slideInteraction, LocalIndication.current),
     ) {
-        TvHeroArtwork(
+        if (backdrop != null) {
+            AsyncImage(model = backdrop, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        } else TvHeroArtwork(
             media = media,
             // matchParentSize, not fillMaxSize: the hero's height now follows its text, and a
             // child that fills the incoming constraints instead of the settled size left the
@@ -503,10 +509,10 @@ private fun TvHero(
         Box(
             Modifier.matchParentSize().appCanvasFade { canvas ->
                 Brush.horizontalGradient(
-                    0f to canvas,
-                    .40f to canvas.copy(.92f),
-                    .55f to canvas.copy(.40f),
-                    .75f to canvas.copy(.08f),
+                    0f to Color.Black.copy(.94f),
+                    .40f to Color.Black.copy(.76f),
+                    .55f to Color.Black.copy(.32f),
+                    .75f to Color.Black.copy(.06f),
                     1f to Color.Transparent,
                 )
             },
@@ -514,8 +520,9 @@ private fun TvHero(
         Box(
             Modifier.matchParentSize().appCanvasFade { canvas ->
                 Brush.verticalGradient(
-                    0f to canvas.copy(.24f),
+                    0f to Color.Black.copy(.24f),
                     .58f to Color.Transparent,
+                    .86f to Color.Black.copy(.42f),
                     1f to canvas,
                 )
             },
@@ -570,9 +577,9 @@ private fun TvHero(
 
         Column(
             modifier = Modifier
-                .align(Alignment.CenterStart)
+                .align(Alignment.BottomStart)
                 .width(430.dp)
-                .padding(start = TvPagePadding, top = 58.dp),
+                .padding(start = TvPagePadding, top = 58.dp, bottom = 40.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -749,6 +756,7 @@ private fun TvMediaRail(
     isLoadingMore: Boolean = false,
     onLoadMore: (() -> Unit)? = null,
     onFocusUp: (() -> Boolean)? = null,
+    ranked: Boolean = false,
 ) {
     // Keyed on the head of the list rather than on all of it, because [onLoadMore] appends to the
     // tail while the viewer is somewhere inside: keying on every id would rebuild the remembered
@@ -803,6 +811,7 @@ private fun TvMediaRail(
                 itemsIndexed(media, key = { _, item -> item.id }) { index, item ->
                     TvMediaCard(
                         media = item,
+                        rank = if (ranked) index + 1 else null,
                         onClick = { onAnimeClick(item.id) },
                         onFocused = { focused ->
                             if (focused) {
@@ -854,6 +863,7 @@ internal fun TvMediaCard(
     onFocused: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     cardWidth: Dp = TvMediaCardWidth,
+    rank: Int? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val lowCostTvEffects = LocalAppDeviceProfile.current.useLowCostTvEffects
@@ -868,7 +878,7 @@ internal fun TvMediaCard(
 
     Column(
         modifier = modifier
-            .width(cardWidth)
+            .width(if (rank == null) cardWidth else cardWidth + 32.dp)
             .then(
                 if (lowCostTvEffects) Modifier else Modifier.zIndex(if (focused) 1f else 0f).scale(scale),
             )
@@ -888,9 +898,14 @@ internal fun TvMediaCard(
             )
             .padding(bottom = 12.dp),
     ) {
+        Box(Modifier.fillMaxWidth()) {
+        if (rank != null) Text(rank.toString(),
+            color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp, fontWeight = FontWeight.Black, drawStyle = Stroke(width = 3f)),
+            modifier = Modifier.align(Alignment.BottomStart))
         Box(
             Modifier
-                .fillMaxWidth()
+                .then(if (rank == null) Modifier.fillMaxWidth() else Modifier.width(cardWidth).align(Alignment.CenterEnd))
                 .aspectRatio(TV_MEDIA_CARD_ASPECT_RATIO)
                 .focusHalo(focused, TvCardShape)
                 .clip(TvCardShape)
@@ -918,10 +933,11 @@ internal fun TvMediaCard(
                 RatingBadge(score, Modifier.align(Alignment.TopEnd).padding(7.dp))
             }
         }
+        }
         if (poster.shows(PosterElement.TITLE)) {
             Text(
                 media.title.preferred,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
                 // Two lines, and a fixed height so a one-line title does not pull the row's metadata
@@ -941,7 +957,7 @@ internal fun TvMediaCard(
                     media.format?.let { add(tvFormatLabel(it)) }
                     (media.seasonYear ?: media.startDate?.year)?.let { add(it.toString()) }
                 }.joinToString("  •  ").ifBlank { media.genres.firstOrNull().orEmpty() },
-                color = Color.White.copy(.52f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1389,7 +1405,7 @@ private fun TvRailTitle(title: String) {
     ) {
         Text(
             title,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Black,
         )

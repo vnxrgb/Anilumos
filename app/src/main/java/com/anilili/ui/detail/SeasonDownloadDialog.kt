@@ -2,6 +2,11 @@ package com.anilili.ui.detail
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import com.anilili.ui.adaptive.TvNativeTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,6 +115,7 @@ internal fun SeasonDownloadDialog(
     onMatchQualityChange: (Boolean) -> Unit,
     onEpisodeSelected: (EpisodeItem, Boolean) -> Unit,
     onSelectAll: (Boolean) -> Unit,
+    onReplaceSelection: ((Set<String>) -> Unit)? = null,
     onSkipFillersChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
@@ -143,6 +149,15 @@ internal fun SeasonDownloadDialog(
     }
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
+    var showEpisodeList by remember { mutableStateOf(!device.isTv) }
+    var rangeStart by remember { mutableStateOf("") }
+    var rangeEnd by remember { mutableStateOf("") }
+    val startNumber = rangeStart.toDoubleOrNull()
+    val endNumber = rangeEnd.toDoubleOrNull()
+    val rangeIds = if (startNumber != null && endNumber != null && startNumber <= endNumber) episodes.filter { episode ->
+        val number = episode.displayNumber.toString().toDoubleOrNull()
+        number != null && number in startNumber..endNumber && !(skipFillers && episode.filler)
+    }.mapTo(linkedSetOf(), EpisodeItem::pipeId) else emptySet()
     val downloadDestination by SettingsStore.downloadDestination.collectAsState()
     // Measured on the volume the episodes are actually going to, which is not the one the app runs
     // from. This dialog used to stat `filesDir` and call the answer the free space: a phone with
@@ -340,7 +355,20 @@ internal fun SeasonDownloadDialog(
             onSelectedChange = onSelectAll,
             claimInitialFocus = false,
         )
-        episodes.forEach { episode ->
+        if (device.isTv) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onSelectAll(true) }) { Text("Select all") }
+                OutlinedButton(onClick = { onSelectAll(false) }) { Text("Clear all") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvNativeTextField(value = rangeStart, onValueChange = { rangeStart = it.take(8) }, hint = "From episode", modifier = Modifier.weight(1f))
+                TvNativeTextField(value = rangeEnd, onValueChange = { rangeEnd = it.take(8) }, hint = "To episode", modifier = Modifier.weight(1f))
+            }
+            OutlinedButton(enabled = rangeIds.isNotEmpty(), onClick = { onReplaceSelection?.invoke(rangeIds) }) { Text("Select range (${rangeIds.size})") }
+            MidnightSettingSwitchRow(title = "Show individual episodes", description = "$count selected", checked = showEpisodeList, onCheckedChange = { showEpisodeList = it })
+            MidnightPrimaryButton(text = "Download $count selected", enabled = count > 0 && !wontFit, onClick = onConfirm)
+        }
+        if (showEpisodeList) episodes.forEach { episode ->
             val skipped = skipFillers && episode.filler
             val subtitle = listOfNotNull(
                 episode.distinctTitle,
