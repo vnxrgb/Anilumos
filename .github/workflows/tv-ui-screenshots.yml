@@ -110,13 +110,22 @@ jobs:
           done
           test -n "$IMAGE" || { echo "No compatible TV image for API $TV_API"; exit 1; }
           echo "$IMAGE" > tv-ui-results/system-image.txt
+          # Provision SDK licenses non-interactively on the ephemeral CI runner.
+          yes | "$SDK" --licenses > tv-ui-results/sdk-licenses.log 2>&1
           "$SDK" "emulator" "platform-tools" "$IMAGE"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          "$ANDROID_HOME/platform-tools/adb" version
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           AVD_PATH="$RUNNER_TEMP/anilumos-tv.avd"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n anilumos-tv -k "$IMAGE" -p "$AVD_PATH"
           test -f "$AVD_PATH/config.ini"
           printf '\nhw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=2048\nhw.keyboard=yes\nhw.dPad=yes\nhw.touchScreen=no\n' "${TV_RESOLUTION%x*}" "${TV_RESOLUTION#*x}" "$TV_DENSITY" >> "$AVD_PATH/config.ini"
       - name: Start emulator
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          command -v adb
+          adb start-server
           RUNNER_TRACKING_ID= nohup "$ANDROID_HOME/emulator/emulator" -avd anilumos-tv -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > tv-ui-results/emulator.log 2>&1 &
           timeout 180 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
@@ -131,6 +140,7 @@ jobs:
           adb shell getprop > tv-ui-results/device-properties.txt
       - name: Run remote smoke checks and collect screenshots
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           APK=tv-apk/Anilumos-TV-emulator.apk
           test -s "$APK"
           adb install -r "$APK"
@@ -140,6 +150,7 @@ jobs:
         if: always()
         run: |
           mkdir -p tv-ui-results
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb logcat -d -v threadtime > tv-ui-results/logcat.txt 2>&1 || true
           adb logcat -b crash -d > tv-ui-results/crash-buffer.txt 2>&1 || true
           adb shell dumpsys meminfo com.anilumos.app.debug > tv-ui-results/memory.txt 2>&1 || true
