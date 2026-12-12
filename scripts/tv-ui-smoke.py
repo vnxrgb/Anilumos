@@ -3,6 +3,7 @@
 import pathlib
 import re
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 
@@ -12,6 +13,7 @@ PACKAGE = "com.anilumos.app.debug"
 COMPONENT = PACKAGE + "/com.anilili.MainActivity"
 rows = []
 counter = 0
+EXTENDED = "--extended" in sys.argv[1:]
 
 def adb(*args, timeout=25, check=True):
     result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
@@ -24,25 +26,46 @@ def key(name, delay=.45):
     time.sleep(delay)
 
 def tree():
-    adb("shell", "uiautomator", "dump", "/sdcard/anilumos-ui.xml", timeout=18)
-    return ET.fromstring(adb("exec-out", "cat", "/sdcard/anilumos-ui.xml"))
+    path = "/sdcard/anilumos-ui.xml"
+    # Never mistake a previous window's XML for the current one after a failed dump.
+    adb("shell", "rm", "-f", path, timeout=4)
+    adb("shell", "uiautomator", "dump", path, timeout=9)
+    return ET.fromstring(adb("exec-out", "cat", path, timeout=4))
 
-def snapshot(name, wait=1):
+def wait_tree(predicate=lambda root: True, attempts=3):
+    root = ET.Element("hierarchy")
+    for _ in range(attempts):
+        try:
+            root = tree()
+        except (ET.ParseError, RuntimeError, subprocess.TimeoutExpired):
+            root = ET.Element("hierarchy")
+        if len(root) and predicate(root):
+            break
+        time.sleep(1)
+    return root
+
+def snapshot(name, wait=1, expected=None):
     global counter
     time.sleep(wait)
     counter += 1
-    stem = OUT / ("%02d-%s" % (counter, name))
     png = adb("exec-out", "screencap", "-p")
     if not png.startswith(b"\x89PNG"):
         raise RuntimeError("Invalid screencap")
-    stem.with_suffix(".png").write_bytes(png)
+    error = None
     try:
         root = tree()
+    except (ET.ParseError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        error = str(exc)
+        root = ET.Element("hierarchy")
+    if expected is not None and (error is not None or not expected(root)):
+        name = "unverified-" + name
+    stem = OUT / ("%02d-%s" % (counter, name))
+    stem.with_suffix(".png").write_bytes(png)
+    if error is None:
         stem.with_suffix(".xml").write_bytes(ET.tostring(root, encoding="utf-8"))
-        return root
-    except Exception as exc:
-        stem.with_suffix(".txt").write_text(str(exc))
-        return ET.Element("hierarchy")
+    else:
+        stem.with_suffix(".txt").write_text(error)
+    return root
 
 def label(node):
     return (node.get("text", "") + " " + node.get("content-desc", "")).strip()
@@ -53,6 +76,42 @@ def matches(node, target):
 def contains(root, target):
     return any(matches(n, target) for n in root.iter("node"))
 
+TOUR = r"^what['’]s new\s*·"
+PROFILE = r"who.s watching|^your name$|pick a picture|lock your profile|^skip for now$"
+
+def home_visible(root):
+    return not contains(root, TOUR) and not contains(root, PROFILE) and (
+        contains(root, r"^Top\s*10\s+Trending(?: Anime)?$")
+        or (contains(root, r"^Watch now$") and contains(root, r"^Details$"))
+    )
+
+def settings_visible(root):
+    return not contains(root, TOUR) and contains(root, r"^Appearance$") and (
+        contains(root, r"^Content$|^Accounts & sync$|^Version, updates")
+    )
+
+def dismiss_tour(root):
+    if not contains(root, TOUR):
+        return root
+    key("BACK", .8)
+    root = wait_tree(lambda ui: not contains(ui, TOUR), attempts=2)
+    if contains(root, TOUR):
+        mode = select(r"^Skip$", max_moves=2, tap_fallback=True)
+        root = wait_tree(lambda ui: not contains(ui, TOUR), attempts=2)
+    else:
+        mode = "Back"
+    ok = bool(len(root)) and not contains(root, TOUR)
+    record("Dismiss What's New", "PASS" if ok else "FAIL", mode or "Skip not reachable")
+    return root
+
+def capture_screen(name, predicate, root):
+    if predicate(root) and predicate(snapshot(name, wait=0, expected=predicate)):
+        record(name, "PASS", "Screen-specific accessibility markers confirmed")
+        return True
+    snapshot("blocked-before-" + name, wait=0)
+    record(name, "FAIL", "Screen-specific markers not confirmed; see blocked frame")
+    return False
+
 def focus_label(root):
     return " | ".join(label(n) for n in root.iter("node") if n.get("focused") == "true")
 
@@ -62,20 +121,24 @@ def record(name, status, detail):
 
 def select(target, max_moves=10, tap_fallback=False):
     """Attempt real D-pad selection first; fallback is explicitly recorded as touch."""
-    root = tree()
+    root = wait_tree(attempts=2)
     for direction in ["DOWN", "RIGHT", "UP", "LEFT"]:
-        for _ in range(max_moves // 4 + 1):
+        for _ in range(max(1, max_moves // 4)):
             focused = [n for n in root.iter("node") if n.get("focused") == "true"]
             if any(matches(n, target) or contains(n, target) for n in focused):
                 key("DPAD_CENTER")
                 return "D-pad"
             key("DPAD_" + direction)
-            root = tree()
+            root = wait_tree(attempts=1)
+    focused = (n for n in root.iter("node") if n.get("focused") == "true")
+    if any(matches(n, target) or contains(n, target) for n in focused):
+        key("DPAD_CENTER")
+        return "D-pad"
     if tap_fallback:
         for n in root.iter("node"):
             if matches(n, target):
                 bounds = list(map(int, re.findall(r"\d+", n.get("bounds", ""))))
-                if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+                if n.get("enabled") != "false" and len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
                     adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
                     time.sleep(1)
                     return "touch fallback (not a D-pad pass)"
@@ -103,9 +166,14 @@ def main():
     launch()
     start = snapshot("startup")
     record("Launch", "PASS" if alive() and foreground() else "FAIL", "Process and foreground activity checked")
-    if not alive():
+    if not alive() or not foreground():
         return
-    if contains(start, "who.s watching|your name|welcome"):
+    start = dismiss_tour(start if len(start) else wait_tree())
+    if not len(start) or contains(start, TOUR):
+        snapshot("blocked-at-launch")
+        record("Home", "FAIL", "Could not read the foreground UI or dismiss the tour")
+        return
+    if contains(start, "who.s watching|your name"):
         # A synthetic name only. Capture the keyboard with text still visible, before dismissing.
         key("DPAD_CENTER", 1)
         adb("shell", "input", "text", "TVSmoke")
@@ -119,7 +187,7 @@ def main():
             reach(r"TVSmoke", "setup-avatar", "lock your profile|optional")
         if contains(tree(), "lock your profile|optional"):
             reach(r"^Skip$", "setup-pin-skip")
-        if contains(tree(), "Use my phone|Sign in with AniList|Skip for now"):
+        if EXTENDED and contains(tree(), "Use my phone|Sign in with AniList|Skip for now"):
             if reach("Use my phone", "qr-pairing", "scan|pairing|sign in from"):
                 record("QR", "REVIEW", "Actual pairing screen captured; no phone authorization attempted")
                 key("BACK")
@@ -131,11 +199,38 @@ def main():
                 if not alive():
                     return
                 key("BACK")
-            if contains(tree(), "Skip for now"):
-                reach("Skip for now", "setup-complete")
-    launch()
-    root = snapshot("home", 8)
-    record("Home", "REVIEW", "Actual frame; verify spotlight, content and theme")
+        if contains(tree(), r"^Skip for now$"):
+            reach(r"^Skip for now$", "setup-complete")
+    root = dismiss_tour(wait_tree())
+    if not home_visible(root):
+        root = wait_tree(home_visible, attempts=3)
+    if not capture_screen("home", home_visible, root):
+        return
+    # Check the Settings landing screen before optional detail/section walks.
+    mode = select(r"^Settings$", max_moves=4, tap_fallback=True)
+    settings = mode and capture_screen("settings", settings_visible, wait_tree(settings_visible, attempts=2))
+    if not mode:
+        snapshot("blocked-before-settings", wait=0)
+        record("Settings", "FAIL", "Settings target not reachable")
+    if settings:
+        record("Settings navigation", "OBSERVED", mode)
+    if not settings:
+        return
+    if not EXTENDED:
+        record("Additional tests", "NOT RUN", "This pass checks Home and Settings only")
+        return
+        if reach(r"^Appearance$", "appearance", "background|theme"):
+            if reach(r"^Background$", "theme-picker"):
+                for theme in ["Light", "Dark", "AMOLED black"]:
+                    if contains(tree(), "^" + theme + "$"):
+                        reach("^" + theme + "$", "theme-" + theme.lower().replace(" ", "-"))
+                    else:
+                        record("Theme " + theme, "NOT VERIFIED", "Choice not visible")
+                key("BACK")
+    key("BACK")
+    if not home_visible(wait_tree(home_visible, attempts=2)):
+        record("Additional screenshots", "NOT RUN", "Could not return to verified Home")
+        return
     for i in range(3):
         key("DPAD_DOWN", .8)
         root = snapshot("home-down-%d" % (i+1), .5)
@@ -159,17 +254,7 @@ def main():
         key("BACK")
     else:
         record("Details / Journal / Downloads", "NOT VERIFIED", "No identifiable focused anime card")
-    # Settings and themes. Explicitly mark whether the requested state is visible.
-    if reach(r"^Settings$", "settings", "settings|appearance"):
-        if reach(r"^Appearance$", "appearance", "background|theme"):
-            if reach(r"^Background$", "theme-picker"):
-                for theme in ["Light", "Dark", "AMOLED black"]:
-                    if contains(tree(), "^" + theme + "$"):
-                        reach("^" + theme + "$", "theme-" + theme.lower().replace(" ", "-"))
-                    else:
-                        record("Theme " + theme, "NOT VERIFIED", "Choice not visible")
-                key("BACK")
-    record("Playback / player / Wrapped / completed pairing", "NOT RUN", "Requires a suitable media fixture or signed-in/paired device; no automatic success claimed")
+    record("Playback / player / Wrapped / sign-in / pairing / themes", "NOT RUN", "Outside this Home and Settings pass; no automatic success claimed")
 
 try:
     main()
