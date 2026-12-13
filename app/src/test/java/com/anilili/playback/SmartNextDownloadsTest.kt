@@ -10,7 +10,7 @@ class SmartNextDownloadsTest {
     @Test fun `prefetch starts at sixty percent for every supported window size`() {
         listOf(1, 2, 3, 5).forEach { count ->
             val options = SmartNextDownloads.Options(count = count)
-            assertEquals(count, options.count)
+            assertEquals((4 until 4 + count).map(Int::toDouble), SmartNextDownloads.upcomingNumbers(4.0, options.count))
             assertFalse(SmartNextDownloads.shouldPrefetch(719_999L, 1_200_000L))
             assertTrue(SmartNextDownloads.shouldPrefetch(720_000L, 1_200_000L))
             assertTrue(SmartNextDownloads.shouldPrefetch(900_000L, 1_200_000L))
