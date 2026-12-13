@@ -91,6 +91,12 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
     section(
         "downloads", "Downloads",
         listOf(
+            "Smart Downloads" to listOf("automatic", "offline", "episodes", "download"),
+            "Download next" to listOf("smart", "episodes", "queue", "automatic"),
+            "Wi-Fi only" to listOf("smart", "download", "network", "data", "wifi"),
+            "While charging" to listOf("smart", "download", "battery", "power"),
+            "Pause on low battery" to listOf("smart", "download", "battery", "power"),
+            "Smart download storage limit" to listOf("smart", "download", "space", "storage", "gb"),
             "Download resolution" to listOf("download", "quality", "resolution", "size"),
             "Where downloads go" to listOf("download", "location", "folder", "sd", "card", "storage"),
             "Save location" to listOf("download", "location", "folder", "storage"),
