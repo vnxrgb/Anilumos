@@ -6,7 +6,6 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
-import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -166,6 +165,20 @@ object SmartNextDownloads {
         return (n + 1).takeIf { n.isFinite() && n >= 1 && n < Int.MAX_VALUE && n % 1.0 == 0.0 }
     }
 
+    internal fun followRelease(context: Context, id: String, startedAt: Long) {
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "$TAG:$id", ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<SmartNextDownloadWorker>()
+                .addTag(TAG)
+                .setInputData(workDataOf("watched_id" to id, "started_at" to startedAt))
+                .setInitialDelay(6, TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build())
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build(),
+        )
+    }
+
     fun finished(context: Context, id: String) {
         load(context)
         if (!_enabled.value || AppGraph.isTv) return
@@ -183,7 +196,7 @@ object SmartNextDownloads {
                         .setRequiresBatteryNotLow(true)
                         .setRequiresStorageNotLow(true)
                         .build())
-                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                    .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                     .build(),
             )
         }.onFailure { DiagnosticsLog.throwable("Could not schedule next offline episode", it) }
@@ -295,8 +308,11 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                     if (opts.followReleases && System.currentTimeMillis() - startedAt < TimeUnit.DAYS.toMillis(14)) {
                         val info = AppGraph.repository.animeInfo(meta.anilistId)
                         val total = info?.episodes
-                        if (total == null || number <= total || info?.status == "RELEASING") {
-                            if (total == null || number <= total) return defer("Waiting for episode ${number.toLong()} release")
+                        if ((total == null && info?.status != "FINISHED" && info?.status != "CANCELLED") ||
+                            (total != null && number <= total)) {
+                            SmartNextDownloads.report(oldId, "Waiting for episode ${number.toLong()} release")
+                            SmartNextDownloads.followRelease(context, oldId, startedAt)
+                            return Result.success()
                         }
                     }
                     break
