@@ -288,6 +288,8 @@ private enum class SettingsPicker {
     DOWNLOAD_QUALITY,
     SMART_EPISODE_COUNT,
     SMART_STORAGE_ALLOWANCE,
+    MANGA_SMART_COUNT,
+    MANGA_SMART_STORAGE,
     DOWNLOAD_DESTINATION,
     DOWNLOAD_LOCATION,
     ENABLED_SERVERS,
@@ -424,6 +426,11 @@ fun SettingsScreen(
     val dohProvider by SettingsStore.dohProvider.collectAsState()
     val downloadQuality by SettingsStore.downloadQuality.collectAsState()
     val smartOptions by com.anilili.playback.SmartNextDownloads.options.collectAsState()
+    val mangaProfile by com.anilili.data.profiles.Profiles.activeId.collectAsState()
+    val mangaOffline = remember(context, mangaProfile) {
+        com.anilili.manga.MangaOfflineStore(context, com.anilili.manga.offlineProfileKey(mangaProfile))
+    }
+    val mangaSmart by remember(mangaOffline) { mangaOffline.observeSmartOptions() }.collectAsState(initial = mangaOffline.smartOptions())
     val smartEnabled by com.anilili.playback.SmartNextDownloads.enabled.collectAsState()
     LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
     val downloadDestination by SettingsStore.downloadDestination.collectAsState()
@@ -1611,6 +1618,18 @@ fun SettingsScreen(
                 .takeIf { externalPlayerOptions?.isEmpty() == true },
         )
 
+        SettingsPicker.MANGA_SMART_COUNT -> MidnightChoicePicker(
+            kicker = "Manga Smart Downloads", title = "Chapters to keep ready",
+            explanation = "Keep upcoming chapters from the same source and language ready offline.",
+            options = listOf(1, 2, 3, 5), selected = mangaSmart.count, label = { it.toString() },
+            onSelect = { mangaOffline.setSmartOptions(mangaSmart.copy(count = it)) }, onDismiss = closePicker,
+        )
+        SettingsPicker.MANGA_SMART_STORAGE -> MidnightChoicePicker(
+            kicker = "Manga Smart Downloads", title = "Manga storage allowance",
+            explanation = "Space for automatically downloaded chapters, separate from anime.",
+            options = (1..20).toList(), selected = mangaSmart.storageGb, label = { "$it GB" },
+            onSelect = { mangaOffline.setSmartOptions(mangaSmart.copy(storageGb = it)) }, onDismiss = closePicker,
+        )
         SettingsPicker.SMART_EPISODE_COUNT -> MidnightChoicePicker(
             kicker = "Smart Downloads",
             title = "Episodes to keep ready",
@@ -2594,6 +2613,40 @@ fun SettingsScreen(
                             enabled = smartEnabled,
                             onClick = { openPicker = SettingsPicker.SMART_STORAGE_ALLOWANCE },
                         )
+                    }
+                }
+                if (!device.isTv) {
+                    item(key = "Manga Smart Downloads") {
+                        MidnightSettingSwitchRow(title = "Manga Smart Downloads",
+                            description = "Prepare upcoming chapters after reading. Enable only for content you have permission to download.",
+                            checked = mangaSmart.enabled, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(enabled = it)) })
+                    }
+                    item(key = "Chapters to keep ready") {
+                        MidnightSettingRow(title = "Chapters to keep ready", description = "Upcoming manga chapters",
+                            value = mangaSmart.count.toString(), enabled = mangaSmart.enabled,
+                            onClick = { openPicker = SettingsPicker.MANGA_SMART_COUNT })
+                    }
+                    item(key = "Replace read chapters") {
+                        MidnightSettingSwitchRow(title = "Replace read chapters",
+                            description = "Keep bookmarked and protected chapters; remove read copies only after replacement pages are saved.",
+                            checked = mangaSmart.replaceRead, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(replaceRead = it)) })
+                    }
+                    item(key = "Manga Wi-Fi only") {
+                        MidnightSettingSwitchRow(title = "Manga Wi-Fi only", description = "Require unmetered Wi-Fi for automatic chapter downloads",
+                            checked = mangaSmart.wifiOnly, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(wifiOnly = it)) })
+                    }
+                    item(key = "Manga charging only") {
+                        MidnightSettingSwitchRow(title = "Manga charging only", description = "Download automatic chapters only while charging",
+                            checked = mangaSmart.chargingOnly, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(chargingOnly = it)) })
+                    }
+                    item(key = "Download newly released chapters") {
+                        MidnightSettingSwitchRow(title = "Download newly released chapters", description = "Recheck upcoming offline chapters every six hours for up to 14 days",
+                            checked = mangaSmart.followReleases, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(followReleases = it)) })
+                    }
+                    item(key = "Manga storage allowance") {
+                        MidnightSettingRow(title = "Manga storage allowance", description = "Separate automatic chapter storage limit",
+                            value = "${mangaSmart.storageGb} GB", enabled = mangaSmart.enabled,
+                            onClick = { openPicker = SettingsPicker.MANGA_SMART_STORAGE })
                     }
                 }
                 item(key = "Download resolution") {
