@@ -290,6 +290,43 @@ fun WatchScreen(
     val openEpisodesInExternalPlayer by SettingsStore.openEpisodesInExternalPlayer.collectAsState()
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
+    val smartOptions by com.anilili.playback.SmartDownloads.options.collectAsState()
+    LaunchedEffect(context) { com.anilili.playback.SmartDownloads.load(context) }
+    val smartData = (state as? UiState.Success)?.data
+    val smartEpisode = smartData?.current?.displayNumber
+    val smartStreamUrl = smartData?.chosenStream?.url
+    LaunchedEffect(animeId, smartEpisode, smartStreamUrl, smartOptions, device.isTv) {
+        if (device.isTv || !smartOptions.enabled || smartData == null || smartData.isResolving ||
+            smartData.chosenStream?.playsInWebView(smartData.provider) != false) return@LaunchedEffect
+        // Wait for real playback; opening an episode list must never start automatic downloads.
+        while (true) {
+            delay(10_000)
+            val active = PlaybackService.localPlayerForMiniPlayer() ?: continue
+            if (active.currentMediaItem?.mediaId != smartStreamUrl || !active.isPlaying) continue
+            if (!com.anilili.playback.SmartDownloads.canQueue(context, smartOptions)) continue
+            val currentDownloads = EpisodeDownloads.downloads(context).value
+            val estimate = DownloadStorage.estimatedEpisodeBytes(SettingsStore.downloadQuality.value.maxHeight)
+            val pending = BulkEpisodeDownloads.pendingIds.value + EpisodeDownloads.preparingIds.value
+            val held = currentDownloads.map { it.id }.toSet() + pending
+            val reserved = currentDownloads.sumOf { d ->
+                if (d.isComplete) d.bytesDownloaded else maxOf(d.bytesDownloaded, d.contentLength ?: estimate)
+            } + pending.count { id -> currentDownloads.none { it.id == id } } * estimate
+            val slots = com.anilili.playback.SmartDownloads.slots(smartOptions, reserved, estimate, DownloadStorage.freeBytes(context))
+            val candidates = smartData.episodes.drop(smartData.currentIndex + 1).take(smartOptions.count)
+                .filterNot { EpisodeDownloads.idFor(animeId, smartData.category.api, it.displayNumber) in held }
+                .take(slots)
+            for (candidate in candidates) {
+                BulkEpisodeDownloads.enqueueEpisode(
+                    context = context, anilistId = animeId, seriesTitle = smartData.seriesTitle,
+                    artworkUrl = smartData.artworkUrl, category = smartData.category,
+                    preferredProvider = smartData.provider, variant = smartData.sourceVariant,
+                    episode = candidate, catalog = vm.episodeCatalog(),
+                    quality = SettingsStore.downloadQuality.value, smart = true,
+                )
+            }
+            break
+        }
+    }
     var webFallback by remember { mutableStateOf(false) }
     // On television this route *is* the player: it opens fullscreen, it never leaves fullscreen,
     // and Back goes to the anime page the viewer came from. The page that used to sit under the
