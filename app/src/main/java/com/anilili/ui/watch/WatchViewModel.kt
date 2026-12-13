@@ -1452,6 +1452,7 @@ class WatchViewModel : ViewModel() {
                 ),
             )
             _state.value = previous?.takeUnless { requireExternalPlayer }?.let {
+                restorePlaybackSelection(it)
                 UiState.Success(
                     it.copy(
                         sourceOptions = sourceOptions(number),
@@ -2345,6 +2346,13 @@ class WatchViewModel : ViewModel() {
         }
     }
 
+    private fun restorePlaybackSelection(previous: WatchData) {
+        preferred = previous.provider
+        category = previous.category
+        sourceVariant = previous.sourceVariant
+        spine = previous.episodes
+    }
+
     /** All episode resolution goes through here so a failure becomes an error state, not a crash. */
     private fun launchResolve(number: Double, before: (suspend () -> Unit)? = null) {
         DiagnosticsLog.event("Watch launchResolve episode=${fmt(number)}")
@@ -2352,22 +2360,28 @@ class WatchViewModel : ViewModel() {
         sourceValidationIsExhaustive = false
         resolveJob?.cancel()
         resolveJob = viewModelScope.launch {
+            val previous = (_state.value as? UiState.Success)?.data
             try {
                 before?.invoke()
                 resolveAndPlay(number)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 _loadingStatus.value = null
-                _state.value = UiState.Error(
-                    e.toFailure(
-                        AnililiError.SOURCE_RESOLVE_FAILED,
-                        attributes = mapOf(
-                            "anilistId" to anilistId,
-                            "episode" to fmt(number),
-                            "stage" to "resolve",
-                        ),
+                currentCoroutineContext().ensureActive()
+                val failure = e.toFailure(
+                    AnililiError.SOURCE_RESOLVE_FAILED,
+                    attributes = mapOf(
+                        "anilistId" to anilistId,
+                        "episode" to fmt(number),
+                        "stage" to "resolve",
                     ),
                 )
+                _state.value = previous?.takeIf {
+                    !requireExternalPlayer && it.chosenStream != null && it.current.number == number
+                }?.let {
+                    restorePlaybackSelection(it)
+                    UiState.Success(it.copy(isResolving = false, notice = failure.withCode()))
+                } ?: UiState.Error(failure)
             }
         }
     }
