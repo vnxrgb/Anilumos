@@ -162,3 +162,106 @@ class MangaOfflineWorker(context: Context, params: WorkerParameters) : Coroutine
 }
 
 private class MangaSmartDeferred(message: String) : Exception(message)
+
+internal fun scheduleMangaSmart(context: Context, store: MangaOfflineStore, chapter: MangaChapter) {
+    if (!store.autoNext() || !eligibleOfflineChapter(chapter)) return
+    val row = store.read(chapter) ?: return
+    if (row.state != OfflineState.COMPLETE) return
+    store.setSmartStatus(row.key, "Smart Downloads queued")
+    WorkManager.getInstance(context).enqueueUniqueWork(
+        "manga-smart-${store.profileKey}-${row.key}", ExistingWorkPolicy.KEEP,
+        mangaSmartRequest(store.profileKey, row.key, row.token, System.currentTimeMillis(), false),
+    )
+}
+private fun mangaSmartRequest(profile: String, key: String, token: String, started: Long, release: Boolean) =
+    OneTimeWorkRequestBuilder<MangaSmartWorker>()
+        .setInputData(workDataOf("profile" to profile, "key" to key, "token" to token, "started" to started))
+        .setInitialDelay(if (release) 6L else 0L, TimeUnit.HOURS)
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build())
+        .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS).build()
+
+class MangaSmartWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        serial.withLock { advance() }
+    }
+
+    private suspend fun advance(): Result {
+        val context = applicationContext
+        val profile = inputData.getString("profile") ?: return Result.failure()
+        val key = inputData.getString("key") ?: return Result.failure()
+        val token = inputData.getString("token") ?: return Result.failure()
+        if (!validOfflineKey(key) || !profile.matches(Regex("[a-f0-9]{64}"))) return Result.failure()
+        val store = MangaOfflineStore(context, profile)
+        fun finish(message: String? = null): Result { store.setSmartStatus(key, message); return Result.success() }
+        fun waitFor(message: String): Result { store.setSmartStatus(key, message); return Result.retry() }
+        val row = store.read(key) ?: return Result.success()
+        if (row.token != token || row.state != OfflineState.COMPLETE || !store.autoNext()) return finish()
+        MangaSmartDownloads.waitingReason(context, store)?.let { return waitFor(it) }
+        if (!store.verifiedComplete(key)) return finish("Chapter files incomplete; kept")
+        val opts = store.smartOptions()
+        try {
+            // Reuse only the existing built-in adapter, with its ordinary access restrictions.
+            val source = if (row.manga.sourceId == OPEN_COMIC_SOURCE_ID) openMangaOfflineOnline()
+                else reviewedReaderProviders(context).singleOrNull { it.id == row.manga.sourceId }?.create { _, _ -> }
+                    ?: return finish("Provider unavailable; chapter kept")
+            val catalog = try {
+                val title = source.prepareTitle(row.manga)
+                require(title.id == row.manga.id && title.sourceId == row.manga.sourceId)
+                source.chapters(title.id, row.chapter().language)
+            } finally { (source as? Closeable)?.close() }
+            val upcoming = MangaSmartDownloads.upcoming(row.chapter(), catalog, opts.count)
+            var ready = 0
+            for (next in upcoming) {
+                MangaSmartDownloads.waitingReason(context, store)?.let { return waitFor(it) }
+                val existing = store.read(next)
+                if (existing != null) {
+                    when (existing.state) {
+                        OfflineState.COMPLETE -> if (store.verifiedComplete(existing.key)) { ready++; continue }
+                            else return finish("Replacement pages incomplete; chapter kept")
+                        OfflineState.PAUSED, OfflineState.FAILED -> return finish("Next chapter paused or failed; chapter kept")
+                        else -> return waitFor("Preparing chapter ${next.chapterNumber}")
+                    }
+                }
+                if (store.automaticBytes() >= opts.limitBytes ||
+                    DownloadStorage.freeBytes(context) <= DownloadStorage.HEADROOM_BYTES + MangaOfflineStore.MAX_PAGE)
+                    return waitFor("Waiting for manga storage")
+                // No automatic restarts of user-paused or failed rows.
+                scheduleMangaOffline(context, store, row.manga, next, opts.wifiOnly, automatic = true)
+                return waitFor("Downloading chapter ${next.chapterNumber}")
+            }
+            val started = inputData.getLong("started", System.currentTimeMillis())
+            if (ready < opts.count && opts.followReleases &&
+                System.currentTimeMillis() - started < TimeUnit.DAYS.toMillis(14)) {
+                store.setSmartStatus(key, "Waiting for next chapter release")
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    "manga-smart-$profile-$key", ExistingWorkPolicy.APPEND_OR_REPLACE,
+                    mangaSmartRequest(profile, key, token, started, true))
+                return Result.success()
+            }
+            if (ready > 0 && store.smartOptions().replaceRead) {
+                // Recheck protection and current reader on the UI thread before deleting.
+                return withContext(Dispatchers.Main) {
+                    val activeProfile = com.anilili.data.profiles.Profiles.activeId.value
+                    if (offlineProfileKey(activeProfile) != profile) return@withContext waitFor("Waiting for active profile")
+                    val reading = MangaReadingStore(context, activeProfile)
+                    if (store.protected(key) || reading.isChapterBookmarked(row.manga, row.chapter().id) ||
+                        reading.pageBookmarks(row.manga, row.chapter().id).isNotEmpty()) return@withContext finish("Protected chapter")
+                    if (MangaSmartDownloads.openKey == key) return@withContext waitFor("Waiting for reader to close")
+                    val replacement = upcoming.firstOrNull()?.let { store.read(it) }
+                    if (replacement != null && store.verifiedComplete(replacement.key) &&
+                        store.smartOptions().enabled && store.smartOptions().replaceRead &&
+                        store.read(key)?.token == token && !store.protected(key)) {
+                        deleteMangaOffline(context, store, key)
+                        Result.success()
+                    } else finish("Chapter kept")
+                }
+            }
+            return finish()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            return if (runAttemptCount < 5) waitFor("Retrying chapter lookup") else finish("Chapter lookup failed; kept")
+        }
+    }
+    companion object { private val serial = Mutex() }
+}
