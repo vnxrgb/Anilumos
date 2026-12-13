@@ -2528,8 +2528,13 @@ fun SettingsScreen(
                 }
                 item(key = "Pause on low battery") {
                     val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
-                    MidnightSettingSwitchRow(title = "Pause on low battery", description = "Do not start new automatic queues below 15%",
+                    MidnightSettingSwitchRow(title = "Pause on low battery", description = "Pause automatic episode transfers below 15%",
                         checked = smart.batteryNotLow, onCheckedChange = { com.anilili.playback.SmartDownloads.update(context, smart.copy(batteryNotLow = it)) })
+                }
+                item(key = "Auto delete watched") {
+                    val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
+                    MidnightSettingSwitchRow(title = "Auto delete watched", description = "Remove fully played automatic offline episodes when leaving the offline player; manual downloads stay",
+                        checked = smart.autoDeleteWatched, onCheckedChange = { com.anilili.playback.SmartDownloads.update(context, smart.copy(autoDeleteWatched = it)) })
                 }
                 item(key = "Smart download storage limit") {
                     val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
