@@ -25,7 +25,7 @@ private fun workName(profile: String, key: String) = "manga-offline-" + profile 
 internal fun scheduleMangaOffline(context: Context, store: MangaOfflineStore, manga: MangaTitle, chapter: MangaChapter, wifi: Boolean, automatic: Boolean = false) {
     require(eligibleOfflineChapter(chapter))
     val prior = store.read(chapter)
-    val entry = store.queue(manga, chapter, wifi, automatic)
+    val entry = store.queueUnlessRemoved(manga, chapter, wifi, automatic) ?: return
     if (entry.state !in setOf(OfflineState.QUEUED, OfflineState.DOWNLOADING)) return
     val request = OneTimeWorkRequestBuilder<MangaOfflineWorker>()
         .setInputData(workDataOf("profile" to store.profileKey, "key" to entry.key, "token" to entry.token))
@@ -38,9 +38,11 @@ internal fun pauseMangaOffline(context: Context, store: MangaOfflineStore, key: 
     store.pause(key)
     WorkManager.getInstance(context).cancelUniqueWork(workName(store.profileKey, key))
 }
-internal fun deleteMangaOffline(context: Context, store: MangaOfflineStore, key: String) {
-    store.delete(key)
-    WorkManager.getInstance(context).cancelUniqueWork(workName(store.profileKey, key))
+internal fun deleteMangaOffline(context: Context, store: MangaOfflineStore, key: String, manual: Boolean = true) {
+    store.delete(key, manual)
+    val work = WorkManager.getInstance(context)
+    work.cancelUniqueWork(workName(store.profileKey, key))
+    if (manual) work.cancelUniqueWork("manga-smart-${store.profileKey}-$key")
 }
 internal suspend fun openMangaOfflineOnline(): MangaSource = openOpenComicSource()
 
@@ -212,7 +214,13 @@ class MangaSmartWorker(context: Context, params: WorkerParameters) : CoroutineWo
             } finally { (source as? Closeable)?.close() }
             val upcoming = MangaSmartDownloads.upcoming(row.chapter(), catalog, opts.count)
             var ready = 0
+            var skipped = 0
             for (next in upcoming) {
+                if (store.read(key)?.token != token) return Result.success()
+                if (store.manuallyRemoved(offlineChapterKey(next))) {
+                    skipped++
+                    continue
+                }
                 MangaSmartDownloads.waitingReason(context, store)?.let { return waitFor(it) }
                 val existing = store.read(next)
                 if (existing != null) {
@@ -228,10 +236,14 @@ class MangaSmartWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     return waitFor("Waiting for manga storage")
                 // No automatic restarts of user-paused or failed rows.
                 scheduleMangaOffline(context, store, row.manga, next, opts.wifiOnly, automatic = true)
+                if (store.manuallyRemoved(offlineChapterKey(next))) {
+                    skipped++
+                    continue
+                }
                 return waitFor("Downloading chapter ${next.chapterNumber}")
             }
             val started = inputData.getLong("started", System.currentTimeMillis())
-            if (ready < opts.count && opts.followReleases &&
+            if (ready + skipped < opts.count && opts.followReleases &&
                 System.currentTimeMillis() - started < TimeUnit.DAYS.toMillis(14)) {
                 store.setSmartStatus(key, "Waiting for next chapter release")
                 WorkManager.getInstance(context).enqueueUniqueWork(
@@ -252,7 +264,7 @@ class MangaSmartWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     if (replacement != null && store.verifiedComplete(replacement.key) &&
                         store.smartOptions().enabled && store.smartOptions().replaceRead &&
                         store.read(key)?.token == token && !store.protected(key)) {
-                        deleteMangaOffline(context, store, key)
+                        deleteMangaOffline(context, store, key, manual = false)
                         Result.success()
                     } else finish("Chapter kept")
                 }
