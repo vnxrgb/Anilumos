@@ -92,6 +92,8 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
         "downloads", "Downloads",
         listOf(
             "Download resolution" to listOf("download", "quality", "resolution", "size"),
+            "Download Next Episode" to listOf("smart downloads", "offline", "next", "automatic", "wifi", "wi-fi"),
+            "Replace watched downloads" to listOf("smart downloads", "delete", "replace", "keep", "watched"),
             "Where downloads go" to listOf("download", "location", "folder", "sd", "card", "storage"),
             "Save location" to listOf("download", "location", "folder", "storage"),
         ),
