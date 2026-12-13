@@ -97,6 +97,12 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
         ) + if (isTv) emptyList() else listOf(
             "Download Next Episode" to listOf("smart downloads", "offline", "next", "automatic", "wifi", "wi-fi"),
             "Replace watched downloads" to listOf("smart downloads", "delete", "replace", "keep", "watched"),
+            "Episodes to keep ready" to listOf("smart downloads", "count", "queue"),
+            "Require offline subtitles" to listOf("smart downloads", "subtitles", "captions"),
+            "Smart Downloads Wi-Fi only" to listOf("smart downloads", "wifi", "mobile data"),
+            "Download only while charging" to listOf("smart downloads", "charging", "battery"),
+            "Download newly released episodes" to listOf("smart downloads", "release", "airing"),
+            "Smart Downloads storage allowance" to listOf("smart downloads", "storage", "limit", "space"),
         ),
     )
     section(
