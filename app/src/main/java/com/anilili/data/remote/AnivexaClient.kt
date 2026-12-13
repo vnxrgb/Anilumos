@@ -184,30 +184,19 @@ internal fun megaPlayRenditionUrl(masterUrl: String): String? {
     return path.removeSuffix("master.m3u8") + "index-f1-v1-a1.m3u8" + masterUrl.substring(query)
 }
 
-/** The shape every host in MegaPlay's CDN pool serves: `/anime/{episode}/{encode}/…`. */
-private val MEGAPLAY_POOL_PATH = Regex("""^/anime/[0-9a-f]{32}/[0-9a-f]{32}/""", RegexOption.IGNORE_CASE)
-
 /**
- * [subtitleUrl] moved onto the host [streamUrl] was served from, or [subtitleUrl] unchanged when
- * either is not a MegaPlay pool path.
- *
- * The pool's hostnames are one origin under many names — the same path answers the same bytes on
- * each — but not at the same speed. On 2026-09-30 `getSourcesNew` named `forgotwhichbutton.online`
- * for One Piece 1180's subtitles and `broclickedskip.online` for 1179's: both send headers at once
- * and then hold a 17 KB body for 10-12 s, every time, past Cronet's 8 s read timeout. Media3 retried,
- * disabled the text track and held the first frame for the ~16 s that took. The manifest host
- * served the same file in 0.15 s, and it is the one host this resolve has just proven answers —
- * verified on One Piece, Frieren and a Solo Leveling dub borrowing the sub encode's file.
+ * Preserve the subtitle URL advertised by the source. A video host is not evidence that
+ * the same subtitle path exists there. Resolve relative references only against the
+ * metadata origin, never against an unrelated media hostname.
  */
-internal fun megaPlaySubtitleOnStreamHost(subtitleUrl: String, streamUrl: String?): String {
-    val subtitle = runCatching { URI(subtitleUrl) }.getOrNull() ?: return subtitleUrl
-    val stream = streamUrl?.let { runCatching { URI(it) }.getOrNull() } ?: return subtitleUrl
-    if (subtitle.scheme != "https" || stream.scheme != "https") return subtitleUrl
-    if (subtitle.rawAuthority.isNullOrBlank() || stream.rawAuthority.isNullOrBlank()) return subtitleUrl
-    if (!MEGAPLAY_POOL_PATH.containsMatchIn(subtitle.rawPath.orEmpty())) return subtitleUrl
-    if (!MEGAPLAY_POOL_PATH.containsMatchIn(stream.rawPath.orEmpty())) return subtitleUrl
-    if (subtitle.rawAuthority == stream.rawAuthority) return subtitleUrl
-    return "https://${stream.rawAuthority}" + subtitleUrl.substringAfter(subtitle.rawAuthority)
+internal fun megaPlaySubtitleUrl(subtitleUrl: String, sourceOrigin: String): String? {
+    if (subtitleUrl.isBlank()) return null
+    val resolved = runCatching {
+        URI(sourceOrigin.trimEnd('/') + "/").resolve(subtitleUrl)
+    }.getOrNull() ?: return null
+    if (!resolved.scheme.equals("https", true) && !resolved.scheme.equals("http", true)) return null
+    if (resolved.host.isNullOrBlank()) return null
+    return resolved.toString()
 }
 
 /** One `data-type` group of AniKoto's server list, from its opening tag to the next group's. */
@@ -1551,7 +1540,7 @@ class AnivexaClient(
                 val obj = track as? JsonObject ?: return@forEach
                 val kind = obj.string("kind")?.lowercase()
                 if (kind != null && kind != "captions" && kind != "subtitles") return@forEach
-                val file = obj.string("file")?.let { megaPlaySubtitleOnStreamHost(it, playableUrl) } ?: return@forEach
+                val file = obj.string("file")?.let { megaPlaySubtitleUrl(it, origin) } ?: return@forEach
                 val item = SubtitleItem(file, obj.string("label") ?: "Subtitle", language(obj.string("label")))
                 val isDefault = (obj["default"] as? JsonPrimitive)?.booleanOrNull == true
                 if (isDefault) subtitles.add(0, item) else subtitles += item
