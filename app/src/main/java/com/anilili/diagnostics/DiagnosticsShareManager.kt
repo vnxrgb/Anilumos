@@ -137,10 +137,10 @@ object DiagnosticsShareManager {
         )
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/zip"
-            putExtra(Intent.EXTRA_SUBJECT, "Anilife diagnostic report")
-            putExtra(Intent.EXTRA_TEXT, "Anilife diagnostic report attached.")
+            putExtra(Intent.EXTRA_SUBJECT, "AniLumos diagnostic report")
+            putExtra(Intent.EXTRA_TEXT, "AniLumos diagnostic report attached.")
             putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newUri(context.contentResolver, "Anilife diagnostics", uri)
+            clipData = ClipData.newUri(context.contentResolver, "AniLumos diagnostics", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(send, "Send diagnostics")
