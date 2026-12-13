@@ -2550,7 +2550,7 @@ fun SettingsScreen(
                         LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
                         MidnightSettingSwitchRow(
                             title = "Download Next Episode",
-                            description = "Smart Downloads prepares upcoming episodes after you finish an offline episode. Enable only for content you have permission to download.",
+                            description = "Smart Downloads starts preparing upcoming episodes at 60% playback of an offline episode. Enable only for content you have permission to download.",
                             checked = enabled,
                             onCheckedChange = { com.anilili.playback.SmartNextDownloads.setEnabled(context, it) },
                         )
