@@ -90,6 +90,8 @@ fun DownloadedEpisodeScreen(
     // Next/previous switch episodes in place, so the route argument is only the initial episode.
     var currentDownloadId by remember(downloadId) { mutableStateOf(downloadId) }
     val download = downloads.firstOrNull { it.id == currentDownloadId }
+    val finishedAutomaticDownloads = remember { mutableSetOf<String>() }
+    LaunchedEffect(context) { com.anilili.playback.SmartDownloads.load(context) }
     val exportedEpisode = exported.firstOrNull { it.downloadId == currentDownloadId }
     var playbackError by remember(currentDownloadId) { mutableStateOf<AnililiFailure?>(null) }
     val leave = {
@@ -101,7 +103,17 @@ fun DownloadedEpisodeScreen(
 
     BackHandler(onBack = leave)
     DisposableEffect(Unit) {
-        onDispose { PlaybackService.pauseActivePlayback() }
+        onDispose {
+            PlaybackService.pauseActivePlayback()
+            if (com.anilili.playback.SmartDownloads.options.value.autoDeleteWatched) {
+                val completed = EpisodeDownloads.downloads(context).value.filter {
+                    it.id in finishedAutomaticDownloads && it.isComplete && it.metadata.smartAuto
+                }
+                val active = PlaybackService.localPlayerForMiniPlayer()
+                if (completed.any { it.uri == active?.currentMediaItem?.mediaId }) PlaybackService.stopActivePlayback()
+                completed.forEach { item -> runCatching { EpisodeDownloads.remove(context, item.id) } }
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -354,6 +366,8 @@ fun DownloadedEpisodeScreen(
                     episode = metadata.episodeNumber,
                     autoAdvanced = autoAdvanced,
                     onEnded = {
+                        if (metadata.smartAuto && com.anilili.playback.SmartDownloads.options.value.autoDeleteWatched)
+                            finishedAutomaticDownloads.add(currentDownloadId)
                         if (!SleepTimer.consumeEpisodeEnd() && autoplay) nextEpisode?.let(autoAdvanceTo)
                     },
                     onNextEpisode = { nextEpisode?.let(switchTo) },
