@@ -603,6 +603,10 @@ class WatchViewModel : ViewModel() {
         unavailableSources.clear()
         confirmedSources.clear()
         refusedStreamHosts.clear()
+        refusedStreamUrls.clear()
+        exhaustedAniKotoRecovery.clear()
+        rateLimitedAniKotoRecovery.clear()
+        aniKotoRecoveryAttempts.clear()
         mergedIncludesAnivexa = false
         deferSupplementalCatalog = false
         episodeMeta = emptyList()
@@ -2508,7 +2512,7 @@ class WatchViewModel : ViewModel() {
         resolveJob = viewModelScope.launch {
             val recovered = try {
                 withTimeoutOrNull(24_000L) {
-                    repo.recoverAniKoto(data.anilistId, data.current.number, data.category, excluded)
+                    repo.recoverAniKoto(data.anilistId, data.current.number, data.category, excluded, data.sources.subtitles.isNotEmpty())
                 }
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
