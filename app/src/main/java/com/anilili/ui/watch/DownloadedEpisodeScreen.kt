@@ -89,6 +89,13 @@ fun DownloadedEpisodeScreen(
     val historyEntries by LibraryStore.history.collectAsState()
     // Next/previous switch episodes in place, so the route argument is only the initial episode.
     var currentDownloadId by remember(downloadId) { mutableStateOf(downloadId) }
+    DisposableEffect(currentDownloadId) {
+        com.anilili.playback.SmartNextDownloads.openOfflineId = currentDownloadId
+        onDispose {
+            if (com.anilili.playback.SmartNextDownloads.openOfflineId == currentDownloadId)
+                com.anilili.playback.SmartNextDownloads.openOfflineId = null
+        }
+    }
     val download = downloads.firstOrNull { it.id == currentDownloadId }
     val exportedEpisode = exported.firstOrNull { it.downloadId == currentDownloadId }
     var playbackError by remember(currentDownloadId) { mutableStateOf<AnililiFailure?>(null) }
@@ -354,6 +361,7 @@ fun DownloadedEpisodeScreen(
                     episode = metadata.episodeNumber,
                     autoAdvanced = autoAdvanced,
                     onEnded = {
+                        if (!device.isTv) com.anilili.playback.SmartNextDownloads.finished(context, currentDownloadId)
                         if (!SleepTimer.consumeEpisodeEnd() && autoplay) nextEpisode?.let(autoAdvanceTo)
                     },
                     onNextEpisode = { nextEpisode?.let(switchTo) },
