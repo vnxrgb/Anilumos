@@ -160,6 +160,7 @@ data class EpisodeDownloadMetadata(
      * before the field existed; the downloaded player looks those up itself.
      */
     val skip: SkipTimes? = null,
+    val smartAuto: Boolean = false,
 )
 
 enum class EpisodeDownloadState {
@@ -315,6 +316,29 @@ object EpisodeDownloads {
     private lateinit var downloadCache: SimpleCache
     private lateinit var upstreamFactory: DataSource.Factory
     private lateinit var manager: DownloadManager
+    private var smartPolicyHandler: android.os.Handler? = null
+    private val smartPolicyTick = object : Runnable {
+        override fun run() {
+            if (!initialized || !manager.isInitialized) return
+            val smart = manager.currentDownloads.filter { d ->
+                (metadataById[d.request.id] ?: decodeMetadata(d.request))?.smartAuto == true
+            }
+            if (smart.isEmpty()) return
+            val allowed = SmartDownloads.canQueue(appContext)
+            smart.forEach { d ->
+                if (d.state != Download.STATE_REMOVING && d.state != Download.STATE_RESTARTING) {
+                    if (!allowed && d.stopReason == Download.STOP_REASON_NONE) manager.setStopReason(d.request.id, SMART_POLICY_STOP_REASON)
+                    else if (allowed && d.stopReason == SMART_POLICY_STOP_REASON) manager.setStopReason(d.request.id, Download.STOP_REASON_NONE)
+                }
+            }
+            smartPolicyHandler?.postDelayed(this, 10_000L)
+        }
+    }
+    private fun scheduleSmartPolicy() {
+        val handler = smartPolicyHandler ?: return
+        handler.removeCallbacks(smartPolicyTick)
+        handler.post(smartPolicyTick)
+    }
     private lateinit var userAgent: String
     private val subtitleClient = OkHttpClient.Builder()
         .addInterceptor(com.anilili.data.remote.MegaPlayCdnHealthInterceptor())
@@ -420,6 +444,9 @@ object EpisodeDownloads {
                 addListener(downloadListener)
             }
             initialized = true
+            SmartDownloads.load(appContext)
+            smartPolicyHandler = android.os.Handler(manager.applicationLooper)
+            scheduleSmartPolicy()
             refreshDownloads()
             DiagnosticsLog.event("EpisodeDownloads initialized")
             // Safe to call from inside the lock: this object is already flagged initialized, so
@@ -910,12 +937,14 @@ object EpisodeDownloads {
     }
 
     private val downloadListener = object : DownloadManager.Listener {
+        override fun onInitialized(downloadManager: DownloadManager) { scheduleSmartPolicy() }
         override fun onDownloadChanged(
             downloadManager: DownloadManager,
             download: Download,
             finalException: Exception?,
         ) {
             register(download)
+            if ((metadataById[download.request.id]?.smartAuto == true)) scheduleSmartPolicy()
             if (download.state == Download.STATE_DOWNLOADING) {
                 activeDownloadId = download.request.id
             } else if (activeDownloadId == download.request.id) {
@@ -1383,6 +1412,7 @@ object EpisodeDownloads {
     private const val USER_PAUSED_STOP_REASON = 1
     internal const val SYSTEM_TIMEOUT_STOP_REASON = 2
     internal const val STALLED_DOWNLOAD_STOP_REASON = 3
+    internal const val SMART_POLICY_STOP_REASON = 4
     private const val SEGMENT_DOWNLOAD_THREADS = 4
     private const val MAX_PREPARE_ATTEMPTS = 2
 
