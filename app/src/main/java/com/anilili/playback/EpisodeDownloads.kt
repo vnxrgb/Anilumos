@@ -609,6 +609,11 @@ object EpisodeDownloads {
         onResult: (Result<Unit>) -> Unit = {},
     ) {
         initialize(context)
+        val id = idFor(metadata.anilistId, metadata.category, metadata.episodeNumber)
+        if (metadata.automaticNext && SmartNextDownloads.isManuallyRemoved(context, id)) {
+            onResult(Result.failure(IllegalStateException("Download was manually removed")))
+            return
+        }
         if (metadata.automaticNext && !SmartNextDownloads.allowed(context)) {
             onResult(Result.failure(IllegalStateException("Automatic download is waiting for Wi-Fi and battery")))
             return
@@ -617,7 +622,7 @@ object EpisodeDownloads {
             onResult(Result.failure(IllegalArgumentException("This stream cannot be downloaded")))
             return
         }
-        val id = idFor(metadata.anilistId, metadata.category, metadata.episodeNumber)
+        if (!metadata.automaticNext) SmartNextDownloads.allowManualDownload(context, id)
         // Kwik hands out the same rendition as one MP4 as well as a playlist, and for a download
         // that is one ranged request instead of a key plus ~140 encrypted segments — already in
         // the container the export step would otherwise rewrap it into. Its renditions are
@@ -735,6 +740,7 @@ object EpisodeDownloads {
                     metadataById[id] = resolvedMetadata
                     val data = json.encodeToString(resolvedMetadata).encodeToByteArray()
                     val request = helper.getDownloadRequest(id, data)
+                    if (preparedMetadata.automaticNext && SmartNextDownloads.isManuallyRemoved(appContext, id)) error("Download was manually removed")
                     if (preparedMetadata.automaticNext && !SmartNextDownloads.allowed(appContext)) error("Automatic download is waiting for Wi-Fi and battery")
                     requestByUri[request.uri.toString()] = request
                     DownloadService.sendAddDownload(
@@ -758,7 +764,7 @@ object EpisodeDownloads {
 
             override fun onPrepareError(helper: DownloadHelper, e: IOException) {
                 helper.release()
-                if (attempt < MAX_PREPARE_ATTEMPTS) {
+                if (attempt < MAX_PREPARE_ATTEMPTS && !(preparedMetadata.automaticNext && SmartNextDownloads.isManuallyRemoved(appContext, id))) {
                     DiagnosticsLog.throwable(
                         "Episode download prepare retry id=$id attempt=$attempt",
                         e,
@@ -789,8 +795,9 @@ object EpisodeDownloads {
         })
     }
 
-    fun remove(context: Context, id: String) {
+    fun remove(context: Context, id: String, manual: Boolean = true) {
         initialize(context)
+        if (manual) SmartNextDownloads.recordManualRemoval(context, id)
         DownloadService.sendRemoveDownload(
             appContext,
             EpisodeDownloadService::class.java,
@@ -843,7 +850,7 @@ object EpisodeDownloads {
             DiagnosticsLog.event("Episode download retry found no request id=$id")
             return
         }
-        if (decodeMetadata(request)?.automaticNext == true && !SmartNextDownloads.allowed(context)) return
+        if (decodeMetadata(request)?.automaticNext == true && (SmartNextDownloads.isManuallyRemoved(context, id) || !SmartNextDownloads.allowed(context))) return
         DownloadService.sendAddDownload(
             appContext,
             EpisodeDownloadService::class.java,
@@ -1037,7 +1044,7 @@ object EpisodeDownloads {
         if (download.state != Download.STATE_FAILED && !parkedByWatchdog) return false
         val id = download.request.id
         val metadata = metadataById[id] ?: decodeMetadata(download.request) ?: return false
-        if (metadata.automaticNext && !SmartNextDownloads.allowed(appContext)) return false
+        if (metadata.automaticNext && (SmartNextDownloads.isManuallyRemoved(appContext, id) || !SmartNextDownloads.allowed(appContext))) return false
         // Downloads queued before this field existed carry no list; the source named on the
         // download is the one that just failed either way.
         val attempted = metadata.attemptedProviders.ifEmpty { listOf(metadata.provider) }
