@@ -317,6 +317,7 @@ object EpisodeDownloads {
     private lateinit var upstreamFactory: DataSource.Factory
     private lateinit var manager: DownloadManager
     private var automaticPolicyHandler: android.os.Handler? = null
+    private var automaticPolicyObserversInstalled = false
     private val automaticPolicyTick = object : Runnable {
         override fun run() {
             if (!initialized || !manager.isInitialized) return
@@ -331,14 +332,46 @@ object EpisodeDownloads {
                     else if (allowed && d.stopReason == AUTOMATIC_POLICY_STOP_REASON) manager.setStopReason(d.request.id, Download.STOP_REASON_NONE)
                 }
             }
-            automaticPolicyHandler?.postDelayed(this, 5_000L)
+            // Fallback only if the system refused the event observers.
+            if (!automaticPolicyObserversInstalled) automaticPolicyHandler?.postDelayed(this, 5_000L)
         }
     }
-    private fun scheduleAutomaticPolicy() {
+    internal fun scheduleAutomaticPolicy() {
         val handler = automaticPolicyHandler ?: return
         handler.removeCallbacks(automaticPolicyTick)
         handler.post(automaticPolicyTick)
     }
+    private fun installAutomaticPolicyObservers() {
+        automaticPolicyObserversInstalled = runCatching {
+            val filter = android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+            if (android.os.Build.VERSION.SDK_INT < 24) {
+                @Suppress("DEPRECATION")
+                filter.addAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                appContext,
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: android.content.Intent) {
+                        scheduleAutomaticPolicy()
+                    }
+                },
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                val network = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                network.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) { scheduleAutomaticPolicy() }
+                    override fun onLost(network: android.net.Network) { scheduleAutomaticPolicy() }
+                    override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+                        scheduleAutomaticPolicy()
+                    }
+                })
+            }
+            true
+        }.onFailure { DiagnosticsLog.throwable("Automatic download policy observer unavailable", it) }.getOrDefault(false)
+    }
+
     private lateinit var userAgent: String
     private val subtitleClient = OkHttpClient.Builder()
         .addInterceptor(com.anilili.data.remote.MegaPlayCdnHealthInterceptor())
@@ -445,6 +478,7 @@ object EpisodeDownloads {
             }
             initialized = true
             automaticPolicyHandler = android.os.Handler(manager.applicationLooper)
+            installAutomaticPolicyObservers()
             scheduleAutomaticPolicy()
             refreshDownloads()
             DiagnosticsLog.event("EpisodeDownloads initialized")
@@ -782,6 +816,7 @@ object EpisodeDownloads {
     /** Clears the user stop reason so Media3 continues the same request from its cached bytes. */
     fun resume(context: Context, id: String) {
         initialize(context)
+        if (metadataById[id]?.automaticNext == true && !SmartNextDownloads.allowed(context)) return
         DownloadService.sendSetStopReason(
             appContext,
             EpisodeDownloadService::class.java,
@@ -808,6 +843,7 @@ object EpisodeDownloads {
             DiagnosticsLog.event("Episode download retry found no request id=$id")
             return
         }
+        if (decodeMetadata(request)?.automaticNext == true && !SmartNextDownloads.allowed(context)) return
         DownloadService.sendAddDownload(
             appContext,
             EpisodeDownloadService::class.java,
