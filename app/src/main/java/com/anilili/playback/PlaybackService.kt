@@ -969,6 +969,10 @@ class PlaybackService : MediaSessionService() {
         @Volatile
         private var activePlayer: Player? = null
 
+        /** Local native playback only; never attach a second decoder or a Cast receiver. Main thread. */
+        fun localPlayerForMiniPlayer(): Player? =
+            activePlayer?.takeIf { it.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL }
+
         /**
          * Set by the watch screen while it is visible: receives +1/-1 and resolves the
          * next/previous episode through the normal source-resolution flow. Invoked on the
