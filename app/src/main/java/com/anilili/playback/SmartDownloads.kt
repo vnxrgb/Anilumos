@@ -17,6 +17,7 @@ data class SmartDownloadOptions(
     val chargingOnly: Boolean = false,
     val batteryNotLow: Boolean = true,
     val storageGb: Int = 5,
+    val autoDeleteWatched: Boolean = false,
 )
 
 object SmartDownloads {
@@ -29,7 +30,8 @@ object SmartDownloads {
         _options.value = SmartDownloadOptions(p.getBoolean("enabled", false),
             p.getInt("count", 3).takeIf { it in listOf(1, 3, 5) } ?: 3,
             p.getBoolean("wifi", true), p.getBoolean("charging", false),
-            p.getBoolean("battery", true), p.getInt("storage", 5).takeIf { it in listOf(2, 5, 10) } ?: 5)
+            p.getBoolean("battery", true), p.getInt("storage", 5).takeIf { it in listOf(2, 5, 10) } ?: 5,
+            p.getBoolean("delete_watched", false))
         loaded = true
     }
     @Synchronized fun update(context: Context, next: SmartDownloadOptions) {
@@ -38,7 +40,8 @@ object SmartDownloads {
         context.getSharedPreferences("anilumos_smart_downloads", Context.MODE_PRIVATE).edit()
             .putBoolean("enabled", next.enabled).putInt("count", next.count)
             .putBoolean("wifi", next.wifiOnly).putBoolean("charging", next.chargingOnly)
-            .putBoolean("battery", next.batteryNotLow).putInt("storage", next.storageGb).apply()
+            .putBoolean("battery", next.batteryNotLow).putInt("storage", next.storageGb)
+            .putBoolean("delete_watched", next.autoDeleteWatched).apply()
     }
     fun canQueue(context: Context, options: SmartDownloadOptions = this.options.value): Boolean {
         if (!options.enabled) return false
