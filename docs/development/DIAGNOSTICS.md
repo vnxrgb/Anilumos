@@ -1,6 +1,6 @@
 # Diagnostics and privacy
 
-[Documentation home](README.md)
+[Documentation home](../README.md)
 
 > [!IMPORTANT]
 > **AniLumos availability:** The following describes inherited diagnostic implementation behavior, not a verified operational AniLumos upload service. The v2.2.0 upload manager accepts only the upstream AniLife diagnostics origin and requires build-time configuration. If no valid endpoint is configured, uploads are unavailable. The distributed APK's endpoint configuration has not been verified. Do not assume upload controls are present or functional in every installed build; use local export where available.
@@ -66,4 +66,4 @@ retention and delivery are controlled by that app.
 
 ---
 
-[Back to documentation](README.md)
+[Back to documentation](../README.md)

@@ -19,7 +19,7 @@ both flavors compiling, linting and assembling — not by a phone talking to a t
 ## Why this exists
 
 TV sign-in drives the real anilist.co login page in a WebView with a hand-written D-pad focus
-walker ([`LoginWebView.kt`](../app/src/main/java/com/anilili/ui/profile/LoginWebView.kt)). Two
+walker ([`LoginWebView.kt`](../../app/src/main/java/com/anilili/ui/profile/LoginWebView.kt)). Two
 cross-origin overlays now sit in front of the form — a Cloudflare Turnstile check and a Google
 Funding Choices consent modal — and neither is navigable with a remote in practice. Viewers report
 being unable to link an account at all.
@@ -86,7 +86,7 @@ is immutable so key material cannot be mutated under a session that already used
 
 All primitives are already in the tree. `fr.acinq.secp256k1` ships for the Nostr update verifier,
 its R8 keep rule is already in place (added after
-[the update channel shipped inert for a release](../app/src/main/java/com/anilili/data/update/NostrUpdateSource.kt#L202)),
+[the update channel shipped inert for a release](../../app/src/main/java/com/anilili/data/update/NostrUpdateSource.kt#L202)),
 and the `-jni-jvm` variant is already a `testImplementation` dependency — so the entire handshake is
 unit-testable on the JVM with no device attached.
 
@@ -224,7 +224,7 @@ logging out on one does not disturb the other.
 
 > **State boundary.** `AuthManager.authorizeUrl()` stores the pending OAuth state in the encrypted,
 > profile-scoped auth store and `extractToken()` validates the callback against it.
-> ([`AuthManager.kt:51`](../app/src/main/java/com/anilili/data/auth/AuthManager.kt#L51)).
+> ([`AuthManager.kt:51`](../../app/src/main/java/com/anilili/data/auth/AuthManager.kt#L51)).
 > A pairing authorization must not clobber the phone's own login state — give the pairing flow its
   > own state value instead of replacing the local pending authorization.
 
@@ -235,7 +235,7 @@ mode and sends the derived `code_challenge` in frame 2; the phone authorizes wit
 the code; the TV performs the token exchange itself.
 
 This is *not* about hiding the verifier from the phone — MAL supports `code_challenge_method=plain`
-only ([`MalAuthManager.kt:79`](../app/src/main/java/com/anilili/data/auth/MalAuthManager.kt#L79)),
+only ([`MalAuthManager.kt:79`](../../app/src/main/java/com/anilili/data/auth/MalAuthManager.kt#L79)),
 so under `plain` the challenge *is* the verifier and the phone necessarily sees it. It is about
 **independent token lifecycles**. MAL rotates the refresh token on every refresh; if both devices
 held the same pair, whichever refreshed first would silently log the other out. Exchanging on the
@@ -292,7 +292,7 @@ from `ADVERTISING` by any path, including process death — the TV must not be l
 
 Both services usually **skip the consent screen** for an already-authorized account, so the phone's
 OAuth step will often flash past in under a second.
-[`LoginWebView.kt:992`](../app/src/main/java/com/anilili/ui/profile/LoginWebView.kt#L992) already
+[`LoginWebView.kt:992`](../../app/src/main/java/com/anilili/ui/profile/LoginWebView.kt#L992) already
 documents this and warns that it reads as "nothing happened" — a viewer previously reported a
 successful login as a failure for exactly this reason. The pairing UI must confirm loudly on both
 screens.

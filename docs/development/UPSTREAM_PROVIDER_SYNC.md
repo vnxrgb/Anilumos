@@ -1,12 +1,12 @@
 # Upstream streaming-provider change reviews
 
-[Documentation home](README.md)
+[Documentation home](../README.md)
 
 AniLumos stays independently branded while tracking provider-site changes made in [AniLife](https://github.com/anilifecommunity/android-and-tv).
 
 ## Automated review
 
-The GitHub Actions workflow [provider-sync.yml](../.github/workflows/provider-sync.yml) runs from `main`. GitHub runs schedules only from `main`. The monitor runs every Monday at 10:17 UTC and can also be started manually from Actions > Review upstream streaming-provider updates > Run workflow.
+The GitHub Actions workflow [provider-sync.yml](../../.github/workflows/provider-sync.yml) runs from `main`. GitHub runs schedules only from `main`. The monitor runs every Monday at 10:17 UTC and can also be started manually from Actions > Review upstream streaming-provider updates > Run workflow.
 
 The workflow:
 
@@ -34,4 +34,4 @@ This is **provider-code synchronization**, not a live remote feed; app users rec
 
 ---
 
-[Back to documentation](README.md)
+[Back to documentation](../README.md)

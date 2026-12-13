@@ -20,10 +20,10 @@ Run relevant checks from the repository root:
 
 On Windows, use `gradlew.bat` in place of `./gradlew`. For TV changes, run the corresponding `TvDebug` tasks separately. TV builds are experimental; the existing TV manifest minimum SDK conflict must be resolved separately before claiming a passing TV build.
 
-Mobile requires Android 8.0 (API 26). Preserve the stable application ID `com.anilumos.app`, internal source namespace `com.anilili`, signing identity and supported ABIs unless an approved migration changes them. See [compatibility](../docs/COMPATIBILITY.md).
+Mobile requires Android 8.0 (API 26). Preserve the stable application ID `com.anilumos.app`, internal source namespace `com.anilili`, signing identity and supported ABIs unless an approved migration changes them. See [compatibility](../docs/development/COMPATIBILITY.md).
 
 ## Configuration and pull requests
 
-Follow [developer configuration](../docs/CONFIGURATION.md) and the [technical guide](../docs/TECHNICAL_GUIDE.md). Never commit signing material, credentials, private configuration or personal diagnostic reports. Optional integrations should remain safe when unconfigured.
+Follow [developer configuration](../docs/development/CONFIGURATION.md) and the [technical guide](../docs/development/TECHNICAL_GUIDE.md). Never commit signing material, credentials, private configuration or personal diagnostic reports. Optional integrations should remain safe when unconfigured.
 
 Describe the change, affected features, security and compatibility implications, tests performed and unverified device or provider coverage. Keep stable publication separate from pull requests; see the [release runbook](../docs/release/runbook.md). Do not publish an APK as a side effect of a documentation-only change.
