@@ -2652,9 +2652,9 @@ class MiruroRepository(
         ProviderCatalog.Source.MIRURO -> pipe.getSources(pipeId, provider, variant, anilistId)
     }
 
-    suspend fun recoverAniKoto(anilistId: Int, number: Double, category: Category, excludedUrls: Set<String>): SourcesResult? {
+    suspend fun recoverAniKoto(anilistId: Int, number: Double, category: Category, excludedUrls: Set<String>, requireSubtitles: Boolean): SourcesResult? {
         if (number < 1 || number % 1.0 != 0.0) return null
-        return anivexa.recoverAniKoto(anilistId, if (category == Category.DUB) "dub" else "sub", number.toInt(), excludedUrls)
+        return anivexa.recoverAniKoto(anilistId, if (category == Category.DUB) "dub" else "sub", number.toInt(), excludedUrls, requireSubtitles)
     }
 
     data class ResolvedSources(
