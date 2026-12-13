@@ -103,6 +103,9 @@ internal class MorpheAmbientRenderer {
             grid.fill(0f)
             soft.fill(0f)
             scratch.fill(0f)
+            nearExact.fill(0f)
+            nearLinear.fill(0f)
+            farLinear.fill(0f)
             hasFrame = false
             lastFrame = null
             return null
