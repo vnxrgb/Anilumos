@@ -297,7 +297,7 @@ fun WatchScreen(
     val smartData = (state as? UiState.Success)?.data
     val smartEpisode = smartData?.current?.displayNumber
     val smartStreamUrl = smartData?.chosenStream?.url
-    LaunchedEffect(animeId, smartEpisode, smartStreamUrl, smartOptions, device.isTv) {
+    LaunchedEffect(animeId, smartEpisode, smartStreamUrl, smartData?.isResolving, smartOptions, device.isTv) {
         if (device.isTv || !smartOptions.enabled || smartData == null || smartData.isResolving ||
             smartData.chosenStream?.playsInWebView(smartData.provider) != false) return@LaunchedEffect
         // Wait for real playback; opening an episode list must never start automatic downloads.
@@ -485,7 +485,7 @@ fun WatchScreen(
         onDispose {
             currentEmbeddedPlaybackStopper?.invoke()
             vm.commitPlaybackPosition()
-            if (!InAppMiniPlayer.owns(minimizedStreamId)) PlaybackService.pauseActivePlayback()
+            if (minimizedStreamId == null) PlaybackService.pauseActivePlayback()
         }
     }
 
