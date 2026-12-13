@@ -314,7 +314,7 @@ object BulkEpisodeDownloads {
                 automaticNext = metadata.automaticNext,
                 // The dead cache is only worth losing once a replacement stream is in hand; the
                 // removal also clears the guard [EpisodeDownloads] holds over this download.
-                beforeEnqueue = { EpisodeDownloads.remove(app, downloadId) },
+                beforeEnqueue = { EpisodeDownloads.remove(app, downloadId, manual = false) },
                 // Anything other than a fresh download leaves the old one where it is, so the
                 // guard has to come off or the viewer's own Retry could never switch source again.
                 onOutcome = { outcome ->
@@ -533,7 +533,7 @@ object BulkEpisodeDownloads {
 
     /** Resolves one episode and hands it to the downloader. Returns false if nothing was playable. */
     private suspend fun queueOne(context: Context, item: PendingDownload): Boolean {
-        if (item.automaticNext && !SmartNextDownloads.allowed(context)) return false
+        if (item.automaticNext && (SmartNextDownloads.isManuallyRemoved(context, item.downloadId) || !SmartNextDownloads.allowed(context))) return false
         val excludedProviders = item.excludedProviders.toMutableSet()
         var attempts = 0
         // Read before enqueueing, because afterwards there is no telling the two apart: an episode
@@ -546,7 +546,7 @@ object BulkEpisodeDownloads {
             attempts++
             val download = resolveDownloadable(context, item, excludedProviders) ?: return false
 
-            if (item.automaticNext && !SmartNextDownloads.allowed(context)) return false
+            if (item.automaticNext && (SmartNextDownloads.isManuallyRemoved(context, item.downloadId) || !SmartNextDownloads.allowed(context))) return false
             if (!replaced) {
                 replaced = true
                 item.beforeEnqueue?.invoke()
