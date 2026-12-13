@@ -1569,7 +1569,7 @@ class AnivexaClient(
     }
 
     private suspend fun anikotoSiteEmbed(media: Media, audio: String, episode: Int): MegaPlayEmbed? {
-        val base = "https://anikototv.to"
+        val base = "https://anikoto.me"
         val cached = identityStore.slug(ANIKOTO_SITE, media.id)
             ?.let { listOf(Candidate(it, it.replace('-', ' '))) }
             .orEmpty()
