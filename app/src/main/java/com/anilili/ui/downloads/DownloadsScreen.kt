@@ -943,7 +943,7 @@ private fun EpisodeRow(
     // as watched here, on the detail screen and in the library without any of them disagreeing.
     val episodeNumber = metadata.episodeNumber.trim().toDoubleOrNull()
     val watchedFraction = episodeNumber?.let { episodeWatchFraction(historyEntry, it) } ?: 0f
-    val isWatched = watchedFraction >= 0.999f
+    val isWatched = episode.isPlayable && watchedFraction >= 0.999f
     val resumeMs = episodeNumber
         ?.let { historyEntry?.resumeFor(it) }
         ?.positionMs
@@ -1359,7 +1359,9 @@ internal fun selectionSummary(selected: List<OfflineEpisode>): String {
 
 private fun downloadsSummary(openSeries: OfflineSeries?, all: List<OfflineSeries>): String = when {
     openSeries != null -> buildString {
-        append(episodeCountLabel(openSeries.playableCount))
+        append("${openSeries.playableCount} ready")
+        val pending = openSeries.episodes.size - openSeries.playableCount
+        if (pending > 0) append(" · $pending not ready")
         if (openSeries.totalBytes > 0) append(" · ${formatDownloadBytes(openSeries.totalBytes)}")
     }
     all.isEmpty() -> ""
