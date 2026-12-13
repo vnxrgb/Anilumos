@@ -147,7 +147,7 @@ private fun mobileReleaseSteps() = listOf(
     TourStep(TourTarget.NAV_HOME, "Smart Resume", "Continue Watching takes you back to unfinished episodes.", destination = "home"),
     TourStep(TourTarget.NAV_LIST, "Your anime library", "Find collections and AniLumos Wrapped in My List. Personalize your Wrapped with the same name or nickname as your journal.", destination = "more"),
     TourStep(null, "Personalized Calendar", "Choose Following only on the schedule to focus on releases from your list.", destination = "schedule"),
-    TourStep(TourTarget.NAV_DOWNLOADS, "Download queue", "Manage active, paused and failed downloads in one place.", destination = "downloads"),
+    TourStep(TourTarget.NAV_DOWNLOADS, "Smart Downloads", "Enable Smart Downloads in Settings → Downloads. At 60% of an offline episode, AniLumos starts preparing your next 1, 2, 3 or 5 episodes. Enable Replace watched downloads to remove finished episodes when a replacement is ready. Manage your queue here.", destination = "downloads"),
     TourStep(null, "Cinema and episode tools", "Open an episode to find cinema lighting, episode notes and stream recovery options. Playback is not started during this tour."),
     TourStep(TourTarget.JOURNAL_FLOATING, "Meet Anime Journal", "Tap the floating journal to write notes, private reviews, ratings and favorite moments. Drag it to a comfortable spot. It remembers its position and saves entries locally as you edit.", whenMissing = "The button may be hidden or disabled. Your journal is always available in My List.", destination = "home"),
     TourStep(TourTarget.JOURNAL_FLOATING, "Keep the screen clear", "Long-press the journal button to tuck it into a small glass handle above the bottom-right navigation area. Tap that handle to restore the button. It stays out of Settings and fullscreen video.", whenMissing = "Enable the floating button in Settings → Appearance → Floating Anime Journal.", destination = "home"),
@@ -159,7 +159,7 @@ private fun mobileReleaseSteps() = listOf(
     TourStep(TourTarget.NAV_BROWSE, "Find a manga", "Search for a title and choose an available provider and language from its details.", destination = "manga-browse"),
     TourStep(TourTarget.NAV_LIST, "Your reading library", "Continue reading, organize saved titles or remove them from My List without deleting offline chapters.", destination = "manga-list"),
     TourStep(null, "Make reading yours", "Choose Webtoon or paged reading, zoom artwork, change appearance and bookmark a page or chapter using the reader controls. Your journal is available while reading. No chapter opens automatically during this tour."),
-    TourStep(TourTarget.NAV_DOWNLOADS, "Read offline", "Download eligible chapters from the chapter list and manage them in Downloads. Pause, resume or remove downloads whenever needed.", whenMissing = "Offline downloads depend on device and source support.", destination = "manga-downloads"),
+    TourStep(TourTarget.NAV_DOWNLOADS, "Smart Downloads for manga", "Download eligible chapters, then enable Manga Smart Downloads in Settings → Downloads to keep 1, 2, 3 or 5 upcoming chapters ready. Enable Replace read chapters to remove completed copies safely. Manage your queue here.", whenMissing = "Offline downloads depend on device and source support.", destination = "manga-downloads"),
     TourStep(TourTarget.NAV_HOME, "You're ready", "Enjoy AniLumos. Replay this walkthrough from About whenever you like.", destination = "home"),
 )
 
@@ -173,7 +173,7 @@ private fun mobileReleaseSteps() = listOf(
  */
 object WhatsNewTour {
     /** Change this for the next release's tour; every install then shows it once more. */
-    const val TOUR_ID = "anime-manga-mobile-2026-12-v1"
+    const val TOUR_ID = "anime-manga-smart-downloads-2026-12-v2"
     const val FRANCHISE_DEMO_ID = 19603
     val journalButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.JOURNAL_FLOATING
     val franchiseCardDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_CARD
