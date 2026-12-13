@@ -9,6 +9,7 @@ import com.anilili.data.preferredLanguageFor
 import com.anilili.data.ProviderCatalog
 import com.anilili.data.ProviderSourceIdentity
 import com.anilili.data.ProviderSpeed
+import com.anilili.data.rateLimitedStatus
 import com.anilili.data.library.HistoryEntry
 import com.anilili.data.library.LibraryStore
 import com.anilili.data.library.resumeFor
@@ -535,6 +536,8 @@ class WatchViewModel : ViewModel() {
      */
     private val sourceCapabilities = mutableMapOf<Pair<String, SourceVariant>, SourceCapabilities>()
     private val failedStreamUrls = mutableSetOf<String>()
+    private val exhaustedAniKotoRecovery = mutableSetOf<EpisodeSourceKey>()
+    private val aniKotoRecoveryAttempts = mutableMapOf<EpisodeSourceKey, Int>()
     /** Konoha's episode titles and stills, kept so every spine rebuild carries them. */
     private var episodeMeta: List<EpisodeMetadata> = emptyList()
     private var resolveJob: Job? = null
@@ -1351,6 +1354,8 @@ class WatchViewModel : ViewModel() {
         // still refusing it a second after the viewer changed server and changed back.
         if (number != refusedStreamEpisode) {
             refusedStreamUrls.clear()
+            exhaustedAniKotoRecovery.clear()
+            aniKotoRecoveryAttempts.clear()
             refusedStreamEpisode = number
         }
         skipLookupJob?.cancel()
@@ -2475,6 +2480,67 @@ class WatchViewModel : ViewModel() {
      * failure, marks nothing unavailable, and leaves the server in the picker: it only steps past it
      * for the automatic choice being made right now.
      */
+    private fun recoverAniKotoBeforeProvider(
+        data: WatchData,
+        streamUrl: String,
+        positionMs: Long,
+        onExhausted: () -> Unit,
+    ): Boolean {
+        if (data.provider != "anikoto") return false
+        val key = EpisodeSourceKey(data.current.number, data.provider, data.sourceVariant)
+        if (key in exhaustedAniKotoRecovery) return false
+        val attempts = aniKotoRecoveryAttempts.getOrDefault(key, 0)
+        if (attempts >= 6) {
+            exhaustedAniKotoRecovery.add(key)
+            return false
+        }
+        aniKotoRecoveryAttempts[key] = attempts + 1
+        val excluded = refusedStreamUrls + failedStreamUrls + streamUrl
+        val resume = maxOf(data.startPositionMs, positionMs.coerceAtLeast(0L))
+        sourceValidationJob?.cancel()
+        skipLookupJob?.cancel()
+        _state.value = UiState.Success(data.copy(isResolving = true, notice = "Trying another AniKoto server…"))
+        resolveJob?.cancel()
+        resolveJob = viewModelScope.launch {
+            val recovered = try {
+                withTimeoutOrNull(24_000L) {
+                    repo.recoverAniKoto(data.anilistId, data.current.number, data.category, excluded)
+                }
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                DiagnosticsLog.event("Watch AniKoto server recovery failed")
+                null
+            }
+            val current = (_state.value as? UiState.Success)?.data ?: return@launch
+            if (current.anilistId != data.anilistId || current.current.number != data.current.number ||
+                current.provider != data.provider || !current.isResolving) return@launch
+            val next = recovered?.hlsStreams?.firstOrNull { it.url !in excluded }
+            if (recovered == null || next == null ||
+                (data.sources.subtitles.isNotEmpty() && recovered.subtitles.isEmpty())) {
+                exhaustedAniKotoRecovery.add(key)
+                DiagnosticsLog.event("Watch AniKoto server recovery exhausted")
+                _state.value = UiState.Success(data.copy(isResolving = false))
+                onExhausted()
+                return@launch
+            }
+            refusedStreamUrls.add(streamUrl)
+            failedStreamUrls.add(streamUrl)
+            recordCapabilities(data.provider, data.sourceVariant, recovered)
+            DiagnosticsLog.event("Watch AniKoto internal server recovered subtitles=${recovered.subtitles.size}")
+            _state.value = UiState.Success(data.copy(
+                sources = recovered,
+                chosenStream = next,
+                skipTimingStatus = if (recovered.skip?.hasUsableWindow() == true)
+                    SkipTimingStatus.PROVIDER else SkipTimingStatus.WAITING_FOR_DURATION,
+                startPositionMs = resume,
+                playbackGeneration = data.playbackGeneration + 1,
+                isResolving = false,
+                notice = null,
+            ))
+        }
+        return true
+    }
+
     fun onPlaybackStalled(streamUrl: String, positionMs: Long) {
         val data = (_state.value as? UiState.Success)?.data ?: return
         if (data.isResolving) return
@@ -2483,6 +2549,9 @@ class WatchViewModel : ViewModel() {
             "Watch playback stalled provider=${data.provider} episode=${data.current.displayNumber} " +
                 "streamHost=${streamHost ?: "unknown"} positionMs=$positionMs",
         )
+        if (recoverAniKotoBeforeProvider(data, streamUrl, positionMs) {
+                onPlaybackStalled(streamUrl, positionMs)
+            }) return
         // A provider that published another stream gets to use it before the server is given up on;
         // that is cheaper than a resolve and keeps the viewer put.
         if (hasProviderStreamFallback(data.sources, streamUrl) &&
@@ -2566,7 +2635,13 @@ class WatchViewModel : ViewModel() {
             streamHostOf(streamUrl)?.let(refusedStreamHosts::add)
         }
 
-        val internalFallback = if (hasProviderStreamFallback(data.sources, streamUrl)) {
+        // A rate-limited provider is cooled down, not rotated through mirrors to evade the limit.
+        val rateLimited = rateLimitedStatus(failure.platformCode, failure.detail ?: failure.message)
+        if (!rateLimited && recoverAniKotoBeforeProvider(data, streamUrl, positionMs) {
+                onPlaybackError(failure, streamUrl, positionMs)
+            }) return
+        val internalFallback = if (!(data.provider == "anikoto" && rateLimited) &&
+            hasProviderStreamFallback(data.sources, streamUrl)) {
             tryInternalFallback(
                 data = data,
                 streamUrl = streamUrl,
