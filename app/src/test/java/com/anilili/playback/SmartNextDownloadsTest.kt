@@ -7,6 +7,22 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SmartNextDownloadsTest {
+    @Test fun `prefetch starts at sixty percent for every supported window size`() {
+        listOf(1, 2, 3, 5).forEach { count ->
+            val options = SmartNextDownloads.Options(count = count)
+            assertEquals(count, options.count)
+            assertFalse(SmartNextDownloads.shouldPrefetch(719_999L, 1_200_000L))
+            assertTrue(SmartNextDownloads.shouldPrefetch(720_000L, 1_200_000L))
+            assertTrue(SmartNextDownloads.shouldPrefetch(900_000L, 1_200_000L))
+        }
+    }
+
+    @Test fun `invalid playback clocks never start prefetch`() {
+        assertFalse(SmartNextDownloads.shouldPrefetch(10_000L, 0L))
+        assertFalse(SmartNextDownloads.shouldPrefetch(-1L, 1_200_000L))
+        assertFalse(SmartNextDownloads.shouldPrefetch(50_000L, 50_000L))
+    }
+
     @Test fun `only the immediately following whole episode can be scheduled`() {
         assertEquals(2.0, SmartNextDownloads.nextNumber("1") ?: -1.0, 0.0)
         assertEquals(14.0, SmartNextDownloads.nextNumber("13.0") ?: -1.0, 0.0)
