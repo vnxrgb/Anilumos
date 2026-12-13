@@ -22,14 +22,14 @@ import kotlinx.coroutines.sync.withLock
 
 internal fun mangaOfflineSupported(): Boolean = true
 private fun workName(profile: String, key: String) = "manga-offline-" + profile + "-" + key
-internal fun scheduleMangaOffline(context: Context, store: MangaOfflineStore, manga: MangaTitle, chapter: MangaChapter, wifi: Boolean) {
+internal fun scheduleMangaOffline(context: Context, store: MangaOfflineStore, manga: MangaTitle, chapter: MangaChapter, wifi: Boolean, automatic: Boolean = false) {
     require(eligibleOfflineChapter(chapter))
     val prior = store.read(chapter)
-    val entry = store.queue(manga, chapter, wifi)
+    val entry = store.queue(manga, chapter, wifi, automatic)
     if (entry.state !in setOf(OfflineState.QUEUED, OfflineState.DOWNLOADING)) return
     val request = OneTimeWorkRequestBuilder<MangaOfflineWorker>()
         .setInputData(workDataOf("profile" to store.profileKey, "key" to entry.key, "token" to entry.token))
-        .setConstraints(Constraints.Builder().setRequiredNetworkType(if (entry.wifi) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(if (entry.wifi && !entry.automatic) NetworkType.UNMETERED else NetworkType.CONNECTED).setRequiresBatteryNotLow(entry.automatic).setRequiresStorageNotLow(entry.automatic).build())
         .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(workName(store.profileKey, entry.key), if (prior?.token == entry.token) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE, request)
@@ -104,6 +104,10 @@ class MangaOfflineWorker(context: Context, params: WorkerParameters) : Coroutine
             if (!store.active(key, token)) return@withLock Result.success()
             val row = store.read(key) ?: return@withLock Result.failure()
             try {
+                if (row.automatic) MangaSmartDownloads.waitingReason(applicationContext, store)?.let { reason ->
+                    store.update(key, token) { it.copy(state = OfflineState.QUEUED, error = reason) }
+                    return@withLock Result.retry()
+                }
                 store.update(key, token) { it.copy(state = OfflineState.DOWNLOADING, error = "") }
                 setForeground(notification(row, 0, 0))
                 withOfflinePages(applicationContext, row) { count, load ->
@@ -113,11 +117,16 @@ class MangaOfflineWorker(context: Context, params: WorkerParameters) : Coroutine
                     for (index in 0 until count) {
                         coroutineContext.ensureActive()
                         if (!store.active(key, token)) throw CancellationException("Download stopped")
+                        if (row.automatic) MangaSmartDownloads.waitingReason(applicationContext, store)?.let { reason ->
+                            throw MangaSmartDeferred(reason)
+                        }
                         var length = store.existing(key, token, index)
                         if (length == 0L) {
                             check(DownloadStorage.freeBytes(applicationContext) > DownloadStorage.HEADROOM_BYTES + MangaOfflineStore.MAX_PAGE) { "Not enough free storage" }
                             val data = load(index)
                             length = data.size.toLong()
+                            if (row.automatic && store.automaticBytes() + length > store.smartOptions().limitBytes)
+                                throw MangaSmartDeferred("Waiting for manga storage allowance")
                             require(bytes + length <= MangaOfflineStore.MAX_CHAPTER) { "Chapter exceeds storage limit" }
                             coroutineContext.ensureActive()
                             if (!store.putPage(key, token, index, data)) throw CancellationException("Download stopped")
@@ -131,11 +140,18 @@ class MangaOfflineWorker(context: Context, params: WorkerParameters) : Coroutine
                     store.update(key, token) { it.copy(state = OfflineState.COMPLETE, done = count, total = count, bytes = bytes) }
                 }
                 Result.success()
+            } catch (e: MangaSmartDeferred) {
+                store.update(key, token) { it.copy(state = OfflineState.QUEUED, error = e.message.orEmpty()) }
+                Result.retry()
             } catch (e: CancellationException) {
                 // WorkManager resumes interrupted work; explicit pause changes the token first.
                 store.update(key, token) { it.copy(state = OfflineState.QUEUED) }
                 throw e
             } catch (e: Exception) {
+                if (row.automatic && runAttemptCount < 3) {
+                    store.update(key, token) { it.copy(state = OfflineState.QUEUED, error = "Retrying chapter download") }
+                    return@withLock Result.retry()
+                }
                 store.update(key, token) { it.copy(state = OfflineState.FAILED,
                     error = if (DownloadStorage.freeBytes(applicationContext) <= DownloadStorage.HEADROOM_BYTES + MangaOfflineStore.MAX_PAGE) "Not enough free storage" else "Download interrupted. Retry when connected.") }
                 Result.failure()
@@ -144,3 +160,5 @@ class MangaOfflineWorker(context: Context, params: WorkerParameters) : Coroutine
     }
     companion object { private val serial = Mutex() }
 }
+
+private class MangaSmartDeferred(message: String) : Exception(message)
