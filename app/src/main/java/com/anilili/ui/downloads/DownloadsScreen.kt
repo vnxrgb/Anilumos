@@ -937,6 +937,7 @@ private fun EpisodeRow(
     val metadata = episode.metadata
     val context = LocalContext.current
     val protectedIds by com.anilili.playback.SmartNextDownloads.protected.collectAsState()
+    val smartStatus by com.anilili.playback.SmartNextDownloads.status.collectAsState()
     LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
     // The same watched rule every other episode picker uses, so an episode watched offline reads
     // as watched here, on the detail screen and in the library without any of them disagreeing.
@@ -1085,6 +1086,8 @@ private fun EpisodeRow(
                             episode.exported?.uri?.let(Uri::parse),
                         ),
                         download?.offlineSubtitleStatusLabel,
+                        if (download?.metadata?.automaticNext == true) "Smart Download" else null,
+                        smartStatus[episode.id],
                         // A transfer still running names its total when the source published one,
                         // so the row says how much of the episode is left rather than only how
                         // much has arrived. Everything else — finished, exported, MP4-only — is
