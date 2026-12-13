@@ -17,6 +17,8 @@ import com.anilili.util.cached
 import kotlinx.serialization.builtins.ListSerializer
 import com.anilili.diagnostics.DiagnosticsLog
 import java.io.IOException
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -249,9 +251,24 @@ internal fun anikotoResultRank(hasHls: Boolean, hasSubtitles: Boolean, audio: St
         else -> 1
     }
 
-/** Provider fallbacks may ignore ordinary failures, but never consume coroutine cancellation. */
+private class AniKotoRateLimited : IOException("HTTP 429: AniKoto request paused")
+private class AniKotoRequestScope : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<AniKotoRequestScope>
+    val limited = AtomicBoolean(false)
+}
+
+private suspend fun <T> withAniKotoRateLimitGuard(block: suspend () -> T): T {
+    val scope = AniKotoRequestScope()
+    return withContext(scope) {
+        val result = block()
+        if (scope.limited.get()) throw AniKotoRateLimited()
+        result
+    }
+}
+
+/** Provider fallbacks may ignore ordinary failures, but never consume cancellation or scoped throttling. */
 private inline fun <T> runProviderCatching(block: () -> T): Result<T> = runCatching(block).onFailure {
-    if (it is CancellationException) throw it
+    if (it is CancellationException || it is AniKotoRateLimited) throw it
 }
 
 /**
@@ -1383,7 +1400,7 @@ class AnivexaClient(
 
     // ---- AniKoto / MegaPlay ---------------------------------------------------------------
 
-    private suspend fun anikoto(media: Media, audio: String, episode: Int): SourcesResult {
+    private suspend fun anikoto(media: Media, audio: String, episode: Int): SourcesResult = withAniKotoRateLimitGuard {
         val base = "https://megaplay.buzz"
         val primary = MegaPlayEmbed("$base/stream/ani/${media.id}/$episode/$audio", "https://hianimes.re/", null)
         val primaryResult = runProviderCatching { megaPlaySources(primary) }.getOrNull()
@@ -1408,7 +1425,7 @@ class AnivexaClient(
             streams += stream(result.embedUrl, "embed", "MegaPlay embed", MEGAPLAY_EMBED_REFERER, active = streams.isEmpty())
         }
         val offsetMs = if (audio == "dub") megaPlaySubtitleOffsetMs(result, "https://hianimes.re/") else 0L
-        return SourcesResult(
+        SourcesResult(
             streams.distinctBy { it.url },
             result.subtitles.distinctBy { it.url },
             result.skip,
@@ -1418,11 +1435,13 @@ class AnivexaClient(
     }
 
     // Called only after the player has exhausted the current provider's usable streams.
-    suspend fun recoverAniKoto(anilistId: Int, audio: String, episode: Int, excludedUrls: Set<String>): SourcesResult? {
-        val result = anikotoSiteSources(media(anilistId), audio, episode, excludedUrls) ?: return null
-        val offsetMs = if (audio == "dub") megaPlaySubtitleOffsetMs(result, result.origin + "/") else 0L
-        return SourcesResult(result.streams, result.subtitles, result.skip, null, offsetMs)
-    }
+    suspend fun recoverAniKoto(anilistId: Int, audio: String, episode: Int, excludedUrls: Set<String>): SourcesResult? =
+        withAniKotoRateLimitGuard {
+            val result = anikotoSiteSources(media(anilistId), audio, episode, excludedUrls)
+                ?: return@withAniKotoRateLimitGuard null
+            val offsetMs = if (audio == "dub") megaPlaySubtitleOffsetMs(result, result.origin + "/") else 0L
+            SourcesResult(result.streams, result.subtitles, result.skip, null, offsetMs)
+        }
 
     /**
      * MegaPlay hands its dub streams the *sub* encode's subtitle file for shows it holds no
@@ -2119,6 +2138,11 @@ class AnivexaClient(
 
     private suspend fun getText(url: String, headers: Map<String, String> = emptyMap()): String =
         suspendCancellableCoroutine { continuation ->
+            val scope = continuation.context[AniKotoRequestScope]
+            if (scope?.limited?.get() == true) {
+                continuation.resumeWith(Result.failure(AniKotoRateLimited()))
+                return@suspendCancellableCoroutine
+            }
             val builder = Request.Builder().url(url)
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "text/html,application/json,*/*")
@@ -2133,6 +2157,10 @@ class AnivexaClient(
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val body = response.use {
+                            if (response.code == 429 && scope != null) {
+                                scope.limited.set(true)
+                                throw AniKotoRateLimited()
+                            }
                             if (!response.isSuccessful) {
                                 throw IOException("HTTP ${response.code} fetching $url")
                             }
