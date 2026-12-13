@@ -57,6 +57,25 @@ class SmartNextDownloadsTest {
         assertTrue(SmartNextDownloads.readyForReplacement(episode(), false))
     }
 
+    @Test fun `ready immediate successor permits cleanup without a completed download window`() {
+        val old = episode(saved = 1)
+        val ready = episode(saved = 1).let { it.copy(metadata = it.metadata.copy(episodeNumber = "3")) }
+        val queued = episode(state = EpisodeDownloadState.QUEUED).let { it.copy(metadata = it.metadata.copy(episodeNumber = "4")) }
+        assertTrue(SmartNextDownloads.readySuccessor(old, listOf(old, ready, queued), true))
+        assertFalse(SmartNextDownloads.readySuccessor(old, listOf(old, queued), true))
+        assertFalse(SmartNextDownloads.readySuccessor(old, listOf(ready.copy(subtitleDownloaded = 0), queued), true))
+        assertFalse(SmartNextDownloads.readySuccessor(old, listOf(ready.copy(state = EpisodeDownloadState.DOWNLOADING)), true))
+        assertFalse(SmartNextDownloads.readySuccessor(old, listOf(ready.copy(metadata = ready.metadata.copy(category = "dub"))), true))
+    }
+
+    @Test fun `cleanup cannot delete an open or transitioning offline stream`() {
+        assertFalse(SmartNextDownloads.cleanupPlaybackSafe("4", "4", "4", false))
+        assertFalse(SmartNextDownloads.cleanupPlaybackSafe("4", "5", "4", true))
+        assertTrue(SmartNextDownloads.cleanupPlaybackSafe("4", "5", "5", true))
+        assertFalse(SmartNextDownloads.cleanupPlaybackSafe("4", null, null, true))
+        assertTrue(SmartNextDownloads.cleanupPlaybackSafe("4", null, null, false))
+    }
+
     @Test fun `allowance counts automatic reservations but not manual episodes`() {
         val gib = 1024L * 1024 * 1024
         assertTrue(SmartNextDownloads.hasBudget(listOf(episode(automatic = false, bytes = gib)), gib / 2, 1))
