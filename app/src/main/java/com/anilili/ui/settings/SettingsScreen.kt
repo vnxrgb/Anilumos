@@ -2498,6 +2498,27 @@ fun SettingsScreen(
             }
 
             settingsSection("downloads", openSectionId) {
+                if (!device.isTv) {
+                    item(key = "Download Next Episode") {
+                        val enabled by com.anilili.playback.SmartNextDownloads.enabled.collectAsState()
+                        LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
+                        MidnightSettingSwitchRow(
+                            title = "Download Next Episode",
+                            description = "Smart Downloads: after finishing an offline episode, save the next available episode on unmetered Wi-Fi. Enable only for content you have permission to download.",
+                            checked = enabled,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setEnabled(context, it) },
+                        )
+                    }
+                    item(key = "Replace watched downloads") {
+                        val removeWatched by com.anilili.playback.SmartNextDownloads.removeWatched.collectAsState()
+                        MidnightSettingSwitchRow(
+                            title = "Replace watched downloads",
+                            description = "Remove watched in-app copies (including manual downloads) only after the next episode is ready. Exported files are never deleted.",
+                            checked = removeWatched,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setRemoveWatched(context, it) },
+                        )
+                    }
+                }
                 item(key = "Download resolution") {
                     MidnightSettingRow(
                         title = "Download resolution",
