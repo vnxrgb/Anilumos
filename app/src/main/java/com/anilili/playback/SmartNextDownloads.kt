@@ -190,13 +190,18 @@ object SmartNextDownloads {
 
     fun prefetch(context: Context, id: String): Boolean = schedule(context, id, prefetch = true)
 
-    @Synchronized fun finished(context: Context, id: String) {
-        load(context)
-        if (!_enabled.value || AppGraph.isTv) return
-        if (EpisodeDownloads.downloads(context).value.none { it.id == id && it.isComplete }) return
+    @Synchronized internal fun recordFinished(context: Context, id: String) {
+        if (wasFinished(id)) return
         val next = completedIds.value + id
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(FINISHED, next).apply()
         completedIds.value = next
+    }
+
+    fun finished(context: Context, id: String) {
+        load(context)
+        if (!_enabled.value || AppGraph.isTv) return
+        if (EpisodeDownloads.downloads(context).value.none { it.id == id && it.isComplete }) return
+        recordFinished(context, id)
         schedule(context, id, prefetch = false)
     }
 
@@ -251,7 +256,14 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             } ?: return if (runAttemptCount < 3) defer("Loading offline library") else finish()
             if (!old.isComplete) return finish()
             val meta = old.metadata
-            val first = SmartNextDownloads.nextNumber(meta.episodeNumber) ?: return finish()
+            // Migrate outstanding episode-end jobs from the previous preview. A newer completed
+            // episode advances older workers too, so they never recreate consumed downloads.
+            if (!prefetch) SmartNextDownloads.recordFinished(context, oldId)
+            var first = SmartNextDownloads.nextNumber(meta.episodeNumber) ?: return finish()
+            while (first < Int.MAX_VALUE && SmartNextDownloads.wasFinished(
+                    EpisodeDownloads.idFor(meta.anilistId, meta.category, first.toLong().toString()))) {
+                first += 1.0
+            }
             val opts = SmartNextDownloads.options.value
             val category = Category.from(meta.category)
             val variant = meta.variant?.let(SourceVariant::fromRoute) ?: SourceVariant.defaultFor(category)
@@ -260,6 +272,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             val startedAt = inputData.getLong("started_at", System.currentTimeMillis())
             var immediateReady = false
             var waiting: String? = null
+            var missingReplacementSubtitles = false
             var catalog: com.anilili.data.model.EpisodesResult? = null
             suspend fun removeWatchedIfSafe(): Boolean {
                 if (prefetch || !immediateReady || !SmartNextDownloads.removeWatched.value ||
@@ -278,9 +291,11 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                         if (SmartNextDownloads.enabled.value && SmartNextDownloads.removeWatched.value &&
                             oldId !in SmartNextDownloads.protected.value &&
                             SmartNextDownloads.openOfflineId != oldId &&
-                            (SmartNextDownloads.openOfflineId != null || !PlaybackStatus.isPlaying.value))
+                            (SmartNextDownloads.openOfflineId != null || !PlaybackStatus.isPlaying.value)) {
                             EpisodeDownloads.remove(context, oldId)
-                        true
+                            true
+                        } else !SmartNextDownloads.enabled.value || !SmartNextDownloads.removeWatched.value ||
+                            oldId in SmartNextDownloads.protected.value
                     }
                 }
             }
@@ -297,7 +312,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                     }
                     if (next.isComplete) {
                         if (next.subtitlesPending) waiting = "Saving subtitles"
-                        else if (offset == 0) SmartNextDownloads.report(oldId, "Offline subtitles missing; watched episode kept")
+                        else if (offset == 0) missingReplacementSubtitles = true
                         continue
                     }
                     if (next.metadata.automaticNext && next.canRetry && runAttemptCount < 5) {
@@ -379,7 +394,10 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             // Keep the seed until the requested window has been admitted and transferred.
             waiting?.let { return defer(it) }
             if (!removeWatchedIfSafe()) return defer("Waiting to replace watched episode")
-            finish()
+            if (!prefetch && missingReplacementSubtitles && SmartNextDownloads.removeWatched.value) {
+                SmartNextDownloads.report(oldId, "Offline subtitles missing; watched episode kept")
+                Result.success()
+            } else finish()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
