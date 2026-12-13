@@ -39,10 +39,13 @@ object SmartNextDownloads {
     private const val ENABLED = "enabled"
     private const val REMOVE_WATCHED = "remove_watched"
     private const val TAG = "smart-next-episode"
+    private const val PROTECTED = "protected_ids"
     private val _enabled = MutableStateFlow(false)
     val enabled = _enabled.asStateFlow()
     private val _removeWatched = MutableStateFlow(false)
     val removeWatched = _removeWatched.asStateFlow()
+    private val _protected = MutableStateFlow<Set<String>>(emptySet())
+    val protected = _protected.asStateFlow()
     @Volatile private var loaded = false
     @Volatile internal var openOfflineId: String? = null
 
@@ -51,6 +54,7 @@ object SmartNextDownloads {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _enabled.value = prefs.getBoolean(ENABLED, false)
         _removeWatched.value = prefs.getBoolean(REMOVE_WATCHED, false)
+        _protected.value = prefs.getStringSet(PROTECTED, emptySet()).orEmpty().toSet()
         loaded = true
     }
 
@@ -65,6 +69,13 @@ object SmartNextDownloads {
         load(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(REMOVE_WATCHED, enabled).apply()
         _removeWatched.value = enabled
+    }
+
+    @Synchronized fun setProtected(context: Context, id: String, keep: Boolean) {
+        load(context)
+        val next = if (keep) _protected.value + id else _protected.value - id
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(PROTECTED, next).apply()
+        _protected.value = next
     }
 
     /** Network and battery constraints apply to automatic requests, never to manual downloads. */
@@ -142,14 +153,14 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             if (next?.isComplete == true || exported.any { it.downloadId == nextId }) {
                 // No file is deleted until a replacement really exists, the old episode is no
                 // longer open, and the viewer has separately opted into deletion.
-                if (SmartNextDownloads.removeWatched.value) {
+                if (SmartNextDownloads.removeWatched.value && oldId !in SmartNextDownloads.protected.value) {
                     if (SmartNextDownloads.openOfflineId == oldId || PlaybackStatus.isPlaying.value) return Result.retry()
                     if (SmartNextDownloads.enabled.value && SmartNextDownloads.allowed(context)) {
                         // Remove only the app's offline cache; never delete an exported device file.
                         withContext(Dispatchers.Main) {
                             if (SmartNextDownloads.openOfflineId != oldId &&
                                 SmartNextDownloads.removeWatched.value &&
-                                SmartNextDownloads.enabled.value)
+                                SmartNextDownloads.enabled.value && oldId !in SmartNextDownloads.protected.value)
                                 EpisodeDownloads.remove(context, oldId)
                         }
                     }
@@ -159,7 +170,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             if (next != null) {
                 // Do not override manual pauses, restart failed downloads, or delete the watched
                 // copy when the next episode could not be fetched.
-                return if (next.isActive || next.stopReason == EpisodeDownloads.AUTOMATIC_POLICY_STOP_REASON)
+                return if ((next.isActive && next.state != EpisodeDownloadState.STOPPED) || next.stopReason == EpisodeDownloads.AUTOMATIC_POLICY_STOP_REASON)
                     Result.retry() else Result.success()
             }
             if (nextId in BulkEpisodeDownloads.pendingIds.value || nextId in EpisodeDownloads.preparingIds.value)
