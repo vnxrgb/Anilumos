@@ -62,6 +62,7 @@ object SmartNextDownloads {
         load(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, enabled).apply()
         _enabled.value = enabled
+        EpisodeDownloads.scheduleAutomaticPolicy()
         if (!enabled) WorkManager.getInstance(context.applicationContext).cancelAllWorkByTag(TAG)
     }
 
@@ -155,12 +156,15 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                 // longer open, and the viewer has separately opted into deletion.
                 if (SmartNextDownloads.removeWatched.value && oldId !in SmartNextDownloads.protected.value) {
                     if (SmartNextDownloads.openOfflineId == oldId || PlaybackStatus.isPlaying.value) return Result.retry()
+                    val exportState = withContext(Dispatchers.Main) { EpisodeExport.statuses(context).value[oldId]?.state }
+                    if (exportState == EpisodeExportState.PENDING || exportState == EpisodeExportState.RUNNING) return Result.retry()
                     if (SmartNextDownloads.enabled.value && SmartNextDownloads.allowed(context)) {
                         // Remove only the app's offline cache; never delete an exported device file.
                         withContext(Dispatchers.Main) {
                             if (SmartNextDownloads.openOfflineId != oldId &&
                                 SmartNextDownloads.removeWatched.value &&
-                                SmartNextDownloads.enabled.value && oldId !in SmartNextDownloads.protected.value)
+                                SmartNextDownloads.enabled.value && oldId !in SmartNextDownloads.protected.value &&
+                                EpisodeExport.statuses(context).value[oldId]?.state !in setOf(EpisodeExportState.PENDING, EpisodeExportState.RUNNING))
                                 EpisodeDownloads.remove(context, oldId)
                         }
                     }
