@@ -936,6 +936,8 @@ private fun EpisodeRow(
     val download = episode.download
     val metadata = episode.metadata
     val context = LocalContext.current
+    val protectedIds by com.anilili.playback.SmartNextDownloads.protected.collectAsState()
+    LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
     // The same watched rule every other episode picker uses, so an episode watched offline reads
     // as watched here, on the detail screen and in the library without any of them disagreeing.
     val episodeNumber = metadata.episodeNumber.trim().toDoubleOrNull()
@@ -1153,6 +1155,16 @@ private fun EpisodeRow(
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (download?.isComplete == true && !LocalAppDeviceProfile.current.isTv) {
+                        val kept = episode.id in protectedIds
+                        DropdownMenuItem(
+                            text = { Text(if (kept) "Allow smart replacement" else "Keep this episode") },
+                            onClick = {
+                                menuOpen = false
+                                com.anilili.playback.SmartNextDownloads.setProtected(context, episode.id, !kept)
+                            },
+                        )
+                    }
                     if (canExport) {
                         DropdownMenuItem(
                             text = { Text("Save as MP4") },
@@ -1385,6 +1397,7 @@ internal fun EpisodeDownload.stateLabel(storageIsFull: Boolean = false): String 
         // continue", and retrying is precisely what cannot work until space is freed.
         if (storageIsFull) AnililiError.DOWNLOAD_OUT_OF_STORAGE.asFailure().rowLabel()
         else if (stalled) AnililiError.DOWNLOAD_STALLED.asFailure().rowLabel()
+        else if (stopReason == EpisodeDownloads.AUTOMATIC_POLICY_STOP_REASON) "Waiting for Smart Downloads conditions"
         else "Paused"
     EpisodeDownloadState.RESTARTING -> "Restarting"
     EpisodeDownloadState.COMPLETED -> "Available offline"
