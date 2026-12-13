@@ -917,7 +917,7 @@ object DiagnosticsLog {
         directory.listFiles()
             .orEmpty()
             .filter { file ->
-                file.isFile && file.name.startsWith(SHARE_FILE_PREFIX) && file.lastModified() < cutoff
+                file.isFile && (file.name.startsWith(SHARE_FILE_PREFIX) || file.name.startsWith("Anilife-diagnostics")) && file.lastModified() < cutoff
             }
             .forEach { file -> runCatching { file.delete() } }
     }
