@@ -1,6 +1,8 @@
 package com.anilili.playback
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -14,5 +16,36 @@ class SmartNextDownloadsTest {
         listOf("0", "-1", "1.5", "NaN", "Infinity", "special", "", "2147483647").forEach {
             assertNull(SmartNextDownloads.nextNumber(it))
         }
+    }
+    private fun episode(category: String = "sub", variant: String = "ssub",
+        saved: Int = 0, pending: Boolean = false, automatic: Boolean = true,
+        state: EpisodeDownloadState = EpisodeDownloadState.COMPLETED,
+        bytes: Long = 100L * 1024 * 1024, total: Long? = null
+    ) = EpisodeDownload(
+        id = "test", uri = "https://example.invalid/video",
+        metadata = EpisodeDownloadMetadata(anilistId = 1, seriesTitle = "Test",
+            episodeNumber = "2", provider = "test", category = category,
+            variant = variant, automaticNext = automatic),
+        state = state, percent = null, bytesDownloaded = bytes, contentLength = total,
+        updatedAtMs = 0, subtitleTotal = 2, subtitleDownloaded = saved,
+        subtitlesPending = pending,
+    )
+
+    @Test fun `soft sub replacement needs saved subtitles and a completed video`() {
+        assertFalse(SmartNextDownloads.readyForReplacement(episode(), true))
+        assertFalse(SmartNextDownloads.readyForReplacement(episode(saved = 1, pending = true), true))
+        assertFalse(SmartNextDownloads.readyForReplacement(episode(saved = 1, state = EpisodeDownloadState.DOWNLOADING), true))
+        assertTrue(SmartNextDownloads.readyForReplacement(episode(saved = 1), true))
+        assertTrue(SmartNextDownloads.readyForReplacement(episode(variant = "hsub"), true))
+        assertTrue(SmartNextDownloads.readyForReplacement(episode(category = "dub", variant = "dub"), true))
+        assertTrue(SmartNextDownloads.readyForReplacement(episode(), false))
+    }
+
+    @Test fun `allowance counts automatic reservations but not manual episodes`() {
+        val gib = 1024L * 1024 * 1024
+        assertTrue(SmartNextDownloads.hasBudget(listOf(episode(automatic = false, bytes = gib)), gib / 2, 1))
+        assertFalse(SmartNextDownloads.hasBudget(listOf(episode(state = EpisodeDownloadState.QUEUED,
+            total = gib * 3 / 4)), gib / 2, 1))
+        assertTrue(SmartNextDownloads.hasBudget(listOf(episode(bytes = gib / 4)), gib / 2, 1))
     }
 }
