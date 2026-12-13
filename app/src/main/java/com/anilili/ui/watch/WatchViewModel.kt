@@ -1639,8 +1639,8 @@ class WatchViewModel : ViewModel() {
      * Drops the subtitle tracks this provider advertises but its host does not have.
      *
      * Runs behind playback rather than in front of it: the media item is prepared with everything
-     * the provider offered, and only a track the host answers 404 or 410 for is taken back out. The
-     * common case — every track real — changes nothing at all, so the episode pays a few HEAD
+     * the provider offered, and only a track whose GET returns 404 or 410 is taken back out. The
+     * common case — every track real — changes nothing at all, so the episode pays a few GET
      * requests and no re-prepare; when something is missing, the replacement list goes through the
      * same invisible swap an attached OpenSubtitles track uses, which keeps position and playback
      * state. See [SubtitleReachability] for why the rule is that narrow.
