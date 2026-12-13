@@ -185,6 +185,8 @@ import com.anilili.diagnostics.chromiumRestartIsFatal
 import com.anilili.playback.EpisodeDownloads
 import com.anilili.playback.EpisodeExport
 import com.anilili.playback.PlaybackService
+import com.anilili.ui.watch.InAppMiniPlayer
+import com.anilili.ui.watch.InAppMiniPlayerHost
 import com.anilili.playback.PlaybackStatus
 import com.anilili.playback.playableOfflineEpisodeId
 import com.anilili.playback.supportsMiniPlayer
@@ -665,6 +667,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isFinishing) InAppMiniPlayer.close()
         DiagnosticsLog.event("MainActivity.onDestroy finishing=$isFinishing changingConfigurations=$isChangingConfigurations")
     }
 
@@ -838,6 +841,10 @@ private fun MiruroRoot(
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = Routes.tabRoute(backStack?.destination?.route)
+    val miniEpisode by InAppMiniPlayer.episode
+    LaunchedEffect(currentRoute) {
+        if (Routes.hostsPlayer(currentRoute)) InAppMiniPlayer.close(pause = false)
+    }
     var mangaSelected by rememberSaveable { mutableStateOf(false) }
     val mangaMode = mangaSelected && !deviceProfile.isTv && !inPictureInPicture
     // Scope artwork contrast to the visible back-stack entry, including detail-to-detail navigation.
@@ -1285,6 +1292,13 @@ private fun MiruroRoot(
                 openRequest = journalOpenRequest,
                 bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
             )
+            if (miniEpisode != null && !deviceProfile.isTv && !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !mangaMode && !chromeTakeover.active && !showRandomPick) {
+                InAppMiniPlayerHost(bottomSpace = navBarInset + if (showPhoneCapsule) PhoneNavigationBarHeight else 12.dp,
+                    onExpand = { route -> nav.navigate(route) }, modifier = Modifier.zIndex(12f))
+            }
+            LaunchedEffect(mangaMode, chromeTakeover.active, showRandomPick) {
+                if (mangaMode || chromeTakeover.active || showRandomPick) InAppMiniPlayer.close()
+            }
             if (showRandomPick) {
                 val randomState by randomVm.state.collectAsState()
                 RandomAnimeDialog(
@@ -2369,6 +2383,7 @@ private fun AppNavHost(
                             nav.popBackStack()
                         }
                     },
+                    onMinimize = { if (!nav.popBackStack()) nav.navigateTab(Routes.HOME) },
                     onOpenAnime = { nav.navigate(Routes.detail(watchId)) },
                     onOpenRecommendation = { id -> nav.navigate(Routes.detail(id)) { popUpTo(Routes.WATCH) { inclusive = true } } },
                     onPlayRecommendation = { id ->
