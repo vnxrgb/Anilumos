@@ -86,6 +86,19 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
         val old = prefs.getStringSet("smart_protected", emptySet()).orEmpty().toSet()
         prefs.edit().putStringSet("smart_protected", if (keep) old + key else old - key).apply()
     }
+    fun manuallyRemoved(key: String): Boolean = synchronized(lock) {
+        require(validOfflineKey(key))
+        prefs.getBoolean("smart_removed:$key", false)
+    }
+
+    // The check and insertion share the same lock as deletion, so an in-flight
+    // Smart Downloads worker cannot recreate a row after the user removes it.
+    fun queueUnlessRemoved(manga: MangaTitle, chapter: MangaChapter, wifi: Boolean, automatic: Boolean): OfflineChapter? =
+        synchronized(lock) {
+            if (automatic && manuallyRemoved(offlineChapterKey(chapter))) null
+            else queue(manga, chapter, wifi, automatic)
+        }
+
     fun automaticBytes(): Long = all().filter { it.automatic }.sumOf { it.bytes.coerceAtLeast(0) }
     fun autoNext(): Boolean = prefs.getBoolean("auto_next", false)
     fun setAutoNext(value: Boolean) { prefs.edit().putBoolean("auto_next", value).apply() }
@@ -124,6 +137,12 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
     }
     fun queue(manga: MangaTitle, chapter: MangaChapter, wifi: Boolean, automatic: Boolean = false): OfflineChapter = synchronized(lock) {
         require(eligibleOfflineChapter(chapter) && manga.sourceId == chapter.sourceId && manga.id == chapter.mangaId)
+        val key = offlineChapterKey(chapter)
+        if (automatic) {
+            check(!manuallyRemoved(key)) { "Chapter was manually removed" }
+        } else {
+            check(prefs.edit().remove("smart_removed:$key").commit()) { "Unable to restore manual download" }
+        }
         val prior = read(chapter)
         if (prior?.state == OfflineState.COMPLETE || prior?.state == OfflineState.DOWNLOADING || prior?.state == OfflineState.QUEUED) return@synchronized prior
         OfflineChapter(manga.copy(coverUrl = null, largeCoverUrl = null, bannerUrl = null, description = ""),
@@ -142,8 +161,11 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
         val old = read(key) ?: return@synchronized
         if (old.state != OfflineState.COMPLETE) write(old.copy(token = UUID.randomUUID().toString(), state = OfflineState.PAUSED))
     }
-    fun delete(key: String) = synchronized(lock) {
-        check(prefs.edit().remove(key).remove("smart_status:$key").commit())
+    fun delete(key: String, manual: Boolean = true) = synchronized(lock) {
+        require(validOfflineKey(key))
+        val edit = prefs.edit().remove(key).remove("smart_status:$key")
+        if (manual) edit.putBoolean("smart_removed:$key", true)
+        check(edit.commit())
         dir(key).deleteRecursively()
     }
     fun completedFiles(key: String): List<File> = synchronized(lock) {
