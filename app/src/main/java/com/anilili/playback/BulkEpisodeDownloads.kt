@@ -200,8 +200,8 @@ object BulkEpisodeDownloads {
         catalog: EpisodesResult,
         quality: DownloadQuality,
         hardSubsOnly: Boolean = false,
-        onOutcome: (EpisodeQueueOutcome) -> Unit = {},
         smart: Boolean = false,
+        onOutcome: (EpisodeQueueOutcome) -> Unit = {},
     ) {
         appContext = context.applicationContext
         val item = PendingDownload(
