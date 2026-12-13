@@ -8,6 +8,14 @@ import org.junit.Test
 
 class EpisodeDownloadsTest {
     @Test
+    fun `new public downloads use Anilumos folder branding`() {
+        assertEquals("Anilumos", EpisodeDownloads.PUBLIC_DOWNLOAD_SUBDIRECTORY)
+        // android.jar stubs Environment.DIRECTORY_DOWNLOADS to null in local JVM tests.
+        // Verify the app-owned path segments independently of that platform constant.
+        assertEquals("Anilumos/Example series/", EpisodeDownloads.deviceRelativePath("Example series").substringAfter('/'))
+    }
+
+    @Test
     fun `download id separates audio categories and normalizes case`() {
         assertEquals(
             "episode:42:dub:1.5",

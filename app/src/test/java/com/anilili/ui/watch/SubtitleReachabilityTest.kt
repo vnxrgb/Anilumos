@@ -29,7 +29,7 @@ class SubtitleReachabilityTest {
     }
 
     /**
-     * The whole rule. Anything else — a host that refuses HEAD, rate-limits it, or gates it on
+     * The whole rule. Anything else — a host that rejects a request, rate-limits it, or gates it on
      * headers this probe cannot reproduce — says nothing about whether the track plays, and taking
      * a working subtitle away to avoid a broken one is the worse mistake.
      */
@@ -81,6 +81,22 @@ class SubtitleReachabilityTest {
         )
 
         assertEquals(setOf(missingUrl), missing)
+    }
+
+    @Test
+    fun `a subtitle that only rejects HEAD remains available`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse()
+                .setResponseCode(if (request.method == "GET") 200 else 404)
+                .setBody("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello")
+        }
+        val url = server.url("/en.vtt").toString()
+        assertTrue(SubtitleReachability.missingTracks(
+            client = OkHttpClient(),
+            tracks = listOf(track(url)),
+            streamReferer = null,
+        ).isEmpty())
+        assertEquals("GET", server.takeRequest().method)
     }
 
     /** The probe must send what the player will: the stream's referer, unless the track names one. */

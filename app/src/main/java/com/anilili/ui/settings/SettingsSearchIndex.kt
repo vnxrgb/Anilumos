@@ -94,6 +94,22 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
             "Download resolution" to listOf("download", "quality", "resolution", "size"),
             "Where downloads go" to listOf("download", "location", "folder", "sd", "card", "storage"),
             "Save location" to listOf("download", "location", "folder", "storage"),
+        ) + if (isTv) emptyList() else listOf(
+            "Download Next Episode" to listOf("smart downloads", "offline", "next", "automatic", "wifi", "wi-fi"),
+            "Replace watched downloads" to listOf("smart downloads", "delete", "replace", "keep", "watched"),
+            "Episodes to keep ready" to listOf("smart downloads", "count", "queue"),
+            "Require offline subtitles" to listOf("smart downloads", "subtitles", "captions"),
+            "Smart Downloads Wi-Fi only" to listOf("smart downloads", "wifi", "mobile data"),
+            "Download only while charging" to listOf("smart downloads", "charging", "battery"),
+            "Download newly released episodes" to listOf("smart downloads", "release", "airing"),
+            "Smart Downloads storage allowance" to listOf("smart downloads", "storage", "limit", "space"),
+            "Manga Smart Downloads" to listOf("manga", "smart downloads", "offline", "manhwa"),
+            "Chapters to keep ready" to listOf("manga", "smart downloads", "count"),
+            "Replace read chapters" to listOf("manga", "smart downloads", "replace"),
+            "Manga Wi-Fi only" to listOf("manga", "wifi", "smart downloads"),
+            "Manga charging only" to listOf("manga", "battery", "smart downloads"),
+            "Download newly released chapters" to listOf("manga", "release", "smart downloads"),
+            "Manga storage allowance" to listOf("manga", "storage", "limit"),
         ),
     )
     section(

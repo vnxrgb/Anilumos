@@ -210,6 +210,7 @@ private fun plural(count: Int): String = if (count == 1) "" else "s"
  */
 object AppBackup {
     /** Stamped into every file and checked on the way back in, so a stray JSON is refused early. */
+    // Preserve the legacy wire-format identifier for encrypted backup compatibility.
     const val FORMAT = "anilili-backup"
 
     /**
@@ -252,7 +253,7 @@ object AppBackup {
         val document = runCatching { json.decodeFromString(BackupDocument.serializer(), text) }
             .getOrElse { error ->
                 AnililiError.BACKUP_NOT_A_BACKUP.raise(
-                    detail = "The chosen file is not the JSON an Anilife backup is written as.",
+                    detail = "The chosen file is not the JSON an AniLumos backup is written as.",
                     cause = error,
                 )
             }
@@ -263,7 +264,7 @@ object AppBackup {
         }
         if (document.version > VERSION) {
             AnililiError.BACKUP_NOT_A_BACKUP.raise(
-                detail = "That backup was written by a newer version of Anilife " +
+                detail = "That backup was written by a newer version of AniLumos " +
                     "(format v${document.version}). Update the app, then restore it.",
             )
         }
@@ -271,5 +272,5 @@ object AppBackup {
     }
 
     fun fileName(date: LocalDate = LocalDate.now()): String =
-        "Anilife-backup-${date.format(DateTimeFormatter.BASIC_ISO_DATE)}.json"
+        "Anilumos-backup-${date.format(DateTimeFormatter.BASIC_ISO_DATE)}.json"
 }

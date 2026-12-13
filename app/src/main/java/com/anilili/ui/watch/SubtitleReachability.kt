@@ -22,12 +22,10 @@ import okhttp3.Request
  * server never having had them. Media3 does not give up quietly either: it re-requests a failing
  * text track many times before it stops.
  *
- * **Only an answer that means "there is no file at this address" counts.** A HEAD is not the
- * request the player will make, and a host may refuse it (405), rate-limit it, gate it on headers
- * this probe does not reproduce, or simply be slow — none of which says anything about whether the
- * track plays. Dropping on those would take away working subtitles to avoid a broken one, so 404
- * and 410 are the whole rule and every other outcome keeps the track. 403 is deliberately not on
- * the list: a referer this probe got wrong looks exactly like a file that is genuinely forbidden.
+ * Only a normal GET reporting 404 or 410 counts. HEAD is not the request the player makes:
+ * some servers report a missing file for HEAD even when GET serves a valid subtitle.
+ * Close the response without parsing its body; keep tracks on timeout, authorization errors,
+ * rate limits, and all other ambiguous outcomes. Never retry around access restrictions.
  *
  * The result is applied after playback has already started, so nothing here is in front of the
  * first frame; see `WatchViewModel.launchSubtitleReachability`.
@@ -45,7 +43,7 @@ internal object SubtitleReachability {
      */
     const val PROBE_BUDGET_MS = 2_500L
 
-    /** True for the two answers that mean the file is not there, whatever headers were sent. */
+    /** True for missing-file responses to the normal GET request. */
     fun isMissing(code: Int): Boolean = code == 404 || code == 410
 
     /** Only what can be probed: a local import is already on disk, and a data URL carries its own bytes. */
@@ -79,7 +77,7 @@ internal object SubtitleReachability {
                             userAgent = NATIVE_PLAYBACK_USER_AGENT,
                             extraHeaders = track.headers,
                         )
-                        val request = Request.Builder().url(track.url).head()
+                        val request = Request.Builder().url(track.url).get()
                             .header("User-Agent", NATIVE_PLAYBACK_USER_AGENT)
                             .apply { headers.forEach { (name, value) -> header(name, value) } }
                             .build()

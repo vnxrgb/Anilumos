@@ -119,7 +119,7 @@ class AppBackupTest {
     @Test
     fun `the file name is dated so two backups do not read as one`() {
         val name = AppBackup.fileName(java.time.LocalDate.of(2026, 8, 23))
-        assertEquals("Anilife-backup-20260823.json", name)
+        assertEquals("Anilumos-backup-20260823.json", name)
     }
 
     @Test

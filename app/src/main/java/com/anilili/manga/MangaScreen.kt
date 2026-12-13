@@ -324,9 +324,20 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             AppChromeTakeoverEffect()
             val distinct = if (openedFromDownloads) availableChapters.filter { it.language == activeChapter.language }.distinctBy { it.id } else availableChapters.distinctBy { it.chapterNumber ?: it.id }
             val index = distinct.indexOfFirst { it.id == activeChapter.id || it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
+            DisposableEffect(activeChapter, offline) {
+                val key = offlineChapterKey(activeChapter)
+                MangaSmartDownloads.openKey = key
+                onDispose { if (MangaSmartDownloads.openKey == key) MangaSmartDownloads.openKey = null }
+            }
             MangaReader(title, activeChapter, titleSource, store, availableChapters, onBack = back,
                 onReaderBottomSpace = { readerBottomSpace = it },
-                onFinished = { if (offline != null && !openedFromDownloads && offline.autoNext() && eligibleOfflineChapter(activeChapter)) distinct.getOrNull(index - 1)?.takeIf(::eligibleOfflineChapter)?.let { next -> if (offline.read(next) == null) requestOffline(healthContext, offline, title, next, offline.wifiOnly()) }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null && tracking != null) scope.launch { resultOf { tracking.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure { android.widget.Toast.makeText(healthContext, "Chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show() } } },
+                onFinished = { if (offline != null && offline.autoNext() && eligibleOfflineChapter(activeChapter)) {
+                    if (offline.read(activeChapter)?.state == OfflineState.COMPLETE) scheduleMangaSmart(healthContext, offline, activeChapter)
+                    else if (!openedFromDownloads) MangaSmartDownloads.upcoming(activeChapter, availableChapters, offline.smartOptions().count).forEach { next ->
+                        if (offline.read(next) == null && offline.automaticBytes() < offline.smartOptions().limitBytes)
+                            runCatching { scheduleMangaOffline(healthContext, offline, title, next, offline.wifiOnly(), automatic = true) }
+                    }
+                }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null && tracking != null) scope.launch { resultOf { tracking.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure { android.widget.Toast.makeText(healthContext, "Chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show() } } },
                 onChapter = { chapter = it },
                 previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
                 nextChapter = distinct.getOrNull(index - 1)?.let { entry -> { chapter = entry } })

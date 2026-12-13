@@ -19,7 +19,7 @@ internal val openComicTitle = MangaTitle(OPEN_COMIC_SOURCE_ID, "pepper-carrot", 
 internal enum class OfflineState { QUEUED, DOWNLOADING, PAUSED, FAILED, COMPLETE }
 internal data class OfflineChapter(val manga: MangaTitle, val chapterData: MangaChapter, val token: String,
     val state: OfflineState, val done: Int = 0, val total: Int = 0, val bytes: Long = 0, val wifi: Boolean = true,
-    val error: String = "") {
+    val error: String = "", val automatic: Boolean = false) {
     val key: String get() = offlineChapterKey(chapterData)
     val title: String get() = chapterData.title
     val number: String get() = chapterData.chapterNumber ?: chapterData.title.ifBlank { "Special" }
@@ -54,6 +54,52 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
     }
     fun wifiOnly(): Boolean = prefs.getBoolean("wifi_only", true)
     fun setWifiOnly(value: Boolean) { prefs.edit().putBoolean("wifi_only", value).apply() }
+    fun smartOptions() = MangaSmartOptions(
+        enabled = autoNext(), count = prefs.getInt("smart_count", 1).takeIf { it in listOf(1, 2, 3, 5) } ?: 1,
+        storageGb = prefs.getInt("smart_storage", 2).coerceIn(1, 20),
+        replaceRead = prefs.getBoolean("smart_replace", false),
+        chargingOnly = prefs.getBoolean("smart_charging", false),
+        followReleases = prefs.getBoolean("smart_releases", false),
+        wifiOnly = wifiOnly(),
+    )
+    fun setSmartOptions(value: MangaSmartOptions) {
+        prefs.edit().putBoolean("auto_next", value.enabled)
+            .putInt("smart_count", value.count.takeIf { it in listOf(1, 2, 3, 5) } ?: 1)
+            .putInt("smart_storage", value.storageGb.coerceIn(1, 20))
+            .putBoolean("smart_replace", value.replaceRead)
+            .putBoolean("smart_charging", value.chargingOnly)
+            .putBoolean("smart_releases", value.followReleases)
+            .putBoolean("wifi_only", value.wifiOnly).apply()
+    }
+    fun observeSmartOptions() = callbackFlow<MangaSmartOptions> {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "auto_next" || key == "wifi_only" || key?.startsWith("smart_") == true) trySend(smartOptions())
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(smartOptions())
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    fun smartStatus(key: String): String? = prefs.getString("smart_status:$key", null)
+    fun setSmartStatus(key: String, message: String?) { prefs.edit().putString("smart_status:$key", message).apply() }
+    fun protected(key: String): Boolean = key in prefs.getStringSet("smart_protected", emptySet()).orEmpty()
+    fun setProtected(key: String, keep: Boolean) = synchronized(lock) {
+        val old = prefs.getStringSet("smart_protected", emptySet()).orEmpty().toSet()
+        prefs.edit().putStringSet("smart_protected", if (keep) old + key else old - key).apply()
+    }
+    fun manuallyRemoved(key: String): Boolean = synchronized(lock) {
+        require(validOfflineKey(key))
+        prefs.getBoolean("smart_removed:$key", false)
+    }
+
+    // The check and insertion share the same lock as deletion, so an in-flight
+    // Smart Downloads worker cannot recreate a row after the user removes it.
+    fun queueUnlessRemoved(manga: MangaTitle, chapter: MangaChapter, wifi: Boolean, automatic: Boolean): OfflineChapter? =
+        synchronized(lock) {
+            if (automatic && manuallyRemoved(offlineChapterKey(chapter))) null
+            else queue(manga, chapter, wifi, automatic)
+        }
+
+    fun automaticBytes(): Long = all().filter { it.automatic }.sumOf { it.bytes.coerceAtLeast(0) }
     fun autoNext(): Boolean = prefs.getBoolean("auto_next", false)
     fun setAutoNext(value: Boolean) { prefs.edit().putBoolean("auto_next", value).apply() }
     fun read(key: String): OfflineChapter? = synchronized(lock) {
@@ -69,7 +115,7 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
                 j.getString("title"), key, "en", listOf("David Revoy and contributors · CC BY 4.0"))
             require(eligibleOfflineChapter(chapter) && offlineChapterKey(chapter) == key)
             OfflineChapter(manga, chapter, j.getString("token"), OfflineState.valueOf(j.getString("state")),
-                j.optInt("done"), j.optInt("total"), j.optLong("bytes"), j.optBoolean("wifi", true), j.optString("error"))
+                j.optInt("done"), j.optInt("total"), j.optLong("bytes"), j.optBoolean("wifi", true), j.optString("error"), j.optBoolean("automatic", false))
         }.getOrNull()
     }
     fun read(chapter: MangaChapter): OfflineChapter? = read(offlineChapterKey(chapter))
@@ -86,16 +132,22 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
             .put("kind", entry.manga.kind.name).put("chapterId", ch.id).put("title", ch.title).put("number", ch.chapterNumber.orEmpty())
             .put("language", ch.language).put("groups", JSONArray(ch.scanlationGroups)).put("previous", ch.previousParserId.orEmpty())
             .put("token", entry.token).put("state", entry.state.name).put("done", entry.done).put("total", entry.total)
-            .put("bytes", entry.bytes).put("wifi", entry.wifi).put("error", entry.error)
+            .put("bytes", entry.bytes).put("wifi", entry.wifi).put("error", entry.error).put("automatic", entry.automatic)
         check(prefs.edit().putString(entry.key, j.toString()).commit()) { "Unable to save download state" }
     }
-    fun queue(manga: MangaTitle, chapter: MangaChapter, wifi: Boolean): OfflineChapter = synchronized(lock) {
+    fun queue(manga: MangaTitle, chapter: MangaChapter, wifi: Boolean, automatic: Boolean = false): OfflineChapter = synchronized(lock) {
         require(eligibleOfflineChapter(chapter) && manga.sourceId == chapter.sourceId && manga.id == chapter.mangaId)
+        val key = offlineChapterKey(chapter)
+        if (automatic) {
+            check(!manuallyRemoved(key)) { "Chapter was manually removed" }
+        } else {
+            check(prefs.edit().remove("smart_removed:$key").commit()) { "Unable to restore manual download" }
+        }
         val prior = read(chapter)
         if (prior?.state == OfflineState.COMPLETE || prior?.state == OfflineState.DOWNLOADING || prior?.state == OfflineState.QUEUED) return@synchronized prior
         OfflineChapter(manga.copy(coverUrl = null, largeCoverUrl = null, bannerUrl = null, description = ""),
             chapter.copy(title = chapter.title.take(200)), UUID.randomUUID().toString(), OfflineState.QUEUED,
-            prior?.done ?: 0, prior?.total ?: 0, prior?.bytes ?: 0, wifi).also(::write)
+            prior?.done ?: 0, prior?.total ?: 0, prior?.bytes ?: 0, wifi, automatic = automatic).also(::write)
     }
     fun active(key: String, token: String): Boolean = synchronized(lock) {
         read(key)?.let { it.token == token && it.state in setOf(OfflineState.QUEUED, OfflineState.DOWNLOADING) } == true
@@ -109,14 +161,26 @@ internal class MangaOfflineStore(context: Context, val profileKey: String) {
         val old = read(key) ?: return@synchronized
         if (old.state != OfflineState.COMPLETE) write(old.copy(token = UUID.randomUUID().toString(), state = OfflineState.PAUSED))
     }
-    fun delete(key: String) = synchronized(lock) {
-        check(prefs.edit().remove(key).commit())
+    fun delete(key: String, manual: Boolean = true) = synchronized(lock) {
+        require(validOfflineKey(key))
+        val edit = prefs.edit().remove(key).remove("smart_status:$key")
+        if (manual) edit.putBoolean("smart_removed:$key", true)
+        check(edit.commit())
         dir(key).deleteRecursively()
     }
     fun completedFiles(key: String): List<File> = synchronized(lock) {
         val row = read(key) ?: return@synchronized emptyList()
         if (row.state != OfflineState.COMPLETE || row.total !in 1..MAX_PAGES || row.done != row.total) return@synchronized emptyList()
         List(row.total) { page(key, it) }.takeIf { files -> files.all { it.isFile && it.length() > 0 } }.orEmpty()
+    }
+    fun verifiedComplete(key: String): Boolean = synchronized(lock) {
+        val files = completedFiles(key)
+        files.isNotEmpty() && files.all { file ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            bounds.outWidth in 1..20000 && bounds.outHeight in 1..20000 &&
+                bounds.outMimeType == if (key.length == 64) "image/png" else "image/jpeg"
+        }
     }
     fun pages(key: String): List<MangaPage> = completedFiles(key).mapIndexed { i, file -> MangaPage(i, Uri.fromFile(file).toString()) }
     fun existing(key: String, token: String, index: Int): Long = synchronized(lock) {
