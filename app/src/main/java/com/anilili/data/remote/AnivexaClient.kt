@@ -1435,9 +1435,9 @@ class AnivexaClient(
     }
 
     // Called only after the player has exhausted the current provider's usable streams.
-    suspend fun recoverAniKoto(anilistId: Int, audio: String, episode: Int, excludedUrls: Set<String>): SourcesResult? =
+    suspend fun recoverAniKoto(anilistId: Int, audio: String, episode: Int, excludedUrls: Set<String>, requireSubtitles: Boolean): SourcesResult? =
         withAniKotoRateLimitGuard {
-            val result = anikotoSiteSources(media(anilistId), audio, episode, excludedUrls)
+            val result = anikotoSiteSources(media(anilistId), audio, episode, excludedUrls, requireSubtitles)
                 ?: return@withAniKotoRateLimitGuard null
             val offsetMs = if (audio == "dub") megaPlaySubtitleOffsetMs(result, result.origin + "/") else 0L
             SourcesResult(result.streams, result.subtitles, result.skip, null, offsetMs)
@@ -1616,17 +1616,17 @@ class AnivexaClient(
         )
     }
 
-    private suspend fun anikotoSiteSources(media: Media, audio: String, episode: Int, excludedUrls: Set<String> = emptySet()): MegaPlayResult? {
+    private suspend fun anikotoSiteSources(media: Media, audio: String, episode: Int, excludedUrls: Set<String> = emptySet(), requireSubtitles: Boolean = false): MegaPlayResult? {
         var best: MegaPlayResult? = null
         var bestRank = 0
         for (base in anikotoDomainOrder(anikotoPreferredDomain)) {
             val candidate = withTimeoutOrNull(ANIKOTO_DOMAIN_TIMEOUT_MS) {
                 runProviderCatching {
-                    anikotoSiteResolve(base, media, audio, episode, excludedUrls)
+                    anikotoSiteResolve(base, media, audio, episode, excludedUrls, requireSubtitles)
                 }.getOrNull()
             } ?: continue
             val rank = anikotoResultRank(candidate.streams.any(StreamItem::isHls),
-                candidate.subtitles.isNotEmpty(), audio)
+                candidate.subtitles.isNotEmpty(), if (requireSubtitles) "sub" else audio)
             if (rank > bestRank) {
                 best = candidate
                 bestRank = rank
@@ -1638,10 +1638,10 @@ class AnivexaClient(
             }
         }
         // Never combine a different encode's subtitle tracks with the selected stream.
-        return best
+        return best?.takeIf { !requireSubtitles || it.subtitles.isNotEmpty() }
     }
 
-    private suspend fun anikotoSiteResolve(base: String, media: Media, audio: String, episode: Int, excludedUrls: Set<String>): MegaPlayResult? {
+    private suspend fun anikotoSiteResolve(base: String, media: Media, audio: String, episode: Int, excludedUrls: Set<String>, requireSubtitles: Boolean): MegaPlayResult? {
         // Mirror slugs can differ: only the original site can reuse its historical cache.
         val identityKey = if (base == ANIKOTO_SITE_DOMAINS.first()) ANIKOTO_SITE else "$ANIKOTO_SITE:$base"
         val cached = identityStore.slug(identityKey, media.id)
@@ -1652,7 +1652,7 @@ class AnivexaClient(
             .sortedByDescending { candidateScore(media, it) }
             .take(12)
         candidates.forEach { candidate ->
-            val result = runProviderCatching { anikotoSiteResolveForSlug(base, candidate.slug, media, audio, episode, excludedUrls) }
+            val result = runProviderCatching { anikotoSiteResolveForSlug(base, candidate.slug, media, audio, episode, excludedUrls, requireSubtitles) }
                 .getOrNull()
             if (result != null) {
                 identityStore.remember(identityKey, media.id, candidate.slug)
@@ -1689,6 +1689,7 @@ class AnivexaClient(
         audio: String,
         episode: Int,
         excludedUrls: Set<String>,
+        requireSubtitles: Boolean,
     ): MegaPlayResult? {
         val watchUrl = "$base/watch/$slug/ep-$episode"
         val watch = getText(watchUrl, mapOf("Referer" to "$base/"))
@@ -1715,7 +1716,7 @@ class AnivexaClient(
                     found.copy(streams = found.streams.filterNot { it.url in excludedUrls })
                 }.getOrNull()
             } ?: continue
-            val rank = anikotoResultRank(candidate.streams.any(StreamItem::isHls), candidate.subtitles.isNotEmpty(), audio)
+            val rank = anikotoResultRank(candidate.streams.any(StreamItem::isHls), candidate.subtitles.isNotEmpty(), if (requireSubtitles) "sub" else audio)
             if (rank > bestRank) {
                 best = candidate
                 bestRank = rank
