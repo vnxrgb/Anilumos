@@ -369,7 +369,19 @@ fun DownloadedEpisodeScreen(
                         )
                         if (!SleepTimer.consumeEpisodeEnd() && autoplay) nextEpisode?.let(autoAdvanceTo)
                     },
-                    onNextEpisode = { nextEpisode?.let(switchTo) },
+                    onNextEpisode = {
+                        nextEpisode?.let { next ->
+                            // Explicitly advancing after the locally observed watched threshold
+                            // counts as finishing, even when the viewer skips the end credits.
+                            val number = metadata.episodeNumber.toDoubleOrNull()
+                            if (!device.isTv && number != null && number in locallyWatchedEpisodes) {
+                                com.anilili.playback.SmartNextDownloads.finished(
+                                    context, EpisodeDownloads.idFor(metadata.anilistId, metadata.category, metadata.episodeNumber),
+                                )
+                            }
+                            switchTo(next)
+                        }
+                    },
                     onAutoAdvance = {
                         if (!device.isTv) com.anilili.playback.SmartNextDownloads.finished(
                             context, EpisodeDownloads.idFor(metadata.anilistId, metadata.category, metadata.episodeNumber),
