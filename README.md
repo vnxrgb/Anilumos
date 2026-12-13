@@ -3,7 +3,7 @@
 
   # AniLumos
 
-  An anime, manga, manhwa and manhua app for Android phones and tablets, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback and offline reading.
+  An anime, manga, manhwa and manhua app for Android phones and tablets, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback, Smart Downloads and offline reading.
 
   [Download APK](https://github.com/vnxrgb/Anilumos/releases/latest) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
@@ -33,9 +33,10 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | Feature | What's different |
 | --- | --- |
 | **Manga, Manhwa & Manhua** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
+| **Smart Downloads** | Automatically prepare upcoming anime episodes and manga chapters, with a configurable download window, optional watched/read cleanup, Wi-Fi and storage preferences. Manually deleted items stay deleted. [Learn more](docs/SMART_NEXT_DOWNLOADS.md). |
 | **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, quick ratings, journal access and franchise navigation. Play recommendations directly from their posters. |
 | **Optical Glass UI** | Translucent navigation, cards, dialogs and controls, with customizable glass material presets. |
-| **Ambient Cinema** | Video-reactive ambient lighting using adapted Morphe code, integrated into the built-in player. |
+| **Ambient Cinema** | Video-reactive ambient lighting using adapted Morphe code, integrated into the built-in player, including offline anime playback. |
 | **Ambient Home & details** | Artwork-driven background colors and transitions on Home and anime details. |
 | **Mood Discovery** | Choose a mood and swipe through matching anime suggestions. |
 | **Anime Journal** | Private on-device anime and episode notes, reviews, ratings and favorite moments; searchable, sortable and grouped entries with multi-select and text or artwork-based image sharing. |
@@ -56,7 +57,8 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | **Appearance and accessibility** | Glass material choices, custom background readability and artwork-aware status bar contrast. |
 | **Adaptive layouts** | Improved phone/tablet landscape navigation, discovery, Afterglow layouts and transparent system bars. |
 | **Metadata performance** | Reuses fresh cached anime metadata and batches compatible AniList requests to reduce redundant calls. |
-| **Guided tour** | Expanded the existing What's New walkthrough to cover the franchise guide, Anime Journal and personalization. |
+| **Guided tour** | A streamlined 10-step What's New walkthrough covering anime discovery, playback, the journal, manga and Smart Downloads. |
+| **Playback & subtitles** | Improved automatic provider selection, server recovery and subtitle handling, including offline subtitle downloads. |
 | **In-app updates** | Uses AniLumos's own GitHub stable releases and verifies downloaded APKs before installation. |
 
 ### Additional integrations
