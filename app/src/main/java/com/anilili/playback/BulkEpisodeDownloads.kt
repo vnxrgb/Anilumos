@@ -311,6 +311,7 @@ object BulkEpisodeDownloads {
                 hardSubsOnly = metadata.hardSubsOnly,
                 excludedProviders = excludedProviders,
                 freshResolves = freshResolves,
+                smart = metadata.smartAuto,
                 // The dead cache is only worth losing once a replacement stream is in hand; the
                 // removal also clears the guard [EpisodeDownloads] holds over this download.
                 beforeEnqueue = { EpisodeDownloads.remove(app, downloadId) },
@@ -686,6 +687,7 @@ object BulkEpisodeDownloads {
                     // Only a fresh resolve that landed on the server it was asked of counts; a walk
                     // that moved on to another server starts that one's allowance from nothing.
                     freshResolves = if (resolved.provider == item.preferredProvider) item.freshResolves else 0,
+                    smartAuto = item.smart,
                 )
                 val download = ResolvedDownload(stream, metadata)
                 if (!item.matchQuality) return download
