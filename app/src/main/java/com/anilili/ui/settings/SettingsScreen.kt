@@ -2498,6 +2498,47 @@ fun SettingsScreen(
             }
 
             settingsSection("downloads", openSectionId) {
+                item(key = "Smart Downloads") {
+                    val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
+                    LaunchedEffect(context) { com.anilili.playback.SmartDownloads.load(context) }
+                    MidnightSettingSwitchRow(
+                        title = "Smart Downloads",
+                        description = "Queue upcoming episodes of content you have permission to download while watching",
+                        checked = smart.enabled,
+                        onCheckedChange = { com.anilili.playback.SmartDownloads.update(context, smart.copy(enabled = it)) },
+                    )
+                }
+                item(key = "Download next") {
+                    val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
+                    MidnightSettingRow(title = "Download next", description = "Number of upcoming episodes to queue",
+                        value = "${smart.count} episodes", onClick = {
+                            val choices = listOf(1, 3, 5)
+                            com.anilili.playback.SmartDownloads.update(context, smart.copy(count = choices[(choices.indexOf(smart.count) + 1) % choices.size]))
+                        })
+                }
+                item(key = "Wi-Fi only") {
+                    val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
+                    MidnightSettingSwitchRow(title = "Wi-Fi only", description = "Only queue automatically on unmetered Wi-Fi",
+                        checked = smart.wifiOnly, onCheckedChange = { com.anilili.playback.SmartDownloads.update(context, smart.copy(wifiOnly = it)) })
+                }
+                item(key = "While charging") {
+                    val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
+                    MidnightSettingSwitchRow(title = "While charging", description = "Only queue automatically while charging",
+                        checked = smart.chargingOnly, onCheckedChange = { com.anilili.playback.SmartDownloads.update(context, smart.copy(chargingOnly = it)) })
+                }
+                item(key = "Pause on low battery") {
+                    val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
+                    MidnightSettingSwitchRow(title = "Pause on low battery", description = "Do not start new automatic queues below 15%",
+                        checked = smart.batteryNotLow, onCheckedChange = { com.anilili.playback.SmartDownloads.update(context, smart.copy(batteryNotLow = it)) })
+                }
+                item(key = "Smart download storage limit") {
+                    val smart by com.anilili.playback.SmartDownloads.options.collectAsState()
+                    MidnightSettingRow(title = "Smart download storage limit", description = "Estimated budget for the offline episode library",
+                        value = "${smart.storageGb} GB", onClick = {
+                            val choices = listOf(2, 5, 10)
+                            com.anilili.playback.SmartDownloads.update(context, smart.copy(storageGb = choices[(choices.indexOf(smart.storageGb) + 1) % choices.size]))
+                        })
+                }
                 item(key = "Download resolution") {
                     MidnightSettingRow(
                         title = "Download resolution",
