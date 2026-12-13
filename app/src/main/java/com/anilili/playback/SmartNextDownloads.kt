@@ -49,6 +49,32 @@ object SmartNextDownloads {
     private const val PROTECTED = "protected_ids"
     private const val FINISHED = "finished_ids"
     private const val CLEANUP = "pending_cleanup_ids"
+    private const val MANUALLY_REMOVED = "manually_removed_ids"
+    private val manuallyRemovedIds = MutableStateFlow<Set<String>>(emptySet())
+
+    internal fun isSuppressed(id: String, removedIds: Set<String>): Boolean = id in removedIds
+
+    fun isManuallyRemoved(context: Context, id: String): Boolean {
+        load(context)
+        return isSuppressed(id, manuallyRemovedIds.value)
+    }
+
+    @Synchronized fun recordManualRemoval(context: Context, id: String) {
+        load(context)
+        val next = manuallyRemovedIds.value + id
+        manuallyRemovedIds.value = next
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet(MANUALLY_REMOVED, next).apply()
+    }
+
+    @Synchronized fun allowManualDownload(context: Context, id: String) {
+        load(context)
+        if (id !in manuallyRemovedIds.value) return
+        val next = manuallyRemovedIds.value - id
+        manuallyRemovedIds.value = next
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet(MANUALLY_REMOVED, next).apply()
+    }
     private val pendingCleanupIds = MutableStateFlow<Set<String>>(emptySet())
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var cleanupJob: Job? = null
@@ -129,6 +155,7 @@ object SmartNextDownloads {
         _removeWatched.value = prefs.getBoolean(REMOVE_WATCHED, false)
         _protected.value = prefs.getStringSet(PROTECTED, emptySet()).orEmpty().toSet()
         completedIds.value = prefs.getStringSet(FINISHED, emptySet()).orEmpty().toSet()
+        manuallyRemovedIds.value = prefs.getStringSet(MANUALLY_REMOVED, emptySet()).orEmpty().toSet()
         pendingCleanupIds.value = prefs.getStringSet(CLEANUP, completedIds.value).orEmpty().toSet()
         if (!prefs.contains(CLEANUP)) prefs.edit().putStringSet(CLEANUP, pendingCleanupIds.value).apply()
         _options.value = Options(
@@ -300,7 +327,7 @@ object SmartNextDownloads {
                     if (!readySuccessor(old, entries, options.value.requireSubtitles)) continue
                     // Schedule a durable queue seed before removing the cache that used to seed it.
                     if (!schedule(app, old.id, prefetch = false, independent = true)) continue
-                    EpisodeDownloads.remove(app, old.id)
+                    EpisodeDownloads.remove(app, old.id, manual = false)
                     clearCleanup(app, old.id)
                     report(old.id, null)
                 }
@@ -392,7 +419,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             for (number in SmartNextDownloads.upcomingNumbers(first, opts.count)) {
                 val nextId = EpisodeDownloads.idFor(meta.anilistId, meta.category, number.toLong().toString())
                 // A newer completed episode owns its own rolling window. Never re-download it.
-                if (SmartNextDownloads.wasFinished(nextId)) continue
+                if (SmartNextDownloads.wasFinished(nextId) || SmartNextDownloads.isManuallyRemoved(context, nextId)) continue
                 val next = downloads.value.firstOrNull { it.id == nextId }
                 if (next != null) {
                     if (SmartNextDownloads.readyForReplacement(next, opts.requireSubtitles)) {
@@ -403,7 +430,9 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                         continue
                     }
                     if (next.metadata.automaticNext && next.canRetry && runAttemptCount < 5) {
-                        withContext(Dispatchers.Main) { EpisodeDownloads.retry(context, nextId) }
+                        withContext(Dispatchers.Main) {
+                            if (!SmartNextDownloads.isManuallyRemoved(context, nextId)) EpisodeDownloads.retry(context, nextId)
+                        }
                         waiting = "Retrying Smart Download"
                         continue
                     }
@@ -452,7 +481,9 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                 }
                 val outcome = CompletableDeferred<EpisodeQueueOutcome>()
                 withContext(Dispatchers.Main) {
-                    if (downloads.value.any { it.id == nextId } || nextId in BulkEpisodeDownloads.pendingIds.value) {
+                    if (SmartNextDownloads.isManuallyRemoved(context, nextId)) {
+                        outcome.complete(EpisodeQueueOutcome.DROPPED)
+                    } else if (downloads.value.any { it.id == nextId } || nextId in BulkEpisodeDownloads.pendingIds.value) {
                         outcome.complete(EpisodeQueueOutcome.QUEUED)
                     } else {
                         BulkEpisodeDownloads.enqueueEpisode(
@@ -466,6 +497,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                 }
                 when (withTimeoutOrNull(180_000) { outcome.await() }) {
                     EpisodeQueueOutcome.QUEUED -> {
+                        if (SmartNextDownloads.isManuallyRemoved(context, nextId)) continue
                         // Media3 transfers remain serial; queue the rest without waiting for each file.
                         if (withTimeoutOrNull(10_000) { downloads.first { entries -> entries.any { it.id == nextId } } } == null)
                             return defer("Preparing upcoming episodes")
@@ -473,7 +505,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                     }
                     null -> return defer("Preparing upcoming episodes")
                     EpisodeQueueOutcome.OUT_OF_SPACE -> return defer("Waiting for storage")
-                    else -> if (runAttemptCount < 5) waiting = "Retrying episode resolution"
+                    else -> if (runAttemptCount < 5 && !SmartNextDownloads.isManuallyRemoved(context, nextId)) waiting = "Retrying episode resolution"
                 }
             }
             // Local cleanup runs independently, even if other downloads are pending.
