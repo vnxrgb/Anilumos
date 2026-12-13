@@ -104,6 +104,7 @@ fun DownloadedEpisodeScreen(
         PlaybackService.pauseActivePlayback()
         onBack()
     }
+    val playerAmbientGlow by SettingsStore.playerAmbientGlow.collectAsState()
     val autoplay by SettingsStore.autoplay.collectAsState()
     val playOnOpen by SettingsStore.playOnOpen.collectAsState()
 
@@ -267,6 +268,7 @@ fun DownloadedEpisodeScreen(
     var progressStreamUrl by remember { mutableStateOf<String?>(null) }
     var progressReportsForStream by remember { mutableIntStateOf(0) }
     val locallyWatchedEpisodes = remember { mutableSetOf<Double>() }
+    val smartPrefetchedIds = remember { mutableSetOf<String>() }
     // The series' length, which the download record does not carry. Without it the finale of a
     // downloaded series counted as one more episode: Continue Watching kept the title on its last
     // episode for good while the account, which looks the length up itself, already said Completed.
@@ -369,6 +371,9 @@ fun DownloadedEpisodeScreen(
                     },
                     onNextEpisode = { nextEpisode?.let(switchTo) },
                     onAutoAdvance = {
+                        if (!device.isTv) com.anilili.playback.SmartNextDownloads.finished(
+                            context, EpisodeDownloads.idFor(metadata.anilistId, metadata.category, metadata.episodeNumber),
+                        )
                         if (!SleepTimer.consumeEpisodeEnd()) nextEpisode?.let(autoAdvanceTo)
                     },
                     onPreviousEpisode = { previousEpisode?.let(switchTo) },
@@ -438,6 +443,13 @@ fun DownloadedEpisodeScreen(
                             }
                         }
                         if (meta != null && number != null) {
+                            if (!device.isTv && progressReportsForStream > 1 &&
+                                com.anilili.playback.SmartNextDownloads.shouldPrefetch(positionMs, durationMs)) {
+                                val id = EpisodeDownloads.idFor(meta.anilistId, meta.category, meta.episodeNumber)
+                                if (id !in smartPrefetchedIds && com.anilili.playback.SmartNextDownloads.prefetch(context, id)) {
+                                    smartPrefetchedIds.add(id)
+                                }
+                            }
                             // A single report is not evidence of playback; the watched threshold
                             // only moves once the same stream has been observed running, matching
                             // the watch screen.
@@ -489,6 +501,7 @@ fun DownloadedEpisodeScreen(
                         }
                     },
                     onControlsVisibilityChanged = { chromeVisible = it },
+                    onAmbientPaletteChanged = if (playerAmbientGlow) { { _: VideoAmbientPalette -> } } else null,
                     allowStallFailover = false,
                 )
                 } }
