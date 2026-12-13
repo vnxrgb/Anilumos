@@ -91,10 +91,10 @@ fun DownloadedEpisodeScreen(
     var currentDownloadId by remember(downloadId) { mutableStateOf(downloadId) }
     DisposableEffect(currentDownloadId) {
         val openId = currentDownloadId
-        com.anilili.playback.SmartNextDownloads.openOfflineId = openId
+        com.anilili.playback.SmartNextDownloads.setOpenOfflineEpisode(context, openId)
         onDispose {
             if (com.anilili.playback.SmartNextDownloads.openOfflineId == openId)
-                com.anilili.playback.SmartNextDownloads.openOfflineId = null
+                com.anilili.playback.SmartNextDownloads.setOpenOfflineEpisode(context, null)
         }
     }
     val download = downloads.firstOrNull { it.id == currentDownloadId }
@@ -414,6 +414,9 @@ fun DownloadedEpisodeScreen(
                             progressReportsForStream = 0
                         }
                         progressReportsForStream++
+                        if (progressReportsForStream > 1 && !device.isTv) {
+                            com.anilili.playback.SmartNextDownloads.confirmOfflinePlayback(context, currentDownloadId)
+                        }
                         // Playback is running, so a row held back on open has been earned.
                         if (progressReportsForStream > 1 && !offlineHistorySeeded) {
                             offlineHistorySeeded = true
