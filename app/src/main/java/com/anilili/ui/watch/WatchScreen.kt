@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ButtonDefaults
@@ -258,6 +259,7 @@ fun WatchScreen(
     onPlayRecommendation: (Int) -> Unit = {},
     onOpenFranchise: () -> Unit = onOpenAnime,
     onAfterglowHome: () -> Unit = onBack,
+    onMinimize: (() -> Unit)? = null,
     vm: WatchViewModel = viewModel(),
 ) {
     // An Episodes route is a browser, not a playback request. It opts in only after a row is
@@ -355,6 +357,7 @@ fun WatchScreen(
     // it starts true to match the controls, which are visible until playback auto-hides them.
     var playerControlsVisible by remember { mutableStateOf(true) }
     val currentOnBack by rememberUpdatedState(onBack)
+    var minimizedStreamId by remember { mutableStateOf<String?>(null) }
     var embeddedPlaybackStopper by remember { mutableStateOf<(() -> Unit)?>(null) }
     val currentEmbeddedPlaybackStopper by rememberUpdatedState(embeddedPlaybackStopper)
     val pictureInPictureReady = state is UiState.Success
@@ -482,7 +485,7 @@ fun WatchScreen(
         onDispose {
             currentEmbeddedPlaybackStopper?.invoke()
             vm.commitPlaybackPosition()
-            PlaybackService.pauseActivePlayback()
+            if (!InAppMiniPlayer.owns(minimizedStreamId)) PlaybackService.pauseActivePlayback()
         }
     }
 
@@ -615,6 +618,16 @@ fun WatchScreen(
                         )
                     },
                     onBack = pauseAndBack,
+                    onMinimize = if (!device.isTv && !inPictureInPicture && !webFallback && onMinimize != null && data.chosenStream?.playsInWebView(data.provider) == false) {
+                        {
+                            val stream = data.chosenStream
+                            if (stream != null && InAppMiniPlayer.minimize(MiniEpisode(data.anilistId, data.provider, data.sourceVariant.route, data.current.displayNumber, data.current.number, stream.url))) {
+                                minimizedStreamId = stream.url
+                                vm.commitPlaybackPosition()
+                                onMinimize()
+                            } else Toast.makeText(context, "Start native playback before minimizing", Toast.LENGTH_SHORT).show()
+                        }
+                    } else null,
                     onOpenAnime = onOpenAnime,
                     onOpenRecommendation = onOpenRecommendation,
                     onPlayRecommendation = onPlayRecommendation,
@@ -734,6 +747,7 @@ private fun WatchContent(
     saved: Boolean,
     onToggleSaved: () -> Unit,
     onBack: () -> Unit,
+    onMinimize: (() -> Unit)?,
     onOpenAnime: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -1646,6 +1660,12 @@ private fun WatchContent(
                 )
             ) {
                 BackButton(onBack, Modifier.align(Alignment.TopStart))
+            }
+            if (onMinimize != null && !fullscreen && playerControlsVisible && playerHasPicture && !loadingOverlayVisible) {
+                IconButton(onClick = onMinimize, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    .background(Color.Black.copy(alpha = .42f), CircleShape)) {
+                    Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Minimize inside app", tint = Color.White)
+                }
             }
             } }
             }
