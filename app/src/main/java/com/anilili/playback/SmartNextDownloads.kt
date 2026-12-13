@@ -46,6 +46,9 @@ object SmartNextDownloads {
 
     internal fun shouldPrefetch(positionMs: Long, durationMs: Long): Boolean =
         durationMs >= 60_000L && positionMs >= 0L && positionMs.toDouble() / durationMs >= 0.60
+
+    internal fun upcomingNumbers(first: Double, count: Int): List<Double> =
+        List(count.takeIf { it in listOf(1, 2, 3, 5) } ?: 1) { first + it }
     private val _enabled = MutableStateFlow(false)
     val enabled = _enabled.asStateFlow()
     private val _removeWatched = MutableStateFlow(false)
@@ -255,6 +258,8 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                 downloads.first { entries -> entries.any { it.id == oldId } }.first { it.id == oldId }
             } ?: return if (runAttemptCount < 3) defer("Loading offline library") else finish()
             if (!old.isComplete) return finish()
+            // The episode-end worker takes over a prefetch once playback has completed.
+            if (prefetch && SmartNextDownloads.wasFinished(oldId)) return finish()
             val meta = old.metadata
             // Migrate outstanding episode-end jobs from the previous preview. A newer completed
             // episode advances older workers too, so they never recreate consumed downloads.
@@ -299,8 +304,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                     }
                 }
             }
-            for (offset in 0 until opts.count) {
-                val number = first + offset
+            for ((offset, number) in SmartNextDownloads.upcomingNumbers(first, opts.count).withIndex()) {
                 val nextId = EpisodeDownloads.idFor(meta.anilistId, meta.category, number.toLong().toString())
                 // A newer completed episode owns its own rolling window. Never re-download it.
                 if (SmartNextDownloads.wasFinished(nextId)) continue
