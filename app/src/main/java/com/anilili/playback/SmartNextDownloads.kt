@@ -35,6 +35,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -113,6 +114,13 @@ object SmartNextDownloads {
 
     @Volatile private var loaded = false
     @Volatile internal var openOfflineId: String? = null
+        private set
+
+    fun setOpenOfflineEpisode(context: Context, id: String?) {
+        if (openOfflineId != id) confirmedOfflineId = null
+        openOfflineId = id
+        requestCleanup(context)
+    }
 
     @Synchronized fun load(context: Context) {
         if (loaded) return
@@ -122,6 +130,7 @@ object SmartNextDownloads {
         _protected.value = prefs.getStringSet(PROTECTED, emptySet()).orEmpty().toSet()
         completedIds.value = prefs.getStringSet(FINISHED, emptySet()).orEmpty().toSet()
         pendingCleanupIds.value = prefs.getStringSet(CLEANUP, completedIds.value).orEmpty().toSet()
+        if (!prefs.contains(CLEANUP)) prefs.edit().putStringSet(CLEANUP, pendingCleanupIds.value).apply()
         _options.value = Options(
             count = prefs.getInt("count", 1).takeIf { it in listOf(1, 2, 3, 5) } ?: 1,
             storageGb = prefs.getInt("storage_gb", 5).coerceIn(1, 20),
@@ -131,6 +140,10 @@ object SmartNextDownloads {
             wifiOnly = prefs.getBoolean("wifi_only", true),
         )
         loaded = true
+        val app = context.applicationContext
+        cleanupScope.launch {
+            PlaybackStatus.isPlaying.collect { playing -> if (!playing) requestCleanup(app) }
+        }
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {
@@ -271,9 +284,9 @@ object SmartNextDownloads {
         val app = context.applicationContext
         cleanupScope.launch {
             if (cleanupJob?.isActive == true) return@launch
-            cleanupJob = cleanupScope.launch {
+            cleanupJob = cleanupScope.launch reconcile@{
                 delay(350)
-                if (!enabled.value || !removeWatched.value) return@launch
+                if (!enabled.value || !removeWatched.value) return@reconcile
                 val entries = EpisodeDownloads.downloads(app).value
                 val exports = EpisodeExport.statuses(app).value
                 // Oldest first: a ready successor can itself be watched and eligible for removal.
