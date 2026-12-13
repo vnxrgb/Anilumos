@@ -30,6 +30,25 @@ class AniKotoDomainFallbackTest {
         assertEquals(ANIKOTO_SITE_DOMAINS, anikotoDomainOrder(unknown))
     }
 
+    @Test fun `all distinct servers of requested audio are retained with original preference`() {
+        val html = """
+            <div data-type="sub">
+                <li data-link-id="hd2" data-sv-id="h2">HD-2</li>
+                <li data-link-id="vid2" data-sv-id="e54">Vidstream-2</li>
+                <li data-link-id="hd1" data-sv-id="h1">HD-1</li>
+                <li data-link-id="vid1" data-sv-id="v1">Vidstream-1</li>
+                <li data-link-id="vid2" data-sv-id="e54">Vidstream-2</li>
+            </div>
+            <div data-type="dub">
+                <li data-link-id="dub1">HD-1</li>
+            </div>
+        """.trimIndent()
+        assertEquals(listOf("vid2", "hd2", "hd1", "vid1"), anikotoServerLinks(html, "sub"))
+        assertEquals(listOf("dub1"), anikotoServerLinks(html, "dub"))
+        assertEquals(emptyList<String>(), anikotoServerLinks(html, "other"))
+        assertEquals("vid2", anikotoServerLink(html, "sub"))
+    }
+
     @Test fun `a site response or tracks without native HLS never win`() {
         assertEquals(0, anikotoResultRank(false, false, "sub"))
         assertEquals(0, anikotoResultRank(false, true, "sub"))
