@@ -33,13 +33,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
-/** Opt-in rolling offline library. Only a completed offline episode may seed a replacement. */
+/** Opt-in rolling offline library. Prefetch during playback; only finished episodes may be removed. */
 object SmartNextDownloads {
     private const val PREFS = "anilumos_next_download"
     private const val ENABLED = "enabled"
     private const val REMOVE_WATCHED = "remove_watched"
     private const val TAG = "smart-next-episode"
     private const val PROTECTED = "protected_ids"
+    private const val FINISHED = "finished_ids"
+    private val completedIds = MutableStateFlow<Set<String>>(emptySet())
+    internal fun wasFinished(id: String): Boolean = id in completedIds.value
+
+    internal fun shouldPrefetch(positionMs: Long, durationMs: Long): Boolean =
+        durationMs >= 60_000L && positionMs >= 0L && positionMs.toDouble() / durationMs >= 0.60
     private val _enabled = MutableStateFlow(false)
     val enabled = _enabled.asStateFlow()
     private val _removeWatched = MutableStateFlow(false)
@@ -100,6 +106,7 @@ object SmartNextDownloads {
         _enabled.value = prefs.getBoolean(ENABLED, false)
         _removeWatched.value = prefs.getBoolean(REMOVE_WATCHED, false)
         _protected.value = prefs.getStringSet(PROTECTED, emptySet()).orEmpty().toSet()
+        completedIds.value = prefs.getStringSet(FINISHED, emptySet()).orEmpty().toSet()
         _options.value = Options(
             count = prefs.getInt("count", 1).takeIf { it in listOf(1, 2, 3, 5) } ?: 1,
             storageGb = prefs.getInt("storage_gb", 5).coerceIn(1, 20),
@@ -165,12 +172,14 @@ object SmartNextDownloads {
         return (n + 1).takeIf { n.isFinite() && n >= 1 && n < Int.MAX_VALUE && n % 1.0 == 0.0 }
     }
 
-    internal fun followRelease(context: Context, id: String, startedAt: Long) {
+    private fun workName(id: String, prefetch: Boolean) = if (prefetch) "$TAG:$id:prefetch" else "$TAG:$id"
+
+    internal fun followRelease(context: Context, id: String, startedAt: Long, prefetch: Boolean) {
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            "$TAG:$id", ExistingWorkPolicy.APPEND_OR_REPLACE,
+            workName(id, prefetch), ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<SmartNextDownloadWorker>()
                 .addTag(TAG)
-                .setInputData(workDataOf("watched_id" to id, "started_at" to startedAt))
+                .setInputData(workDataOf("watched_id" to id, "started_at" to startedAt, "prefetch" to prefetch))
                 .setInitialDelay(6, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
                     .setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build())
@@ -179,18 +188,30 @@ object SmartNextDownloads {
         )
     }
 
-    fun finished(context: Context, id: String) {
+    fun prefetch(context: Context, id: String): Boolean = schedule(context, id, prefetch = true)
+
+    @Synchronized fun finished(context: Context, id: String) {
         load(context)
         if (!_enabled.value || AppGraph.isTv) return
-        // Only in-app copies can seed this feature. Exported MP4s remain user-owned.
         if (EpisodeDownloads.downloads(context).value.none { it.id == id && it.isComplete }) return
+        val next = completedIds.value + id
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(FINISHED, next).apply()
+        completedIds.value = next
+        schedule(context, id, prefetch = false)
+    }
+
+    private fun schedule(context: Context, id: String, prefetch: Boolean): Boolean {
+        load(context)
+        if (!_enabled.value || AppGraph.isTv) return false
+        // Only in-app copies seed this feature. Exported MP4s remain user-owned.
+        if (EpisodeDownloads.downloads(context).value.none { it.id == id && it.isComplete }) return false
         report(id, "Queued for Smart Downloads")
-        runCatching {
+        return runCatching {
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-                "$TAG:$id", ExistingWorkPolicy.KEEP,
+                workName(id, prefetch), ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<SmartNextDownloadWorker>()
                     .addTag(TAG)
-                    .setInputData(workDataOf("watched_id" to id, "started_at" to System.currentTimeMillis()))
+                    .setInputData(workDataOf("watched_id" to id, "started_at" to System.currentTimeMillis(), "prefetch" to prefetch))
                     .setConstraints(Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .setRequiresBatteryNotLow(true)
@@ -199,7 +220,8 @@ object SmartNextDownloads {
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                     .build(),
             )
-        }.onFailure { DiagnosticsLog.throwable("Could not schedule next offline episode", it) }
+            true
+        }.onFailure { DiagnosticsLog.throwable("Could not schedule next offline episode", it) }.getOrDefault(false)
     }
 }
 
@@ -209,6 +231,8 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
     private suspend fun process(): Result {
         val context = applicationContext
         val oldId = inputData.getString("watched_id") ?: return Result.failure()
+        // Old preview work was scheduled only at episode end; retain its cleanup semantics.
+        val prefetch = inputData.getBoolean("prefetch", false)
         SmartNextDownloads.load(context)
         fun finish(): Result {
             SmartNextDownloads.report(oldId, null)
@@ -235,11 +259,13 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             val estimate = DownloadStorage.estimatedEpisodeBytes(quality.maxHeight)
             val startedAt = inputData.getLong("started_at", System.currentTimeMillis())
             var immediateReady = false
+            var waiting: String? = null
             var catalog: com.anilili.data.model.EpisodesResult? = null
             suspend fun removeWatchedIfSafe(): Boolean {
-                if (!immediateReady || !SmartNextDownloads.removeWatched.value ||
+                if (prefetch || !immediateReady || !SmartNextDownloads.removeWatched.value ||
                     oldId in SmartNextDownloads.protected.value) return true
-                if (SmartNextDownloads.openOfflineId == oldId || PlaybackStatus.isPlaying.value) return false
+                if (SmartNextDownloads.openOfflineId == oldId ||
+                    (SmartNextDownloads.openOfflineId == null && PlaybackStatus.isPlaying.value)) return false
                 val nextId = EpisodeDownloads.idFor(meta.anilistId, meta.category, first.toLong().toString())
                 return withContext(Dispatchers.Main) {
                     val replacement = downloads.value.firstOrNull { it.id == nextId }
@@ -251,7 +277,8 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                     else {
                         if (SmartNextDownloads.enabled.value && SmartNextDownloads.removeWatched.value &&
                             oldId !in SmartNextDownloads.protected.value &&
-                            SmartNextDownloads.openOfflineId != oldId && !PlaybackStatus.isPlaying.value)
+                            SmartNextDownloads.openOfflineId != oldId &&
+                            (SmartNextDownloads.openOfflineId != null || !PlaybackStatus.isPlaying.value))
                             EpisodeDownloads.remove(context, oldId)
                         true
                     }
@@ -260,6 +287,8 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
             for (offset in 0 until opts.count) {
                 val number = first + offset
                 val nextId = EpisodeDownloads.idFor(meta.anilistId, meta.category, number.toLong().toString())
+                // A newer completed episode owns its own rolling window. Never re-download it.
+                if (SmartNextDownloads.wasFinished(nextId)) continue
                 val next = downloads.value.firstOrNull { it.id == nextId }
                 if (next != null) {
                     if (SmartNextDownloads.readyForReplacement(next, opts.requireSubtitles)) {
@@ -267,38 +296,42 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                         continue
                     }
                     if (next.isComplete) {
-                        if (next.subtitlesPending) return defer("Saving subtitles")
-                        SmartNextDownloads.report(oldId, "Offline subtitles missing; watched episode kept")
-                        return Result.success()
+                        if (next.subtitlesPending) waiting = "Saving subtitles"
+                        else if (offset == 0) SmartNextDownloads.report(oldId, "Offline subtitles missing; watched episode kept")
+                        continue
                     }
                     if (next.metadata.automaticNext && next.canRetry && runAttemptCount < 5) {
                         withContext(Dispatchers.Main) { EpisodeDownloads.retry(context, nextId) }
-                        return defer("Retrying Smart Download")
+                        waiting = "Retrying Smart Download"
+                        continue
                     }
                     if ((next.isActive && next.state != EpisodeDownloadState.STOPPED) ||
-                        next.stopReason == EpisodeDownloads.AUTOMATIC_POLICY_STOP_REASON)
-                        return defer("Preparing upcoming episode")
+                        next.stopReason == EpisodeDownloads.AUTOMATIC_POLICY_STOP_REASON) {
+                        waiting = "Downloading upcoming episodes"
+                        continue
+                    }
                     // Never resume a user pause or retry a manual download automatically.
-                    SmartNextDownloads.report(oldId, "Upcoming episode paused or failed; watched episode kept")
-                    return Result.success()
+                    continue
                 }
                 // An exported file is never deleted or automatically replaced. Do not duplicate it.
                 if (withContext(Dispatchers.Main) { EpisodeExport.exported(context).value.any { it.downloadId == nextId } }) {
-                    if (offset == 0) return finish()
-                    break
+                    continue
                 }
-                if (nextId in BulkEpisodeDownloads.pendingIds.value || nextId in EpisodeDownloads.preparingIds.value)
-                    return defer("Preparing upcoming episode")
-                if (PlaybackStatus.isPlaying.value) return defer("Waiting for playback to finish")
+                if (nextId in BulkEpisodeDownloads.pendingIds.value || nextId in EpisodeDownloads.preparingIds.value) {
+                    waiting = "Preparing upcoming episodes"
+                    continue
+                }
+                // Prefetch while the current offline episode is still playing.
                 SmartNextDownloads.waitingReason(context)?.let { return defer(it) }
                 if (!DownloadStorage.hasRoomFor(context, quality.maxHeight) ||
                     !SmartNextDownloads.hasBudget(downloads.value, estimate, opts.storageGb)) {
                     // If the first replacement is ready, release only the watched cache to free space.
-                    if (immediateReady && removeWatchedIfSafe()) return finish()
+                    if (!prefetch && immediateReady && removeWatchedIfSafe()) return finish()
                     return defer("Waiting for storage allowance")
                 }
-                // One automatic admission at a time; pending bytes are not in the Media3 index yet.
-                if (BulkEpisodeDownloads.pendingIds.value.isNotEmpty() || EpisodeDownloads.preparingIds.value.isNotEmpty())
+                // Wait for earlier reservations to reach the Media3 index before admitting more bytes.
+                if (BulkEpisodeDownloads.pendingIds.value.any { pending -> downloads.value.none { it.id == pending } } ||
+                    EpisodeDownloads.preparingIds.value.any { pending -> downloads.value.none { it.id == pending } })
                     return defer("Waiting for download queue")
                 val currentCatalog = catalog ?: AppGraph.repository.episodes(meta.anilistId).also { catalog = it }
                 val candidate = currentCatalog.providers.asSequence()
@@ -311,7 +344,7 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                         if ((total == null && info?.status != "FINISHED" && info?.status != "CANCELLED") ||
                             (total != null && number <= total)) {
                             SmartNextDownloads.report(oldId, "Waiting for episode ${number.toLong()} release")
-                            SmartNextDownloads.followRelease(context, oldId, startedAt)
+                            SmartNextDownloads.followRelease(context, oldId, startedAt, prefetch)
                             return Result.success()
                         }
                     }
@@ -331,12 +364,20 @@ class SmartNextDownloadWorker(context: Context, params: WorkerParameters) : Coro
                         )
                     }
                 }
-                return when (withTimeoutOrNull(180_000) { outcome.await() }) {
-                    EpisodeQueueOutcome.QUEUED, null -> defer("Downloading episode ${number.toLong()}")
-                    EpisodeQueueOutcome.OUT_OF_SPACE -> defer("Waiting for storage")
-                    else -> if (runAttemptCount < 5) defer("Retrying episode resolution") else finish()
+                when (withTimeoutOrNull(180_000) { outcome.await() }) {
+                    EpisodeQueueOutcome.QUEUED -> {
+                        // Media3 transfers remain serial; queue the rest without waiting for each file.
+                        if (withTimeoutOrNull(10_000) { downloads.first { entries -> entries.any { it.id == nextId } } } == null)
+                            return defer("Preparing upcoming episodes")
+                        waiting = "Downloading upcoming episodes"
+                    }
+                    null -> return defer("Preparing upcoming episodes")
+                    EpisodeQueueOutcome.OUT_OF_SPACE -> return defer("Waiting for storage")
+                    else -> if (runAttemptCount < 5) waiting = "Retrying episode resolution"
                 }
             }
+            // Keep the seed until the requested window has been admitted and transferred.
+            waiting?.let { return defer(it) }
             if (!removeWatchedIfSafe()) return defer("Waiting to replace watched episode")
             finish()
         } catch (cancelled: CancellationException) {
