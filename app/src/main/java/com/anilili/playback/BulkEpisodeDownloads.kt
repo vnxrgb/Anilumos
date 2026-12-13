@@ -101,6 +101,7 @@ private data class PendingDownload(
      */
     val beforeEnqueue: (() -> Unit)? = null,
     val onOutcome: ((EpisodeQueueOutcome) -> Unit)? = null,
+    val smart: Boolean = false,
 ) {
     val downloadId: String
         get() = EpisodeDownloads.idFor(anilistId, category.api, episode.displayNumber)
@@ -200,6 +201,7 @@ object BulkEpisodeDownloads {
         quality: DownloadQuality,
         hardSubsOnly: Boolean = false,
         onOutcome: (EpisodeQueueOutcome) -> Unit = {},
+        smart: Boolean = false,
     ) {
         appContext = context.applicationContext
         val item = PendingDownload(
@@ -215,6 +217,7 @@ object BulkEpisodeDownloads {
             countsTowardBatch = false,
             hardSubsOnly = hardSubsOnly,
             onOutcome = onOutcome,
+            smart = smart,
         )
         if (item.downloadId in _pendingIds.value) return
         push(listOf(item), replace = false)
@@ -529,6 +532,7 @@ object BulkEpisodeDownloads {
 
     /** Resolves one episode and hands it to the downloader. Returns false if nothing was playable. */
     private suspend fun queueOne(context: Context, item: PendingDownload): Boolean {
+        if (item.smart && !SmartDownloads.canQueue(context)) return false
         val excludedProviders = item.excludedProviders.toMutableSet()
         var attempts = 0
         // Read before enqueueing, because afterwards there is no telling the two apart: an episode
@@ -545,8 +549,9 @@ object BulkEpisodeDownloads {
                 replaced = true
                 item.beforeEnqueue?.invoke()
             }
+            if (item.smart && !SmartDownloads.canQueue(context)) return false
             if (awaitEnqueue(context, download, item.quality)) {
-                requestDeviceCopy(context, item.downloadId, alreadyHeld)
+                if (!item.smart) requestDeviceCopy(context, item.downloadId, alreadyHeld)
                 return true
             }
 
