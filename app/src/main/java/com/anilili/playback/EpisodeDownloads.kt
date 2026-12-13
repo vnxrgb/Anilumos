@@ -1208,6 +1208,7 @@ object EpisodeDownloads {
                 DiagnosticsLog.throwable("Episode download index query failed", it)
             }.getOrDefault(_downloads.value)
             _downloads.value = loaded
+            SmartNextDownloads.requestCleanup(appContext)
             if (loaded.any { it.state == EpisodeDownloadState.DOWNLOADING }) {
                 startProgressPoller()
             } else {
