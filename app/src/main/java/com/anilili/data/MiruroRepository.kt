@@ -2652,6 +2652,11 @@ class MiruroRepository(
         ProviderCatalog.Source.MIRURO -> pipe.getSources(pipeId, provider, variant, anilistId)
     }
 
+    suspend fun recoverAniKoto(anilistId: Int, number: Double, category: Category, excludedUrls: Set<String>): SourcesResult? {
+        if (number < 1 || number % 1.0 != 0.0) return null
+        return anivexa.recoverAniKoto(anilistId, if (category == Category.DUB) "dub" else "sub", number.toInt(), excludedUrls)
+    }
+
     data class ResolvedSources(
         val sources: SourcesResult,
         val provider: String,
@@ -2731,11 +2736,12 @@ class MiruroRepository(
                 if (!autoRace) {
                     names
                 } else {
-                    // A hand-made ranking in Settings still leads, then the catalogue's default
-                    // priority; only what both leave unranked is ordered by measurement.
+                    // A hand-made ranking still leads. In Auto, measured speed ranks all other
+                    // candidates; catalogue defaults break cold-start ties.
                     val ranked = userRanked.filter { it in names }
-                    val defaults = ProviderCatalog.defaultPriority.filter { it in names && it !in ranked }
-                    ranked + defaults + ProviderSpeed.rank(names.filterNot { it in ranked || it in defaults })
+                    val remaining = names.filterNot { it in ranked }
+                    val defaults = ProviderCatalog.defaultPriority.filter { it in remaining }
+                    ranked + ProviderSpeed.rank(defaults + remaining.filterNot { it in defaults })
                 }
             }
             .let { names ->
