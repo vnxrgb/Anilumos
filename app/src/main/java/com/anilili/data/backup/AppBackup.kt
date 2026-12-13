@@ -210,6 +210,7 @@ private fun plural(count: Int): String = if (count == 1) "" else "s"
  */
 object AppBackup {
     /** Stamped into every file and checked on the way back in, so a stray JSON is refused early. */
+    // Preserve the legacy wire-format identifier for encrypted backup compatibility.
     const val FORMAT = "anilili-backup"
 
     /**
