@@ -256,6 +256,7 @@ import com.anilili.ui.schedule.ScheduleScreen
 import com.anilili.ui.search.SearchScreen
 import com.anilili.ui.settings.SettingsScreen
 import com.anilili.ui.settings.UpdatePromptHost
+import com.anilili.ui.adaptive.TvSimulatorRemote
 import com.anilili.ui.theme.MiruroTheme
 import com.anilili.ui.watch.DownloadedEpisodeScreen
 import com.anilili.ui.watch.WatchScreen
@@ -311,6 +312,9 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        if (BuildConfig.TV_PHONE_SIMULATOR && BuildConfig.FLAVOR == "tv") {
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         applyTransparentSystemBars()
         // Before the activity starts, so a result for a recreated activity is still delivered.
         com.anilili.playback.ExternalPlaybackReturns.register(this)
@@ -421,6 +425,7 @@ class MainActivity : FragmentActivity() {
                                     browsingStatusBar = browsing
                                 },
                             )
+                            TvSimulatorRemote()
                             AllAnimeCaptchaHost()
                             CloudflareChallengeHost()
                             AnnouncementHost()
@@ -1099,7 +1104,7 @@ private fun MiruroRoot(
         },
     ) {
         NotificationPermissionEffect()
-        UpdatePromptHost()
+        if (!BuildConfig.TV_PHONE_SIMULATOR) UpdatePromptHost()
         Box(Modifier.fillMaxSize().nestedScroll(chromeScrollConnection)
             .pointerInput(deviceProfile.isTv, chromeHideThresholdPx) {
                 if (deviceProfile.isTv) return@pointerInput
