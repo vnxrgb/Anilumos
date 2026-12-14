@@ -3,13 +3,14 @@
 
   # AniLumos
 
-  An anime, manga, manhwa and manhua app for Android phones and tablets, with a dedicated Android TV / Fire TV edition, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback, Smart Downloads and offline reading.
+  A cinematic anime experience for Android, based on [AniLife](https://github.com/anilifecommunity/android-and-tv). Discover, watch and download anime with Glass UI and Ambient Cinema. Read manga, manhwa and manhua on mobile and tablet, or enjoy a dedicated big-screen edition on Android TV and Fire TV.
 
-  [Mobile / tablet APK](https://github.com/vnxrgb/Anilumos/releases/latest) · [TV beta APK](https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
+  [Downloads](#downloads) · [AniLumos TV](#anilumos-tv) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
 
 <p align="center">
-  <a href="https://github.com/vnxrgb/Anilumos/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Stable%20Release"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/latest"><img alt="Mobile stable release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Mobile%20Stable"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta"><img alt="TV beta v1.0.0" src="https://img.shields.io/badge/TV%20Beta-v1.0.0-8B5CF6?style=for-the-badge"></a>
   <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&label=Downloads"></a>
   <a href="https://github.com/vnxrgb/Anilumos/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vnxrgb/Anilumos?style=for-the-badge"></a>
 </p>
@@ -19,6 +20,31 @@
 </p>
 
 <p align="center">Also available on Orion Store · <a href="https://anilumos.onrender.com">Official website</a></p>
+
+## Downloads
+
+Choose the edition designed for your device. Both editions are maintained in this repository, with independent versions and update schedules.
+
+| Edition | Version | APK | Requirements |
+| --- | --- | --- | --- |
+| **Mobile & tablet** | Stable v2.3.0 | [Download Anilumos.apk](https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk) | Android 8.0+ |
+| **Android TV & Fire TV** | v1.0.0-beta | [TV beta release](https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta) · `Anilumos_tv.apk` | Android 6.0+ / compatible Fire OS, ARM |
+
+The TV beta download becomes available once the [release build](https://github.com/vnxrgb/Anilumos/actions/runs/49356144382) passes signing and validation. Mobile stable remains available independently. Earlier experimental builds are available in the [preview repository](https://github.com/vnxrgb/anilumos-preview/releases).
+
+## AniLumos TV
+
+Designed for the living room, with the same visual identity as the mobile edition and layouts adapted for a remote rather than a touchscreen.
+
+- Cinematic Home, anime details and My List layouts.
+- Persistent browsing navigation and high-contrast D-pad focus indicators.
+- Light, Dark and AMOLED themes.
+- Ambient Cinema, TV playback controls and lightweight glass rendering.
+- QR account sign-in with a phone, plus manual sign-in.
+- Offline anime playback, franchise watch orders, Afterglow recommendations and AniLumos Wrapped.
+- Hold **Up** on Home to return to the top and navigation bar. Regular directional presses, OK and Back retain their normal behavior.
+
+Manga reading and Anime Journal are mobile/tablet features, not part of the TV interface. The TV edition is a public beta; device-specific issues may still occur.
 
 ## About AniLumos
 
@@ -32,15 +58,15 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 
 | Feature | What's different |
 | --- | --- |
-| **Manga, Manhwa & Manhua** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
+| **Manga, Manhwa & Manhua (mobile/tablet)** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
 | **Smart Downloads** | Automatically prepare upcoming anime episodes and manga chapters, with a configurable download window, optional watched/read cleanup, Wi-Fi and storage preferences. Manually deleted items stay deleted. [Learn more](docs/features/SMART_NEXT_DOWNLOADS.md). |
-| **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, quick ratings, journal access and franchise navigation. Play recommendations directly from their posters. |
+| **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, franchise navigation, plus quick ratings and journal access on mobile/tablet. Play recommendations directly from their posters. |
 | **Optical Glass UI** | Translucent navigation, cards, dialogs and controls, with customizable glass material presets. |
 | **Ambient Cinema** | Video-reactive ambient lighting using adapted Morphe code, integrated into the built-in player, including offline anime playback. |
 | **Ambient Home & details** | Artwork-driven background colors and transitions on Home and anime details. |
 | **Mood Discovery** | Choose a mood and swipe through matching anime suggestions. |
-| **Anime Journal** | Private on-device anime and episode notes, reviews, ratings and favorite moments; searchable, sortable and grouped entries with multi-select and text or artwork-based image sharing. |
-| **Journal personalization** | Draggable floating journal or minimized handle, a permanent My List shortcut, shared display name and optional name inclusion in shares. |
+| **Anime Journal (mobile/tablet)** | Private on-device anime and episode notes, reviews, ratings and favorite moments; searchable, sortable and grouped entries with multi-select and text or artwork-based image sharing. |
+| **Journal personalization (mobile/tablet)** | Draggable floating journal or minimized handle, a permanent My List shortcut, shared display name and optional name inclusion in shares. |
 | **AniLumos Wrapped** | Viewing statistics and artwork-based shareable summaries, with a shared customizable display name. |
 | **Curated franchise guides** | Dedicated Franchise Watch Order screen with chronological, recommended and alternative routes where available, timeline/list views, completion tracking and next unfinished anime. |
 | **Metadata diagnostics** | Inspect metadata availability and troubleshoot community service failures. |
@@ -59,7 +85,7 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | **Metadata performance** | Reuses fresh cached anime metadata and batches compatible AniList requests to reduce redundant calls. |
 | **Guided tour** | A streamlined 10-step What's New walkthrough covering anime discovery, playback, the journal, manga and Smart Downloads. |
 | **Playback & subtitles** | Improved automatic provider selection, server recovery and subtitle handling, including offline subtitle downloads. |
-| **In-app updates** | Uses AniLumos's own GitHub stable releases and verifies downloaded APKs before installation. |
+| **In-app updates** | Uses independent mobile and TV release selection and verifies downloaded APKs before installation. |
 
 ### Additional integrations
 
@@ -84,7 +110,7 @@ AniLumos has separate mobile/tablet stable and Android TV / Fire TV beta release
 
 ## Screenshots
 
-Explore AniLumos on Android — from cinematic anime playback to manga discovery and reading.
+Mobile and tablet screenshots — from cinematic anime playback to manga discovery and reading.
 
 ### Anime
 
@@ -139,7 +165,13 @@ Explore AniLumos on Android — from cinematic anime playback to manga discovery
 
 The stable app uses `com.anilumos.app`. Some signed preview builds use the same package and may replace an installed stable build; check the release notes before installing. AniLife keeps its own app data.
 
-Mobile and TV APKs are published independently. The first public TV beta is v1.0.0-beta (Android TV / Fire TV, Android 6.0+). Existing signed TV preview users should install the TV beta APK over their preview once; the internal build number is higher even though the displayed version name is lower. Enable Receive beta updates in Settings to receive future TV beta releases. Mobile users should install only Anilumos.apk; TV users should install only Anilumos_tv.apk.
+Install only the APK intended for your device. Mobile and TV share an application ID but have separate version names and update tracks.
+
+### In-app updates
+
+Open **Settings → App → Check for updates** to download and install a compatible update. The updater selects the APK for its own edition, so a TV-only release does not replace the mobile release, and vice versa. Android may ask for permission to install unknown apps.
+
+TV beta users can enable **Receive beta updates** to receive subsequent TV beta releases. If upgrading from an earlier signed TV preview reporting v2.3.0, install the first public beta manually over the existing app. Its Android build number is higher (23), despite the new independent version name. Keep the same signing identity and avoid uninstalling if possible to retain local data.
 
 ## Technical documentation
 
@@ -150,7 +182,11 @@ For developers and contributors, the [technical guide](docs/development/TECHNICA
 You'll need JDK 17, Android SDK 36 and the Gradle wrapper included in this repository.
 
 ```bash
+# Mobile and tablet
 ./gradlew :app:testMobileDebugUnitTest :app:lintMobileDebug :app:assembleMobileDebug
+
+# Android TV and Fire TV
+./gradlew :app:testTvDebugUnitTest :app:lintTvDebug :app:assembleTvDebug
 ```
 
 ## Credits and licenses
