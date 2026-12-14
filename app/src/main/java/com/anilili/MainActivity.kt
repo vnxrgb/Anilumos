@@ -1549,7 +1549,7 @@ private fun AppTvTopNavigation(
         // Reserve space for every interactive destination before adding labels or a clock.
         // Never drop an entire action group: Settings and profile switching live here.
         val wide = maxWidth >= 1050.dp
-        val compact = maxWidth < 760.dp
+        val compact = maxWidth < 1050.dp || LocalDensity.current.fontScale > 1.10f
         val slot = ((maxWidth - 20.dp) / 9).coerceIn(30.dp, 46.dp)
         Row(
             Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = true)
@@ -1597,85 +1597,8 @@ private fun AppTvTopNavigation(
                 com.anilili.ui.profiles.ProfileSwitchButton(
                     modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget))
             }
-            if (wide) Text(clockText, color = ComposeColor.White.copy(.92f), fontSize = 13.sp,
+            if (wide && !compact) Text(clockText, color = ComposeColor.White.copy(.92f), fontSize = 13.sp,
                 maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
-        }
-    }
-}
-
-/**
- * Fits the header's five pieces into the width the panel actually has, dropping the ones it cannot
- * seat rather than letting any two of them share a pixel.
- *
- * The bar used to be a Box with three independently aligned rows, which keeps them apart only for
- * as long as they happen to be narrow enough. Interface scale breaks that from the other end: every
- * size in here is a fixed `dp`, and a larger scale makes the panel *fewer* dp wide — a 1080p screen
- * measures 960dp at Medium but about 835dp at Large, and the centred tabs slid straight under the
- * wordmark, Home first. Spanish labels are longer again and reach it sooner.
- *
- * So the pieces are measured in the order they earn their place: the destinations, then the
- * notifications and settings buttons that live nowhere else on television, then the wordmark, and
- * last the clock. Whatever no longer fits is composed but not placed. The tabs stay
- * exactly centred while there is room on both sides for that, and slide off centre instead of
- * colliding when there is not.
- */
-@Composable
-private fun TvTopNavigationLayout(
-    brand: @Composable () -> Unit,
-    tabs: @Composable () -> Unit,
-    actions: @Composable () -> Unit,
-    clock: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Layout(
-        modifier = modifier,
-        content = {
-            brand()
-            tabs()
-            actions()
-            clock()
-        },
-    ) { measurables, constraints ->
-        val brandMark = 0
-        val tabStrip = 1
-        val actionButtons = 2
-        val time = 3
-
-        val placeables = arrayOfNulls<Placeable>(measurables.size)
-        // Measured at their natural size: nothing in the header wants to be squeezed, and a
-        // half-drawn tab label reads worse than one that stepped aside. The tab strip is never
-        // dropped whatever it measures — a header without its destinations would leave the remote
-        // with nowhere to go.
-        placeables[tabStrip] = measurables[tabStrip].measure(Constraints())
-        var remaining = constraints.maxWidth - placeables[tabStrip]!!.width
-        for (index in intArrayOf(actionButtons, brandMark, time)) {
-            val placeable = measurables[index].measure(Constraints())
-            if (placeable.width > remaining) continue
-            remaining -= placeable.width
-            placeables[index] = placeable
-        }
-
-        val width = constraints.maxWidth
-        val height = constraints.constrainHeight(
-            placeables.filterNotNull().maxOfOrNull { it.height } ?: 0,
-        )
-        val leadWidth = placeables[brandMark]?.width ?: 0
-        val trailWidth = (placeables[actionButtons]?.width ?: 0) + (placeables[time]?.width ?: 0)
-        val tabsWidth = placeables[tabStrip]?.width ?: 0
-
-        layout(width, height) {
-            fun place(placeable: Placeable?, x: Int) {
-                placeable?.placeRelative(x, (height - placeable.height) / 2)
-            }
-            place(placeables[brandMark], 0)
-            place(
-                placeables[tabStrip],
-                ((width - tabsWidth) / 2)
-                    .coerceAtMost((width - trailWidth - tabsWidth).coerceAtLeast(leadWidth))
-                    .coerceAtLeast(leadWidth),
-            )
-            place(placeables[actionButtons], width - trailWidth)
-            place(placeables[time], width - (placeables[time]?.width ?: 0))
         }
     }
 }

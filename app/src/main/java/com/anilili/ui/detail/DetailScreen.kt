@@ -334,8 +334,10 @@ private fun DetailScreenBody(
     LaunchedEffect(detailActionsReady, device.isTv, arrivalEpisodePresent) {
         if (device.isTv && detailActionsReady && !arrivalEpisodePresent) {
             val keyboardMode = inputModeManager.requestInputMode(InputMode.Keyboard)
-            awaitFrame()
-            runCatching { primaryActionFocusRequester.requestFocus() }
+            repeat(8) {
+                awaitFrame()
+                if (runCatching { primaryActionFocusRequester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            }
             DiagnosticsLog.event("Detail primary action focus requested keyboardMode=$keyboardMode")
         }
     }

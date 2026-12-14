@@ -433,11 +433,6 @@ internal fun TvPlayerControls(
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     var scrubPresses by remember { mutableIntStateOf(0) }
     var focusedLabel by remember { mutableStateOf(if (isPlaying) "Pause" else "Play") }
-    val visibleFocusedLabel = if (focusedLabel == "Play" || focusedLabel == "Pause") {
-        if (isPlaying) "Pause" else "Play"
-    } else {
-        focusedLabel
-    }
     val remainingMs = (durationMs - positionMs).coerceAtLeast(0L)
 
     Box(modifier.fillMaxSize()) {

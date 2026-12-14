@@ -480,14 +480,15 @@ private fun TvHero(
             // The dim belongs to the whole slide, artwork included, and the focus target below
             // starts 66dp down — but a parent's onFocusChanged still reports a focused descendant,
             // so it can be read here while the target keeps the geometry the focus search needs.
-            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .onFocusChanged { focused = it.isFocused || it.hasFocus },
+    ) {
+        Box(Modifier.matchParentSize()
             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(0f to Color.White, .78f to Color.White, .94f to Color.White.copy(alpha = .36f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                drawRect(Brush.verticalGradient(0f to Color.White, .76f to Color.White, .94f to Color.White.copy(alpha = .36f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
             }
-            .background(Color(0xFF101016)),
-    ) {
+            .background(Color(0xFF101016))) {
         if (backdrop != null) {
             AsyncImage(model = backdrop, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         } else {
@@ -540,6 +541,7 @@ private fun TvHero(
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
         }
 
+        }
         // The slide's focus target, deliberately not the whole hero: the top bar floats over the
         // hero's first 62dp, and a target that covered it left the bar with nothing above it to
         // find — Up from the hero stopped moving and the settings gear became unreachable from

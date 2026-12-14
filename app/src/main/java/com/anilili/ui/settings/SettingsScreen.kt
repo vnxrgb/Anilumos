@@ -3167,7 +3167,7 @@ fun SettingsScreen(
                     item(key = "Keep the bars on screen") {
                         MidnightSettingSwitchRow(
                             title = "Keep the bars on screen",
-                            description = "Stop the top menu fading out while you browse",
+                            description = "Keep the top menu at full opacity while browsing",
                             checked = staticAppChrome,
                             onCheckedChange = SettingsStore::setStaticAppChrome,
                         )
@@ -3270,11 +3270,19 @@ fun SettingsScreen(
                             confirmButton = { androidx.compose.material3.Button(onClick = { com.anilili.data.journal.JournalStore.setJournalName(draft); editing = false }) { Text("Save") } },
                             dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") } })
                     }
-                    item(key = "Floating Anime Journal") {
+                    if (device.isTv) item(key = "Journal shortcut") {
                         val journalEnabled by com.anilili.data.journal.JournalStore.floatingEnabled.collectAsState()
                         MidnightSettingSwitchRow(
-                            title = if (device.isTv) "Journal shortcut" else "Floating Anime Journal",
-                            description = if (device.isTv) "Show a fixed journal shortcut at the bottom right." else "Show the draggable journal button. Long press to minimize; notes remain available in My List.",
+                            title = "Journal shortcut",
+                            description = "Show a fixed journal shortcut at the bottom right.",
+                            checked = journalEnabled,
+                            onCheckedChange = com.anilili.data.journal.JournalStore::setFloatingEnabled,
+                        )
+                    } else item(key = "Floating Anime Journal") {
+                        val journalEnabled by com.anilili.data.journal.JournalStore.floatingEnabled.collectAsState()
+                        MidnightSettingSwitchRow(
+                            title = "Floating Anime Journal",
+                            description = "Show the draggable journal button. Long press to minimize; notes remain available in My List.",
                             checked = journalEnabled,
                             onCheckedChange = com.anilili.data.journal.JournalStore::setFloatingEnabled,
                         )
