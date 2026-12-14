@@ -2093,7 +2093,7 @@ fun PlayerSurface(
         )
 
         // Share the existing native frame sampler between the portrait watch wash and
-        // landscape sidebars. Keep TV, PiP, protected surfaces, and low-RAM fallbacks unchanged.
+        // landscape sidebars and TV letterbox margins; protected surfaces and PiP remain excluded.
         var fullscreenAmbientPalette by remember(stream.url) {
             mutableStateOf(VideoAmbientPalette.Empty)
         }
@@ -2101,7 +2101,7 @@ fun PlayerSurface(
         if (onAmbientPaletteChanged != null) {
             NativeVideoAmbientSampler(
                 playerView = playerView,
-                active = !device.isTv && !inPictureInPicture && playbackIsPlaying,
+                active = !inPictureInPicture && playbackIsPlaying,
                 onPalette = { palette ->
                     fullscreenAmbientPalette = palette
                     onAmbientPaletteChanged(palette)
@@ -2111,7 +2111,7 @@ fun PlayerSurface(
         WindowedFitAmbient(
             palette = fullscreenAmbientPalette,
             videoAspectRatio = contentAspectRatio,
-            enabled = !isFullscreen && !device.isTv && !inPictureInPicture &&
+            enabled = (!isFullscreen || device.isTv) && !inPictureInPicture &&
                 contentScale == PlayerContentScale.FIT && onAmbientPaletteChanged != null,
             intensity = ambientStrength,
             modifier = Modifier.fillMaxSize(),
