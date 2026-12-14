@@ -75,6 +75,7 @@ import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import com.anilili.ui.adaptive.focusFill
 import com.anilili.ui.adaptive.rememberFocusFill
 import com.anilili.ui.profiles.ProfilesUi
+import com.anilili.data.profiles.Profiles
 import com.anilili.ui.theme.LocalMidnightAccent
 import com.anilili.ui.theme.Midnight
 import java.io.File
@@ -166,7 +167,7 @@ object WhatsNewTour {
     val journalButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.JOURNAL_FLOATING
     val franchiseCardDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_CARD
     val franchiseGuideDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_GUIDE
-    private const val TV_TOUR_ID = "optical-mobile-2026-11-v3"
+    private const val TV_TOUR_ID = "tv-stable-parity-2026-12-v1"
     private const val SEEN_FILE = "whats-new-seen"
 
     var active by mutableStateOf(false)
@@ -239,8 +240,11 @@ fun StartWhatsNewTourWhenSettled() {
     val introDone by ProfilesUi.launchIntroDone.collectAsState()
     val profileOverlay by ProfilesUi.overlay.collectAsState()
     val isTv = LocalAppDeviceProfile.current.isTv
-    LaunchedEffect(introDone, profileOverlay, isTv) {
-        if (!introDone || profileOverlay != null) return@LaunchedEffect
+    val profiles by Profiles.profiles.collectAsState()
+    val activeId by Profiles.activeId.collectAsState()
+    val tvSetupComplete = !isTv || profiles.any { it.id == activeId && it.accountStepDone }
+    LaunchedEffect(introDone, profileOverlay, isTv, tvSetupComplete) {
+        if (!introDone || profileOverlay != null || !tvSetupComplete) return@LaunchedEffect
         delay(TOUR_START_DELAY_MS)
         WhatsNewTour.startIfDue(context, isTv)
     }
@@ -490,6 +494,10 @@ fun WhatsNewReleaseDialog(onOpen: (String) -> Unit) {
         WhatsNewTourOverlay(onOpen)
         return
     }
+    val profiles by Profiles.profiles.collectAsState()
+    val activeId by Profiles.activeId.collectAsState()
+    val profileOverlay by ProfilesUi.overlay.collectAsState()
+    if (profileOverlay != null || profiles.none { it.id == activeId && it.accountStepDone }) return
     val entries = remember(isTv) { listOf(
         Triple("New themes & glass", "Settings › Appearance", "Choose your preferred colour theme in Appearance."),
         Triple("AniLumos Wrapped", "My List › Wrapped", "Explore your viewing statistics and personality. Share your recap where supported."),
@@ -498,9 +506,9 @@ fun WhatsNewReleaseDialog(onOpen: (String) -> Unit) {
         Triple("Personalized Calendar", "Schedule", "Choose Following only to see releases relevant to your list."),
         Triple("Anime Collections", "My List › Collections", "Organize anime into queues and collections."),
         Triple("Episode Notes", "Anime details / episode player", "Keep personal notes on episodes."),
-        Triple("Smart Download Queue", "Downloads", "Manage active, paused and failed downloads."),
+        Triple("Smart Downloads", "Settings › Downloads", "Prepare upcoming offline episodes and optionally replace finished copies."),
         Triple("Stream Health Assistant", "Episode player", "Look for recovery options when a stream has trouble."),
-        Triple("Cinema lighting", "Episode player", "Explore the lighting controls available in your player."),
+        Triple("Ambient Cinema", "Settings › Player", "Video-reactive lighting in fitted picture margins on supported devices."),
         Triple("AniLumos Connect", if (isTv) "My List › Sign in" else "Settings › Accounts & sync › Link a TV", if (isTv) "Use the TV sign-in card to pair with your phone." else "Scan the TV pairing code and confirm the connection.")
     ) }
     val index = WhatsNewTour.step.coerceIn(0, entries.lastIndex)
