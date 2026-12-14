@@ -10,3 +10,5 @@ rm -rf website/dist/site
 
 # Publish an isolated design preview without replacing the production homepage.
 cp website/redesign.html website/dist/redesign.html
+# Stable URL for TV sideloading, independent of the mobile release.
+cp website/tv.html website/dist/tv.html
