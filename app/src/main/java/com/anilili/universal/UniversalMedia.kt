@@ -10,8 +10,13 @@ data class UniversalTitle(
     val kind: UniversalKind,
     val title: String,
     val year: Int? = null,
+    /** Archive items have independent IDs; never match them against TMDB. */
+    val archiveIdentifier: String? = null,
 ) {
-    init { require(tmdbId > 0 && title.isNotBlank()) }
+    init {
+        require(title.isNotBlank())
+        require(if (archiveIdentifier == null) tmdbId > 0 else tmdbId == 0 && archiveIdentifier.matches(Regex("[A-Za-z0-9_.-]{1,100}")))
+    }
 }
 
 data class UniversalRequest(
@@ -20,7 +25,9 @@ data class UniversalRequest(
     val episode: Int? = null,
 ) {
     init {
-        when (title.kind) {
+        if (title.archiveIdentifier != null) {
+            require(season == null && episode == null) // Archive television items are individual broadcasts.
+        } else when (title.kind) {
             UniversalKind.MOVIE -> require(season == null && episode == null)
             UniversalKind.SERIES -> require(season != null && season >= 0 && episode != null && episode > 0)
         }
@@ -54,4 +61,8 @@ internal fun URI.isReviewedHttps(hosts: Set<String>): Boolean =
     scheme.equals("https", ignoreCase = true) &&
         userInfo == null && fragment == null &&
         (port == -1 || port == 443) &&
-        host?.lowercase(java.util.Locale.ROOT) in hosts
+        host?.lowercase(java.util.Locale.ROOT)?.let { name ->
+            name in hosts || hosts.any { pattern ->
+                pattern.startsWith("*.") && name.endsWith(pattern.drop(1)) && name.length > pattern.length - 1
+            }
+        } == true

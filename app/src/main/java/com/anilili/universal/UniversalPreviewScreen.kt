@@ -34,7 +34,11 @@ private val openFilm = OpenFilmTestSource()
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun UniversalPreviewScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
+    val archive = remember { ArchiveMediaSource(AppGraph.metadataCache) }
+    var archiveMode by remember { mutableStateOf(true) }
+    var archiveResults by remember { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
+    var archiveBusy by remember { mutableStateOf(false) }
+    var archiveMessage by remember { mutableStateOf<String?>(null) }
     var tokenInput by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(UniversalKind.MOVIE) }
@@ -58,6 +62,17 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
         )
     }
 
+    LaunchedEffect(archiveMode, kind, submitted, page, searchRun) {
+        if (!archiveMode) return@LaunchedEffect
+        archiveBusy = true
+        archiveMessage = null
+        archiveResults = emptyList()
+        try {
+            archiveResults = archive.browse(kind, submitted, page)
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { archiveMessage = "Could not load Internet Archive. Try again." }
+        finally { archiveBusy = false }
+    }
     LaunchedEffect(catalog, kind, submitted, page, searchRun) {
         listing = null
         message = null
@@ -74,6 +89,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
         season = null
         episodes = emptyList()
         val title = selected ?: return@LaunchedEffect
+        if (title.archiveIdentifier != null) return@LaunchedEffect
         val api = catalog ?: return@LaunchedEffect
         try {
             details = api.details(title)
@@ -100,7 +116,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     BackHandler { close() }
     val request = playback
     if (request != null) {
-        UniversalPreviewPlayback(request, close)
+        UniversalPreviewPlayback(request, archive, close)
         return
     }
     Column(
@@ -111,9 +127,43 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
             TextButton(onClick = close) { Text("Back") }
             Text("Movies & TV series", style = MaterialTheme.typography.headlineSmall)
         }
-        Text("Preview · Open films and optional movie/series discovery", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Internet Archive · Openly licensed films and classic television", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val title = selected
         if (title == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = archiveMode, onClick = { archiveMode = true; page = 1; query = ""; submitted = ""; searchRun++ }, label = { Text("Watchable catalog") })
+                FilterChip(selected = !archiveMode, onClick = { archiveMode = false; page = 1; query = ""; submitted = ""; searchRun++ }, label = { Text("TMDB discovery") })
+            }
+            if (archiveMode) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = kind == UniversalKind.MOVIE, onClick = { kind = UniversalKind.MOVIE; page = 1 }, label = { Text("Movies") })
+                    FilterChip(selected = kind == UniversalKind.SERIES, onClick = { kind = UniversalKind.SERIES; page = 1 }, label = { Text("Classic TV episodes") })
+                }
+                OutlinedTextField(value = query, onValueChange = { query = it.take(120) },
+                    label = { Text("Search archive") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { submitted = query.trim(); page = 1; searchRun++ }) { Text("Search") }
+                    TextButton(onClick = { query = ""; submitted = ""; page = 1; searchRun++ }) { Text("Refresh") }
+                }
+                if (archiveBusy) CircularProgressIndicator()
+                archiveMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (!archiveBusy && archiveResults.isEmpty() && archiveMessage == null) Text("No matching licensed items found.")
+                archiveResults.forEach { entry ->
+                    ElevatedCard(onClick = { selected = entry.title; message = null }, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(entry.title.title, style = MaterialTheme.typography.titleMedium)
+                            Text(listOfNotNull(entry.title.year?.toString(), entry.creator.takeIf { it.isNotBlank() }).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("Internet Archive · ${entry.license}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = page > 1 && !archiveBusy, onClick = { page-- }) { Text("Previous") }
+                    Text("Page $page")
+                    TextButton(enabled = archiveResults.isNotEmpty() && page < 100 && !archiveBusy, onClick = { page++ }) { Text("Next") }
+                }
+            } else {
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Watch an open film", style = MaterialTheme.typography.titleMedium)
@@ -163,10 +213,14 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            }
         } else {
             Text(title.title, style = MaterialTheme.typography.headlineMedium)
             details?.overview?.let { Text(it) }
-            if (title.kind == UniversalKind.MOVIE) {
+            if (title.archiveIdentifier != null) {
+                Text("Internet Archive · License and MP4 availability are checked when playback starts.")
+                Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") }
+            } else if (title.kind == UniversalKind.MOVIE) {
                 Button(onClick = { playback = UniversalRequest(title) }) { Text("Check playback availability") }
             } else {
                 Text("Seasons", style = MaterialTheme.typography.titleMedium)
@@ -195,7 +249,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun UniversalPreviewPlayback(request: UniversalRequest, onBack: () -> Unit) {
+private fun UniversalPreviewPlayback(request: UniversalRequest, archive: ArchiveMediaSource, onBack: () -> Unit) {
     var found by remember(request) { mutableStateOf<List<UniversalEvent.Found>>(emptyList()) }
     var done by remember(request) { mutableStateOf(false) }
     var index by remember(request) { mutableIntStateOf(0) }
@@ -203,7 +257,7 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, onBack: () -> Un
     var failure by remember(request) { mutableStateOf(false) }
     var retry by remember(request) { mutableIntStateOf(0) }
     LaunchedEffect(request) {
-        UniversalSourceEngine(listOf(openFilm)).resolve(request).collect { event ->
+        UniversalSourceEngine(listOf(openFilm, archive), timeoutMs = 25_000).resolve(request).collect { event ->
             if (event is UniversalEvent.Found) found = found + event
         }
         done = true
@@ -218,7 +272,7 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, onBack: () -> Un
             val stream = found[index].stream
             Text(stream.attribution, style = MaterialTheme.typography.bodySmall)
             key(index, retry) {
-                UniversalPreviewPlayer(stream, position, onPosition = { position = it }, onError = {
+                UniversalPreviewPlayer(stream, if (found[index].sourceId == archive.id) archive.reviewedHosts else openFilm.reviewedHosts, position, onPosition = { position = it }, onError = {
                     if (index + 1 < found.size) { index++; failure = false }
                     else failure = true
                 }, modifier = Modifier.fillMaxWidth().weight(1f))
@@ -239,6 +293,7 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, onBack: () -> Un
 @Composable
 private fun UniversalPreviewPlayer(
     stream: UniversalStream,
+    reviewedHosts: Set<String>,
     position: Long,
     onPosition: (Long) -> Unit,
     onError: () -> Unit,
@@ -262,7 +317,7 @@ private fun UniversalPreviewPlayer(
         player.addListener(listener)
         lifecycle.addObserver(observer)
         try {
-            player.setMediaSource(UniversalPlayback.mediaSource(stream, openFilm.reviewedHosts))
+            player.setMediaSource(UniversalPlayback.mediaSource(stream, reviewedHosts))
             player.seekTo(position.coerceAtLeast(0L))
             player.prepare()
             player.playWhenReady = true

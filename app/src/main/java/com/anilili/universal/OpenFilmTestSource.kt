@@ -14,7 +14,7 @@ class OpenFilmTestSource : UniversalSource {
     override val id = "blender-open-film-test"
     override val reviewedHosts = setOf("download.blender.org", "commondatastorage.googleapis.com")
     override fun supports(request: UniversalRequest) =
-        request.title.kind == UniversalKind.MOVIE && request.title.tmdbId == 10378
+        request.title.archiveIdentifier == null && request.title.kind == UniversalKind.MOVIE && request.title.tmdbId == 10378
 
     override fun streams(request: UniversalRequest): Flow<UniversalStream> =
         if (supports(request)) flowOf(
