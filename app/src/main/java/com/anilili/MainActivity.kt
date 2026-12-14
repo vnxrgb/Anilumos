@@ -1537,8 +1537,9 @@ private fun AppTvTopNavigation(
             .alpha(chromeAlpha)
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to com.anilili.ui.components.glassPanelColor(),
-                    1f to ComposeColor.Transparent,
+                    0f to ComposeColor(0xF5101016),
+                    .72f to ComposeColor(0xEB101016),
+                    1f to ComposeColor(0xD9101016),
                 ),
             )
             .padding(horizontal = 34.dp, vertical = 14.dp),
@@ -1602,7 +1603,7 @@ private fun AppTvTopNavigation(
                         Icon(
                             Icons.Default.Casino,
                             contentDescription = if (menuLanguage.usesSpanish()) "Anime al azar" else "Random anime",
-                            tint = randomFocus.content(ComposeColor.White.copy(.78f)),
+                            tint = randomFocus.content(ComposeColor.White.copy(.92f)),
                         )
                     }
                     BadgedBox(
@@ -1623,7 +1624,7 @@ private fun AppTvTopNavigation(
                             Icon(
                                 Icons.Default.Notifications,
                                 contentDescription = if (unread > 0) "Notifications, $unread unread" else "Notifications",
-                                tint = controlFocus1.content(ComposeColor.White.copy(.78f)),
+                                tint = controlFocus1.content(ComposeColor.White.copy(.92f)),
                             )
                         }
                     }
@@ -1637,7 +1638,7 @@ private fun AppTvTopNavigation(
                             .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
                             .background(
                                 if (currentRoute == Tab.SETTINGS.route) {
-                                    MaterialTheme.colorScheme.primary.copy(.24f)
+                                    ComposeColor.White.copy(.20f)
                                 } else {
                                     ComposeColor.Transparent
                                 },
@@ -1648,11 +1649,7 @@ private fun AppTvTopNavigation(
                         Icon(
                             Icons.Default.Settings,
                             contentDescription = Tab.SETTINGS.label(menuLanguage),
-                            tint = controlFocus2.content(if (currentRoute == Tab.SETTINGS.route) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                ComposeColor.White.copy(.78f)
-                            }),
+                            tint = controlFocus2.content(ComposeColor.White.copy(.92f)),
                         )
                     }
                     // Netflix's place for it: the person watching, at the far end of the bar.
@@ -1664,7 +1661,7 @@ private fun AppTvTopNavigation(
             clock = {
                 Text(
                     clockText,
-                    color = ComposeColor.White.copy(.72f),
+                    color = ComposeColor.White.copy(.92f),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1776,12 +1773,12 @@ private fun TvTopNavigationItem(
     // Focus is the ring the rest of the television uses (see focusHighlight), not a white fill: the
     // tab keeps its own colours and only brightens its label.
     val container = when {
-        selected -> MaterialTheme.colorScheme.primary.copy(.24f)
+        selected -> ComposeColor.White.copy(.20f)
         else -> ComposeColor.Transparent
     }
     val content = when {
         focused || selected -> ComposeColor.White
-        else -> ComposeColor.White.copy(.68f)
+        else -> ComposeColor.White.copy(.92f)
     }
 
     Row(
