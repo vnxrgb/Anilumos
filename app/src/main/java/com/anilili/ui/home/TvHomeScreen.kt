@@ -5,7 +5,6 @@ package com.anilili.ui.home
 import com.anilili.ui.theme.appCanvasFade
 import com.anilili.ui.theme.appCanvas
 import com.anilili.ui.components.SeriesLogo
-import com.anilili.ui.components.opticalGlass
 import com.anilili.ui.components.ShrinkingTitle
 import com.anilili.data.settings.SettingsStore
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,7 +46,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
@@ -62,7 +60,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -127,9 +124,8 @@ import com.anilili.ui.adaptive.focusHalo
 import com.anilili.ui.adaptive.dpadClickable
 import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import com.anilili.ui.adaptive.tvFocusTarget
-import com.anilili.ui.adaptive.tvFocusHandoff
-import com.anilili.ui.adaptive.LocalTvJournalFocus
-import com.anilili.ui.adaptive.LocalTvTopFocus
+import com.anilili.ui.adaptive.LocalTvHomeTopRequest
+import com.anilili.ui.adaptive.OnTvRefreshRequest
 import com.anilili.ui.adaptive.LocalTvNavigationFocus
 import com.anilili.ui.components.ContinueWatchingActionsDialog
 import com.anilili.ui.components.DubBadge
@@ -204,10 +200,19 @@ internal fun TvHomeContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val heroActionFocus = remember { FocusRequester() }
-    val topFocus = remember { FocusRequester() }
-    var topFocused by remember { mutableStateOf(false) }
-    val canReturnToTop by remember(listState) { derivedStateOf { listState.canScrollBackward } }
-    val showTop = canReturnToTop || topFocused
+    val navigationFocus = LocalTvNavigationFocus.current
+    OnTvRefreshRequest(LocalTvHomeTopRequest.current) {
+        scope.launch {
+            // Scroll before moving focus to the bar; do not leave focus on an offscreen poster.
+            listState.scrollToItem(0)
+            repeat(8) {
+                withFrameNanos { }
+                if (navigationFocus?.isAttached == true &&
+                    runCatching { navigationFocus.requester.requestFocus() }.getOrDefault(false)) return@launch
+                if (runCatching { heroActionFocus.requestFocus() }.getOrDefault(false)) return@launch
+            }
+        }
+    }
     // Compose's 2D focus search does not find the hero's buttons from the rail below it, so Up
     // out of the first rail landed on nothing at all and left the screen unable to move: the
     // remote was dead until the viewer left Home. Naming the target and scrolling it back into
@@ -382,7 +387,7 @@ internal fun TvHomeContent(
                             onResume = onResume,
                             onOpenDetails = onOpenDetails,
                             blockDown = blockDown,
-                                bottomFocusRequester = topFocus.takeIf { showTop },
+
                             onFocusUp = onFocusUp,
                         )
                     }
@@ -394,7 +399,7 @@ internal fun TvHomeContent(
                                 onAnimeClick = onAnimeClick,
                                 onPreview = { railPreview = it },
                                 blockDown = blockDown,
-                                bottomFocusRequester = topFocus.takeIf { showTop },
+
                                 onFocusUp = onFocusUp,
                             )
                         }
@@ -407,7 +412,7 @@ internal fun TvHomeContent(
                                 onAnimeClick = onAnimeClick,
                                 onPreview = { railPreview = it },
                                 blockDown = blockDown,
-                                bottomFocusRequester = topFocus.takeIf { showTop },
+
                                 onFocusUp = onFocusUp,
                             )
                         }
@@ -422,7 +427,7 @@ internal fun TvHomeContent(
                                 onAnimeClick = onAnimeClick,
                                 onPreview = { railPreview = it },
                                 blockDown = blockDown,
-                                bottomFocusRequester = topFocus.takeIf { showTop },
+
                                 isLoadingMore = row != HomeRow.TRENDING && section in loadingMore,
                                 onLoadMore = if (row == HomeRow.TRENDING) null else { { onLoadMore(section) } },
                                 onFocusUp = onFocusUp,
@@ -433,28 +438,7 @@ internal fun TvHomeContent(
             }
         }
     }
-        if (showTop) {
-            val shape = RoundedCornerShape(24.dp)
-            val scheme = MaterialTheme.colorScheme
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp)
-                    .focusRequester(topFocus)
-                    .tvFocusTarget(LocalTvTopFocus.current)
-                    .tvFocusHandoff(Key.DirectionUp, LocalTvJournalFocus.current)
-                    .tvFocusHandoff(Key.DirectionLeft, LocalTvNavigationFocus.current)
-                    .onFocusChanged { topFocused = it.isFocused }
-                    .focusHalo(topFocused, shape, FocusRingGap)
-                    .opticalGlass(shape, navigation = true)
-                    .clickable(role = Role.Button, onClickLabel = "Scroll to top") { returnToHero() }
-                    .height(40.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Default.KeyboardDoubleArrowUp, contentDescription = null,
-                    tint = scheme.onSurface, modifier = Modifier.size(20.dp))
-                Text("Top", color = scheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-        }
+
     }
 }
 
@@ -1335,7 +1319,7 @@ internal fun tvContinueTimeLeft(entry: HistoryEntry): String? {
 @Composable
 private fun TvRailTitle(title: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = TvPagePadding, end = TvPagePadding + 112.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = TvPagePadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

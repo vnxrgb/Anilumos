@@ -70,10 +70,9 @@ class TvFocusTarget {
     }
 }
 
-/** Stable cross-screen targets for the TV's floating action dock. */
-val LocalTvJournalFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
-val LocalTvTopFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
+/** Return focus to the active TV navigation destination without leaving the page. */
 val LocalTvNavigationFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
+val LocalTvHomeTopRequest = staticCompositionLocalOf<TvRefreshRequest?> { null }
 
 @Composable
 fun rememberTvFocusTarget(): TvFocusTarget = remember { TvFocusTarget() }

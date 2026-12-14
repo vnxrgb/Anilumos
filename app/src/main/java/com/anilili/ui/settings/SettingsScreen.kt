@@ -3275,7 +3275,7 @@ fun SettingsScreen(
                         val name by com.anilili.data.journal.JournalStore.journalName.collectAsState()
                         var editing by remember { mutableStateOf(false) }
                         var draft by remember { mutableStateOf("") }
-                        MidnightSettingRow(title = "Display name", description = "Shared by Anime Journal and AniLumos Wrapped",
+                        MidnightSettingRow(title = "Display name", description = if (device.isTv) "Used by AniLumos Wrapped" else "Shared by Anime Journal and AniLumos Wrapped",
                             value = name.ifBlank { "Not set" }, onClick = { draft = name; editing = true })
                         if (editing) androidx.compose.material3.AlertDialog(onDismissRequest = { editing = false },
                             title = { Text("Display name") },
@@ -3285,15 +3285,7 @@ fun SettingsScreen(
                             confirmButton = { androidx.compose.material3.Button(onClick = { com.anilili.data.journal.JournalStore.setJournalName(draft); editing = false }) { Text("Save") } },
                             dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") } })
                     }
-                    if (device.isTv) item(key = "Journal shortcut") {
-                        val journalEnabled by com.anilili.data.journal.JournalStore.floatingEnabled.collectAsState()
-                        MidnightSettingSwitchRow(
-                            title = "Journal shortcut",
-                            description = "Show a fixed journal shortcut at the bottom right.",
-                            checked = journalEnabled,
-                            onCheckedChange = com.anilili.data.journal.JournalStore::setFloatingEnabled,
-                        )
-                    } else item(key = "Floating Anime Journal") {
+                    if (!device.isTv) item(key = "Floating Anime Journal") {
                         val journalEnabled by com.anilili.data.journal.JournalStore.floatingEnabled.collectAsState()
                         MidnightSettingSwitchRow(
                             title = "Floating Anime Journal",
@@ -3302,14 +3294,14 @@ fun SettingsScreen(
                             onCheckedChange = com.anilili.data.journal.JournalStore::setFloatingEnabled,
                         )
                     }
-                    item(key = "Group journal by anime") {
+                    if (!device.isTv) item(key = "Group journal by anime") {
                         val grouped by com.anilili.data.journal.JournalStore.groupedDefault.collectAsState()
                         MidnightSettingSwitchRow(title = "Group journal by anime", description = "Default to expandable anime groups in the journal library",
                             checked = grouped, onCheckedChange = com.anilili.data.journal.JournalStore::setGroupedDefault)
                     }
                     item(key = "Include name when sharing") {
                         val include by com.anilili.data.journal.JournalStore.includeNameDefault.collectAsState()
-                        MidnightSettingSwitchRow(title = "Include name when sharing", description = "Preselect your name in Journal and Wrapped share previews; you can change it before each share",
+                        MidnightSettingSwitchRow(title = "Include name when sharing", description = if (device.isTv) "Preselect your name in Wrapped share previews" else "Preselect your name in Journal and Wrapped share previews; you can change it before each share",
                             checked = include, onCheckedChange = com.anilili.data.journal.JournalStore::setIncludeNameDefault)
                     }
                     if (!device.isTv) {

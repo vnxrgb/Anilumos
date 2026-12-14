@@ -170,9 +170,10 @@ class SettingsSearchIndexTest {
     }
 
     @Test
-    fun `journal shortcut has its own searchable title on television`() {
-        assertTrue(entries.any { it.title == "Journal shortcut" && it.sectionId == "appearance" })
-        assertTrue(entries.none { it.title == "Floating Anime Journal" })
+    fun `journal is absent on television but remains available on mobile`() {
+        assertTrue(entries.none { it.title.contains("journal", ignoreCase = true) })
+        assertTrue(entries.any { it.title == "Display name" })
+        assertTrue(entries.any { it.title == "Include name when sharing" })
         val phone = settingsSearchEntries(isTv = false)
         assertTrue(phone.any { it.title == "Floating Anime Journal" })
         assertTrue(phone.none { it.title == "Journal shortcut" })

@@ -132,7 +132,6 @@ import com.anilili.ui.adaptive.tvFocusHandoff
 import com.anilili.ui.adaptive.tvFocusTarget
 import com.anilili.ui.components.compactMemberCount
 import com.anilili.ui.components.AnimeListActionsDialog
-import com.anilili.ui.profile.TvJournalScreen
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -299,11 +298,6 @@ internal fun TvDetailContent(
             onDismiss = { franchiseOpen = false },
             onOpen = { franchiseOpen = false; onAnimeClick(it) },
             onWatch = { franchiseOpen = false; onSeasonWatch(it) })
-    }
-    var journalOpen by remember { mutableStateOf(false) }
-    if (journalOpen) {
-        TvJournalScreen(animeId = season.id, animeTitle = season.title.preferred, artwork = season.coverImage.best, onBack = { journalOpen = false })
-        return
     }
     val isMovie = isMovieFormat(season.format)
     val episodes = data.episodes
@@ -549,7 +543,6 @@ internal fun TvDetailContent(
                 episodeOrder = episodeOrder.takeIf { tab == TvDetailTab.EPISODES && !isMovie && episodes.size > 1 },
                 onToggleOrder = { SettingsStore.setEpisodeOrder(episodeOrder.toggled()) },
                 onDownload = downloads.openBatch.takeIf { downloadScope.isNotEmpty() },
-                onJournal = { journalOpen = true },
                 onFranchise = if (data.watchOrder.size > 1) ({ franchiseOpen = true }) else null,
                 primaryActionFocusRequester = primaryActionFocusRequester,
                 saveActionFocusRequester = saveActionFocusRequester,
@@ -661,7 +654,6 @@ private fun TvDetailHeader(
      * between each pair of cards on the way along the strip. Null with nothing to save.
      */
     onDownload: (() -> Unit)?,
-    onJournal: () -> Unit,
     onFranchise: (() -> Unit)?,
     primaryActionFocusRequester: FocusRequester,
     saveActionFocusRequester: FocusRequester,
@@ -835,13 +827,6 @@ private fun TvDetailHeader(
                             contentDescription = listStatusLabel ?: if (saved) "In library" else "Add to list",
                             modifier = Modifier.size(20.dp),
                         )
-                    }
-                    val journalFocus = rememberFocusFill()
-                    Button(onClick = onJournal, shape = CircleShape,
-                        colors = journalFocus.buttonColors(container = Color.Transparent),
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(TvHeaderActionHeight).glassCard(CircleShape).focusFill(journalFocus, CircleShape)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Anime Journal", modifier = Modifier.size(20.dp))
                     }
                     onFranchise?.let { open ->
                         val franchiseFocus = rememberFocusFill()

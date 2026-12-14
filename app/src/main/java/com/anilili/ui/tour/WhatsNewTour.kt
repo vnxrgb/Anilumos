@@ -508,8 +508,8 @@ private fun tvReleaseSteps() = listOf(
     TourStep(TourTarget.NAV_LIST, "Your library", "Resume episodes and explore your collections and Wrapped in My List.", destination = "more"),
     TourStep(TourTarget.NAV_DOWNLOADS, "Offline viewing", "Download episodes to watch without a connection.", destination = "downloads"),
     TourStep(null, "Ambient Cinema", "Turn on video-reactive lighting from Settings → Player on supported devices."),
-    TourStep(null, "Afterglow", "Celebrate a finished series with recommendations and journal notes."),
-    TourStep(null, "Anime Journal", "Open the fixed Journal shortcut to write, organize and share private notes.", destination = "home"),
+    TourStep(null, "Afterglow", "Celebrate a finished series with recommendations."),
+    TourStep(null, "Back to the top", "Hold Up on Home to return to the top and the navigation bar. Tap Up normally to move between rows.", destination = "home"),
     TourStep(null, "Make it yours", "Customize themes, glass effects and interface size in Settings.", destination = "appearance"),
     TourStep(null, "Connect your accounts", "Pair a phone from My List or connect a supported account in Settings.", destination = "accounts"),
 )

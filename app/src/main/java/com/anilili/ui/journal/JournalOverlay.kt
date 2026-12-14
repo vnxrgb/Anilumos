@@ -48,12 +48,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anilili.ui.adaptive.focusHighlight
-import com.anilili.ui.adaptive.tvFocusTarget
-import com.anilili.ui.adaptive.tvFocusHandoff
-import com.anilili.ui.adaptive.LocalTvJournalFocus
-import com.anilili.ui.adaptive.LocalTvTopFocus
-import com.anilili.ui.adaptive.LocalTvNavigationFocus
-import androidx.compose.ui.input.key.Key
 import com.anilili.ui.adaptive.TvNativeTextField
 import com.anilili.ui.adaptive.TvSimulatorRemote
 import kotlinx.coroutines.delay
@@ -89,6 +83,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val tv = com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv
+    if (tv) return
     val closeFocus = remember { FocusRequester() }
     val haptics = LocalHapticFeedback.current
     val floatingEnabled by JournalStore.floatingEnabled.collectAsState()
@@ -243,18 +238,6 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         val dockX = with(density) { (maxWidth - dockWidth - 12.dp).toPx().coerceAtLeast(0f) }
         val dockY = with(density) { (maxHeight - 48.dp - (if (readerDock) 4.dp else 12.dp)).toPx().coerceAtLeast(0f) }
         val dockShape = RoundedCornerShape(50)
-        if (tv && floatingEnabled && showShortcut && !open) {
-            val shape = RoundedCornerShape(24.dp)
-            Button(onClick = { begin() }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp)
-                .tvFocusTarget(LocalTvJournalFocus.current)
-                .tvFocusHandoff(Key.DirectionDown, LocalTvTopFocus.current)
-                .tvFocusHandoff(Key.DirectionLeft, LocalTvNavigationFocus.current)
-                .focusHighlight(shape, focusedScale = 1f).opticalGlass(shape, navigation = true), shape = shape,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = colors.onSurface)) {
-                Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp)); Text("Journal")
-            }
-        }
         if (!tv && showShortcut && floatingEnabled && expansion < .98f) {
             Box(Modifier.offset { IntOffset(((if (dragging) fx else animatedX) * maxX * (1f-dockT) + dockX * dockT).roundToInt(), (fy * maxY * (1f-dockT) + dockY * dockT).roundToInt()) }
                 .size(dockWidth, (54f - 6f * dockT).dp).tourTarget(TourTarget.JOURNAL_FLOATING).graphicsLayer { alpha = (1f - expansion).coerceIn(0f, 1f) }

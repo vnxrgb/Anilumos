@@ -2471,7 +2471,7 @@ private fun MobileWatchDetails(
     }
     var editingEpisodeNote by remember(noteKey) { mutableStateOf(false) }
     var noteDraft by remember(noteKey) { mutableStateOf(savedEpisodeNote) }
-    if (editingEpisodeNote) {
+    if (!device.isTv && editingEpisodeNote) {
         AlertDialog(
             onDismissRequest = { editingEpisodeNote = false },
             title = { Text("Episode notes") },
@@ -2565,7 +2565,7 @@ private fun MobileWatchDetails(
                     onDownload = onDownload,
                     modifier = Modifier.padding(start = pad, end = pad, top = 16.dp, bottom = 4.dp),
                 )
-                TextButton(
+                if (!device.isTv) TextButton(
                     onClick = {
                         noteDraft = savedEpisodeNote
                         editingEpisodeNote = true

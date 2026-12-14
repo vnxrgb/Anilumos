@@ -214,8 +214,9 @@ import com.anilili.ui.adaptive.rememberTvFocusTarget
 import com.anilili.ui.adaptive.rememberTvRefreshRequest
 import com.anilili.ui.adaptive.tvFocusHandoff
 import com.anilili.ui.adaptive.tvFocusTarget
-import com.anilili.ui.adaptive.LocalTvJournalFocus
-import com.anilili.ui.adaptive.LocalTvTopFocus
+import com.anilili.ui.adaptive.LocalTvHomeTopRequest
+import com.anilili.ui.adaptive.tvHomeUpAction
+import com.anilili.ui.adaptive.TvHomeUpAction
 import com.anilili.ui.adaptive.LocalTvNavigationFocus
 import com.anilili.ui.announce.AnnouncementHost
 import com.anilili.ui.components.DefaultNavEnter
@@ -879,8 +880,7 @@ private fun MiruroRoot(
     // some routes and only once their data lands, and a redirect to an absent one crashes the app.
     val tvSearchFieldFocusTarget = rememberTvFocusTarget()
     val tvHomePrimaryFocusTarget = rememberTvFocusTarget()
-    val tvJournalFocus = rememberTvFocusTarget()
-    val tvTopFocus = rememberTvFocusTarget()
+    val tvHomeTopRequest = rememberTvRefreshRequest()
     val tvNavigationFocus = rememberTvFocusTarget()
     // Held above the navigation graph, like the focus targets: the bar that raises it is drawn
     // over the NavHost rather than inside it, so the two ends share no parent.
@@ -1086,8 +1086,7 @@ private fun MiruroRoot(
             }
         },
         LocalAppChromeTakeover provides chromeTakeover,
-        LocalTvJournalFocus provides tvJournalFocus,
-        LocalTvTopFocus provides tvTopFocus,
+        LocalTvHomeTopRequest provides tvHomeTopRequest,
         LocalTvNavigationFocus provides tvNavigationFocus,
         com.anilili.ui.journal.LocalOpenJournal provides { journalOpenRequest++ },
         com.anilili.ui.journal.LocalJournalReport provides { report -> journalReport = journalEntryId to report },
@@ -1172,7 +1171,21 @@ private fun MiruroRoot(
                     (showBottomBar || currentRoute == Routes.DETAIL || currentRoute == Routes.NOTIFICATIONS)
                 // The canvas is painted inside the capsule's blur source, so the glass frosts the
                 // background picture too rather than showing it sharp through a tint.
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+                    // Home's normal Up press still reaches the focused item. A held Up acts
+                    // once on release, even if the first press moved focus to the top bar.
+                    if (!showTvTopNavigation || currentRoute != Routes.HOME ||
+                        journalProfileOverlay != null || showRandomPick ||
+                        com.anilili.ui.tour.WhatsNewTour.active) return@onPreviewKeyEvent false
+                    val native = event.nativeKeyEvent
+                    if (native.keyCode != KeyEvent.KEYCODE_DPAD_UP) return@onPreviewKeyEvent false
+                    when (tvHomeUpAction(native.action == KeyEvent.ACTION_UP, native.repeatCount,
+                        native.eventTime - native.downTime, native.isCanceled)) {
+                        TvHomeUpAction.PASS -> false
+                        TvHomeUpAction.CONSUME -> true
+                        TvHomeUpAction.TOP -> { tvHomeTopRequest.request(); true }
+                    }
+                }) {
                 Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if (showPhoneCapsule && !deviceProfile.isTv && !inPictureInPicture && Build.VERSION.SDK_INT >= 31) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
                     Row(
                         Modifier
@@ -1215,14 +1228,12 @@ private fun MiruroRoot(
                             modifier = Modifier
                                 .weight(1f)
                                 .onPreviewKeyEvent { event ->
-                                    // A normal Up still moves between rows. Holding Up or pressing
-                                    // Menu returns to the current tab without scrolling to the start.
-                                    // This handler belongs to browsing content, not the player or journal.
+                                    // On other browsing pages retain the return-to-bar hold.
+                                    // Never steal Menu from contextual card actions, or OK/Back.
                                     val native = event.nativeKeyEvent
                                     val returnToBar = native.action == KeyEvent.ACTION_DOWN &&
-                                        (native.keyCode == KeyEvent.KEYCODE_MENU ||
-                                            (native.keyCode == KeyEvent.KEYCODE_DPAD_UP && native.repeatCount >= 3))
-                                    if (!showTvTopNavigation || !returnToBar || !tvNavigationFocus.isAttached ||
+                                        native.keyCode == KeyEvent.KEYCODE_DPAD_UP && native.repeatCount >= 3
+                                    if (currentRoute == Routes.HOME || !showTvTopNavigation || !returnToBar || !tvNavigationFocus.isAttached ||
                                         journalProfileOverlay != null || showRandomPick) false
                                     else {
                                         runCatching { tvNavigationFocus.requester.requestFocus() }
@@ -1310,14 +1321,14 @@ private fun MiruroRoot(
             run {
                 com.anilili.ui.easteregg.HiddenSparkText(Modifier.align(Alignment.BottomCenter).zIndex(20f).padding(bottom = navBarInsetForChrome + (if (showPhoneCapsule) PhoneNavigationBarHeight + 12.dp else 20.dp)), enabled = !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !showRandomPick && !chromeTakeover.active)
             }
-            com.anilili.ui.journal.JournalOverlay(
+            if (!deviceProfile.isTv) com.anilili.ui.journal.JournalOverlay(
                 visible = !inPictureInPicture && currentRoute != null &&
                     currentRoute != Routes.SETTINGS && currentRoute != Routes.DOWNLOAD &&
                     (!journalContext.fullscreen || mangaMode) && journalProfileOverlay == null && !showRandomPick && (!chromeTakeover.active || mangaMode) &&
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),
                 anime = journalContext,
                 openRequest = journalOpenRequest,
-                bottomSpace = journalContext.readerBottomSpace ?: if (deviceProfile.isTv && currentRoute == Routes.HOME) 52.dp else if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
+                bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
             )
             if (showRandomPick) {
                 val randomState by randomVm.state.collectAsState()
@@ -1550,11 +1561,7 @@ private fun AppTvTopNavigation(
     ) {
         // Reserve space for every interactive destination before adding labels or a clock.
         // Never drop an entire action group: Settings and profile switching live here.
-        val journalTarget = LocalTvJournalFocus.current
-        val topTarget = LocalTvTopFocus.current
         val navigationTarget = LocalTvNavigationFocus.current
-        val dockTarget = if (journalTarget?.isAttached == true) journalTarget
-            else topTarget?.takeIf { currentRoute == Routes.HOME && it.isAttached }
         val wide = maxWidth >= 1050.dp
         val compact = maxWidth < 900.dp || LocalDensity.current.fontScale > 1.10f
         val showCurrentLabel = compact && maxWidth >= 480.dp
@@ -1609,7 +1616,6 @@ private fun AppTvTopNavigation(
             Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
                 com.anilili.ui.profiles.ProfileSwitchButton(
                     modifier = Modifier.size(slot)
-                        .tvFocusHandoff(Key.DirectionRight, dockTarget)
                         .tvFocusHandoff(Key.DirectionDown, contentFocusTarget))
             }
             if (showCurrentLabel) {

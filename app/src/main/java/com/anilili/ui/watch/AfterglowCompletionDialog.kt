@@ -54,6 +54,7 @@ internal fun AfterglowCompletionDialog(
     onFranchise: () -> Unit,
     onHome: () -> Unit,
 ) {
+    val isTv = com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val hideAdult by SettingsStore.hideAdultContent.collectAsState()
     var suggestions by remember(data.anilistId) { mutableStateOf<List<Media>>(emptyList()) }
@@ -101,7 +102,7 @@ internal fun AfterglowCompletionDialog(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(.85f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 AfterglowHeading(data.seriesTitle)
-                                AfterglowActions(hasFranchise, { ratingExpanded = !ratingExpanded; editing = false }, { editing = !editing; ratingExpanded = false }, onFranchise)
+                                AfterglowActions(hasFranchise, !isTv, { ratingExpanded = !ratingExpanded; editing = false }, { editing = !editing; ratingExpanded = false }, onFranchise)
                             }
                             Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 AfterglowRecommendations(data.seriesTitle, suggestions, loading, true, onOpenRecommendation, onPlayRecommendation)
@@ -110,9 +111,9 @@ internal fun AfterglowCompletionDialog(
                     } else {
                         AfterglowHeading(data.seriesTitle)
                         AfterglowRecommendations(data.seriesTitle, suggestions, loading, false, onOpenRecommendation, onPlayRecommendation)
-                        AfterglowActions(hasFranchise, { ratingExpanded = !ratingExpanded; editing = false }, { editing = !editing; ratingExpanded = false }, onFranchise)
+                        AfterglowActions(hasFranchise, !isTv, { ratingExpanded = !ratingExpanded; editing = false }, { editing = !editing; ratingExpanded = false }, onFranchise)
                     }
-                    if (ratingExpanded) {
+                    if (!isTv && ratingExpanded) {
                         Text(if (rating == 0) "Rate this anime (optional)" else "Your rating: $rating/10", style = MaterialTheme.typography.labelMedium)
                         Slider(value = rating.toFloat(), onValueChange = { rating = it.toInt() }, valueRange = 0f..10f, steps = 9)
                         TextButton(onClick = {
@@ -122,7 +123,7 @@ internal fun AfterglowCompletionDialog(
                             if (saved) ratingExpanded = false
                         }) { Text("Save rating") }
                     }
-                    if (editing) {
+                    if (!isTv && editing) {
                         if (com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv) com.anilili.ui.adaptive.TvNativeTextField(note, { note = it.take(2000) }, "My episode notes", Modifier.fillMaxWidth()) else OutlinedTextField(value = note, onValueChange = { note = it.take(2000) }, label = { Text("My episode notes") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
                         TextButton(onClick = {
                             val saved = JournalStore.saveEpisodeNote(data.anilistId, data.seriesTitle, data.current.number.toString(), note.trim())
@@ -152,9 +153,9 @@ private fun AfterglowHeading(title: String) {
 }
 
 @Composable
-private fun AfterglowActions(hasFranchise: Boolean, onRate: () -> Unit, onNote: () -> Unit, onFranchise: () -> Unit) {
+private fun AfterglowActions(hasFranchise: Boolean, showJournal: Boolean, onRate: () -> Unit, onNote: () -> Unit, onFranchise: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showJournal) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = onRate, modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(50), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Rate anime", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
             OutlinedButton(onClick = onNote, modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(50), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Journal note", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
         }
