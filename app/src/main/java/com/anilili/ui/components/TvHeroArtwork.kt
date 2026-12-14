@@ -145,10 +145,11 @@ fun TvHeroArtwork(
     posterTopPadding: Int = 24,
     /** A real landscape picture from elsewhere (TheTVDB fanart, TMDB) where AniList has no banner. */
     wideArtwork: String? = media.wideHeroArtwork(),
+    opaqueCanvas: Color? = null,
 ) {
     val cover = media.coverImage.best
 
-    Box(modifier.clipToBounds().appCanvas()) {
+    Box(modifier.clipToBounds().then(if (opaqueCanvas != null) Modifier.background(opaqueCanvas) else Modifier.appCanvas())) {
         if (wideArtwork != null) {
             HeroPicture(wideArtwork, Modifier.fillMaxSize())
         } else if (cover != null) {
