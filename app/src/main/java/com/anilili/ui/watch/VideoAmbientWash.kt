@@ -552,7 +552,7 @@ internal fun WindowedFitAmbient(
         val y = (h - pictureHeight) / 2f
         val power = intensity.coerceIn(0f, 1f)
         if (power <= 0f) return@Canvas
-        fun toned(c: Color) = lerp(base, if (lightPage) lerp(c, Color.White, .28f) else c, power * .72f)
+        fun toned(c: Color) = lerp(base, if (lightPage) lerp(c, Color.White, .28f) else c, power * .60f)
         val left = Brush.verticalGradient(animated[0].map(::toned), startY = y, endY = h - y)
         val right = Brush.verticalGradient(animated[1].map(::toned), startY = y, endY = h - y)
         val top = Brush.horizontalGradient(animated[2].map(::toned), startX = x, endX = w - x)
@@ -562,8 +562,8 @@ internal fun WindowedFitAmbient(
             clipRect(w - x, 0f, w, h) { drawRect(right); drawRect(Brush.horizontalGradient(listOf(Color.Transparent, base.copy(alpha = .32f)), w - x, w)) }
         }
         if (y > 2f) {
-            clipRect(x, 0f, w - x, y) { drawRect(top) }
-            clipRect(x, h - y, w - x, h) { drawRect(bottom) }
+            clipRect(x, 0f, w - x, y) { drawRect(top); drawRect(Brush.verticalGradient(listOf(base.copy(alpha = .42f), Color.Transparent), 0f, y)) }
+            clipRect(x, h - y, w - x, h) { drawRect(bottom); drawRect(Brush.verticalGradient(listOf(Color.Transparent, base.copy(alpha = .42f)), h - y, h)) }
         }
     }
 }

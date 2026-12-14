@@ -239,8 +239,9 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         val dockShape = RoundedCornerShape(50)
         if (tv && floatingEnabled && showShortcut && !open) {
             val shape = RoundedCornerShape(24.dp)
-            Button(onClick = { begin() }, modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp)
-                .focusHighlight(shape, focusedScale = 1f), shape = shape) {
+            Button(onClick = { begin() }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp)
+                .focusHighlight(shape, focusedScale = 1f).opticalGlass(shape, navigation = true), shape = shape,
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = colors.onSurface)) {
                 Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp)); Text("Journal")
             }

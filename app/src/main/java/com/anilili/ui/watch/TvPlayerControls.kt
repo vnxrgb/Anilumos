@@ -465,7 +465,7 @@ internal fun TvPlayerControls(
         // Retain TV's original focus requester, remote seek and all action callbacks.
         Row(
             modifier = Modifier.align(Alignment.Center),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TvControlButton("Previous episode", enabled = hasPrevious, onFocused = { focusedLabel = it }, onClick = onPrevious) {
@@ -668,12 +668,7 @@ internal fun TvPlayerControls(
                     color = Color.White,
                     bold = scrubMs != null,
                 )
-                Text(
-                    text = visibleFocusedLabel,
-                    color = Color.White.copy(alpha = 0.78f),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                // Keep the subtitle region clear. The focused icon already announces its action.
                 TvTimePill(
                     text = "-${formatTvPlayerTime(remainingMs)}",
                     color = Color.White.copy(alpha = 0.68f),
@@ -752,11 +747,11 @@ private fun TvControlButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
-            .size(if (large) 62.dp else 48.dp)
+            .size(if (large) 58.dp else 44.dp)
             .onFocusChanged { if (it.isFocused) onFocused(label) }
             .semantics { contentDescription = label }
             .focusFill(controlFocus2, CircleShape, focusedScale = if (large) 1.10f else 1.04f)
-            .then(if (large) Modifier.playerLiquidGlass(CircleShape, PlayerLiquidGlassTone.PRIMARY) else Modifier.playerLiquidGlass(CircleShape)),
+            .then(if (large) Modifier.playerLiquidGlass(CircleShape, PlayerLiquidGlassTone.PRIMARY) else Modifier.playerLiquidGlass(CircleShape, PlayerLiquidGlassTone.SOFT)),
     ) {
         icon()
     }

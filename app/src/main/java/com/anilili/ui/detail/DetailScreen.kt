@@ -344,7 +344,7 @@ private fun DetailScreenBody(
     // than the scaffold slot that draws it — the same reason Home hoists its own.
     val detailListState = rememberLazyListState()
     // What the header frosts once it is back over the page; null with Details' glass switched off.
-    val detailBackdrop = if (glassEnabled(GlassSection.DETAILS)) remember { HazeState() } else null
+    val detailBackdrop = if (!device.isTv && glassEnabled(GlassSection.DETAILS)) remember { HazeState() } else null
     val detailMedia = (state as? UiState.Success)?.data?.info
     val hasArtwork = detailMedia?.let { !it.bannerImage.isNullOrBlank() || !it.coverImage.best.isNullOrBlank() } == true
     // The bottom of the detail hero fades to the theme much earlier than Home's tall poster.
@@ -363,7 +363,9 @@ private fun DetailScreenBody(
         modifier = if (device.isTv) Modifier.appCanvas() else Modifier.glassAtmosphere(),
         containerColor = if (device.isTv) canvasColor() else Color.Transparent,
         topBar = {
-            ScrollAwareTopBar {
+            if (device.isTv) {
+                Spacer(Modifier.height(TvTopNavigationHeight))
+            } else ScrollAwareTopBar {
                 TopAppBar(
                     title = {},
                     navigationIcon = {
@@ -398,7 +400,7 @@ private fun DetailScreenBody(
                     // stays legible because the fade is darkest exactly where it sits. An opaque
                     // bar here spent the top of the window on nothing and made the banner read as a
                     // picture pasted below the chrome rather than as the top of the page.
-                    modifier = Modifier.then(if (device.isTv) Modifier.padding(top = TvTopNavigationHeight) else Modifier).chromeFade(chromeOverHero, detailBackdrop),
+                    modifier = Modifier.chromeFade(chromeOverHero, detailBackdrop),
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
                     ),
@@ -430,7 +432,7 @@ private fun DetailScreenBody(
                 PullRefreshContainer(
                     isRefreshing = isRefreshing,
                     onRefresh = { vm.refresh(animeId) },
-                    modifier = Modifier.fillMaxSize().then(if (detailBackdrop != null) Modifier.hazeSource(detailBackdrop) else Modifier),
+                    modifier = Modifier.fillMaxSize().then(if (device.isTv) Modifier.padding(top = TvTopNavigationHeight) else Modifier).then(if (detailBackdrop != null) Modifier.hazeSource(detailBackdrop) else Modifier),
                     indicatorTopPadding = padding.calculateTopPadding(),
                     indicatorBottomPadding = padding.calculateBottomPadding(),
                     // The page is one list with the episodes at the end of it, so a viewer who has
@@ -443,7 +445,8 @@ private fun DetailScreenBody(
                     },
                 ) {
                     DetailContent(
-                        contentPadding = padding,
+                        contentPadding = if (device.isTv) PaddingValues(bottom = padding.calculateBottomPadding()) else padding,
+                        onBack = onBack,
                         detailListState = detailListState,
                         artworkUnderStatusBar = chromeOverHero,
                         data = s.data,
@@ -500,6 +503,7 @@ private fun DetailContent(
     openFranchiseInitially: Boolean = false,
     artworkUnderStatusBar: Boolean = false,
     focusEpisode: String? = null,
+    onBack: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val info = data.info
@@ -715,6 +719,8 @@ private fun DetailContent(
                     onStudioClick = onStudioClick,
                     onCoverClick = { coverPreviewVisible = true },
                     topInset = contentPadding.calculateTopPadding(),
+                    tvBack = onBack.takeIf { device.isTv },
+                    tvBackFocus = backFocusRequester.takeIf { device.isTv },
                     watchedEntry = saveEntry,
                     totalEpisodes = info.episodes ?: if (isMovieFormat(info.format)) 1 else null,
                 )
@@ -1036,16 +1042,15 @@ private fun DetailHero(
      * they had. Zero leaves the hero exactly as it was.
      */
     topInset: Dp = 0.dp,
+    tvBack: (() -> Unit)? = null,
+    tvBackFocus: FocusRequester? = null,
 ) {
     val device = LocalAppDeviceProfile.current
     var hdFailed by remember(hdArtwork) { mutableStateOf(false) }
     val banner = hdArtwork.takeUnless { hdFailed } ?: info.bannerImage ?: info.coverImage.best
-    val bannerHeight = topInset + if (device.isExpanded) 258.dp else if (device.isTablet) 224.dp else 195.dp
-    Box(
-        Modifier.fillMaxWidth().height(
-            topInset + if (device.isExpanded) 258.dp else if (device.isTablet) 224.dp else 195.dp,
-        ),
-    ) {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val bannerHeight = if (device.isTv) ((screen.screenHeightDp / device.uiScale * .40f).dp).coerceIn(112.dp, 222.dp) else topInset + if (device.isExpanded) 258.dp else if (device.isTablet) 224.dp else 195.dp
+    Box(Modifier.fillMaxWidth().height(bannerHeight)) {
         AsyncImage(
             model = banner,
             contentDescription = null,
@@ -1054,7 +1059,7 @@ private fun DetailHero(
                 .fillMaxWidth()
                 .height(bannerHeight)
                 .then(
-                    if (device.isTv) Modifier else Modifier
+                    Modifier
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
@@ -1077,14 +1082,8 @@ private fun DetailHero(
             Modifier
                 .fillMaxWidth()
                 .height(bannerHeight)
-                .appCanvasFade { canvas ->
-                    if (device.isTv) {
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.16f),
-                            0.42f to Color.Black.copy(alpha = 0.29f),
-                            1f to canvas.copy(alpha = 0.88f),
-                        )
-                    } else {
+                .then(if (device.isTv) Modifier.background(Brush.verticalGradient(0f to Color.Transparent, .40f to Color.Black.copy(.10f), 1f to Color.Transparent)) else Modifier.appCanvasFade { canvas ->
+                    run {
                         // Use a gentle text scrim, not an opaque canvas block:
                         // the soft banner spill can continue under the buttons.
                         Brush.verticalGradient(
@@ -1094,8 +1093,22 @@ private fun DetailHero(
                             1f to canvas.copy(alpha = 0.08f),
                         )
                     }
-                },
+                }),
         )
+        if (tvBack != null) {
+            val backFill = rememberFocusFill()
+            IconButton(onClick = tvBack, modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp)
+                .then(if (tvBackFocus != null) Modifier.focusRequester(tvBackFocus) else Modifier)
+                .background(Color.Black.copy(.66f), CircleShape).focusFill(backFill, CircleShape)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
+            }
+            val context = LocalContext.current
+            val shareFill = rememberFocusFill()
+            IconButton(onClick = { shareAnimeLink(context, info.id, info.title.preferred) }, modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 6.dp)
+                .background(Color.Black.copy(.66f), CircleShape).focusFill(shareFill, CircleShape)) {
+                Icon(Icons.Default.Share, "Share link", tint = Color.White)
+            }
+        }
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -1106,7 +1119,7 @@ private fun DetailHero(
         ) {
             Box(
                 modifier = Modifier
-                    .width(if (device.isExpanded) 104.dp else if (device.isTablet) 90.dp else 78.dp)
+                    .width(if (device.isTv) (bannerHeight * .40f).coerceIn(54.dp, 90.dp) else if (device.isExpanded) 104.dp else if (device.isTablet) 90.dp else 78.dp)
                     .aspectRatio(2f / 3f)
                     .focusHighlight(RoundedCornerShape(18.dp))
                     .glassCard(RoundedCornerShape(18.dp))
@@ -1141,7 +1154,7 @@ private fun DetailHero(
                     alignment = Alignment.BottomStart,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (device.isExpanded) 70.dp else if (device.isTablet) 58.dp else 49.dp)
+                        .height(if (device.isTv) 44.dp else if (device.isExpanded) 70.dp else if (device.isTablet) 58.dp else 49.dp)
                         .padding(bottom = 4.dp),
                 ) {
                     ShrinkingTitle(
@@ -1301,7 +1314,7 @@ private fun DetailActions(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
-            modifier = Modifier.then(if (device.isTablet) Modifier.widthIn(max = 560.dp) else Modifier).fillMaxWidth(),
+            modifier = Modifier.then(if (device.isTv) Modifier.widthIn(max = 680.dp) else if (device.isTablet) Modifier.widthIn(max = 560.dp) else Modifier).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(if (device.isTv) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

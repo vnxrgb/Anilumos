@@ -71,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -86,6 +87,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.alpha
@@ -328,7 +330,7 @@ internal fun TvHomeContent(
             modifier = modifier
                 .tvFocusTarget(primaryActionFocusTarget)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 40.dp),
+            contentPadding = PaddingValues(bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             if (hero != null) {
@@ -479,6 +481,11 @@ private fun TvHero(
             // starts 66dp down — but a parent's onFocusChanged still reports a focused descendant,
             // so it can be read here while the target keeps the geometry the focus search needs.
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0f to Color.White, .78f to Color.White, .94f to Color.White.copy(alpha = .36f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            }
             .background(Color(0xFF101016)),
     ) {
         if (backdrop != null) {
@@ -540,7 +547,7 @@ private fun TvHero(
         Box(
             Modifier
                 .matchParentSize()
-                .padding(top = 66.dp)
+                .padding(top = TvTopNavigationHeight)
                 .focusRequester(actionFocusRequester)
                 .onFocusChanged { onFocusChanged(it.isFocused || it.hasFocus) }
                 .onPreviewKeyEvent { event ->
@@ -567,7 +574,7 @@ private fun TvHero(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .width(430.dp)
-                .padding(start = TvPagePadding, top = 58.dp, bottom = 40.dp),
+                .padding(start = TvPagePadding, top = TvTopNavigationHeight, bottom = 44.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

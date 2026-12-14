@@ -3212,7 +3212,7 @@ fun PlayerSurface(
                         style = if (compactHeight) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
-                    Canvas(Modifier.width(if (compactHeight) 70.dp else 96.dp).height(5.dp)) {
+                    if (!device.isTv) Canvas(Modifier.width(if (compactHeight) 70.dp else 96.dp).height(5.dp)) {
                         val fraction = when (visibleAction?.first) {
                             "Skip Recap" -> recapPopup.fraction
                             "Skip Intro" -> introPopup.fraction

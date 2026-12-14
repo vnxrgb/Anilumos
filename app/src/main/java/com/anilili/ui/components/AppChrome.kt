@@ -84,7 +84,7 @@ val AppChromeListBottomGap = 48.dp
  *
  * Both the bar and every screen that has to clear it take it from here, so the two cannot drift.
  */
-val TvTopNavigationHeight = 82.dp
+val TvTopNavigationHeight = 72.dp
 
 /** False while Cinema's TV sidebar replaces the Legacy top navigation. */
 val LocalTvTopNavigationVisible = compositionLocalOf { true }

@@ -65,12 +65,19 @@ internal fun HomeAmbient(artwork: String, listState: LazyListState, modifier: Mo
     val a by animateColorAsState(left, tween(750), label = "homeAmbientLeft")
     val b by animateColorAsState(right, tween(750), label = "homeAmbientRight")
     val light = MaterialTheme.colorScheme.background.luminance() > .5f
-    val tabletStrength = if (com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTablet) .48f else 1f
+    val device = com.anilili.ui.adaptive.LocalAppDeviceProfile.current
+    val tabletStrength = when { device.isTv -> .72f; device.isTablet -> .48f; else -> 1f }
     Box(modifier.drawBehind {
         if (size.width <= 0f || size.height <= 0f) return@drawBehind
         // Read scroll in draw, not composition. Once the spotlight leaves the first item,
         // the ambient wash is gone. A large radius makes the glow reach the first rail.
-        val fade = if (listState.firstVisibleItemIndex != 0) 0f
+        val fade = if (device.isTv) {
+            when (listState.firstVisibleItemIndex) {
+                0 -> 1f - .45f * (listState.firstVisibleItemScrollOffset / size.height).coerceIn(0f, 1f)
+                1 -> .55f * (1f - listState.firstVisibleItemScrollOffset / size.height).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        } else if (listState.firstVisibleItemIndex != 0) 0f
             else (1f - listState.firstVisibleItemScrollOffset / 360.dp.toPx()).coerceIn(0f, 1f)
         if (fade <= 0f) return@drawBehind
         val strength = fade * tabletStrength * (if (light) .26f else .44f)

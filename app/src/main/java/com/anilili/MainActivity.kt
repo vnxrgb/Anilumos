@@ -1531,147 +1531,75 @@ private fun AppTvTopNavigation(
         revealed = false
     }
     val chromeAlpha by animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
+        targetValue = if (revealed) 1f else .94f,
         animationSpec = tween(durationMillis = 260),
         label = "tvTopNavigationAlpha",
     )
 
     val glass = glassEnabled(GlassSection.NAVIGATION)
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(TvTopNavigationHeight)
+            .padding(horizontal = 24.dp, vertical = 10.dp)
             .onFocusChanged { holdsFocus = it.isFocused || it.hasFocus }
-            .alpha(chromeAlpha)
-            .padding(horizontal = 24.dp, vertical = 7.dp)
-            .opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = true)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .alpha(chromeAlpha),
+        contentAlignment = Alignment.Center,
     ) {
-        TvTopNavigationLayout(
-            modifier = Modifier.fillMaxSize(),
-            brand = {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    AnililiWordmark(modifier = Modifier.height(34.dp))
-                    tvBrandSuffixFor(BuildConfig.FLAVOR)?.let { suffix ->
-                        Text(
-                            text = suffix,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.sp,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 1.dp),
-                        )
-                    }
+        // Reserve space for every interactive destination before adding labels or a clock.
+        // Never drop an entire action group: Settings and profile switching live here.
+        val wide = maxWidth >= 1050.dp
+        val compact = maxWidth < 760.dp
+        val slot = ((maxWidth - 20.dp) / 9).coerceIn(30.dp, 46.dp)
+        Row(
+            Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = true)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 3.dp),
+        ) {
+            tvPrimaryTabs.forEach { tab ->
+                val selected = currentRoute == tab.route || (currentRoute == Routes.DETAIL && tab == Tab.HOME)
+                TvTopNavigationItem(tab, tab.label(menuLanguage), selected,
+                    onClick = { onNavigate(tab.route) },
+                    focusRequester = focusRequesters.getValue(tab),
+                    contentFocusTarget = contentFocusTarget,
+                    onLongClick = onRefreshCurrent?.takeIf { selected },
+                    compact = compact, slot = slot)
+            }
+            val randomFocus = rememberFocusFill()
+            IconButton(onClick = onRandomClick,
+                colors = randomFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
+                modifier = Modifier.size(slot).tourTarget(TourTarget.DICE)
+                    .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
+                    .focusFill(randomFocus, CircleShape, focusedScale = 1.02f)) {
+                Icon(Icons.Default.Casino, "Random anime", tint = randomFocus.content(ComposeColor.White))
+            }
+            val notificationFocus = rememberFocusFill()
+            IconButton(onClick = onNotificationsClick,
+                colors = notificationFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
+                modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
+                    .focusFill(notificationFocus, CircleShape, focusedScale = 1.02f)) {
+                BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
+                    Icon(Icons.Default.Notifications, "Notifications", tint = notificationFocus.content(ComposeColor.White))
                 }
-            },
-            tabs = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    tvPrimaryTabs.forEach { tab ->
-                        val isSelected = currentRoute == tab.route ||
-                            (currentRoute == Routes.DETAIL && tab == Tab.HOME)
-                        TvTopNavigationItem(
-                            tab = tab,
-                            label = tab.label(menuLanguage),
-                            selected = isSelected,
-                            onClick = { onNavigate(tab.route) },
-                            focusRequester = focusRequesters.getValue(tab),
-                            contentFocusTarget = contentFocusTarget,
-                            // The lit tab only. The others keep a plain press, so a hold there
-                            // still just navigates rather than doing something undiscoverable.
-                            onLongClick = onRefreshCurrent?.takeIf { isSelected },
-                        )
-                    }
-                }
-            },
-            actions = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // First of the actions, nearest the tabs: it is a way into the catalogue, which
-                    // is what the tabs are, rather than a setting or an inbox.
-                    val randomFocus = rememberFocusFill()
-                    IconButton(
-                        colors = randomFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
-                        onClick = onRandomClick,
-                        modifier = Modifier
-                            .tourTarget(TourTarget.DICE)
-                            .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
-                            .focusFill(randomFocus, CircleShape, focusedScale = 1.08f),
-                    ) {
-                        Icon(
-                            Icons.Default.Casino,
-                            contentDescription = if (menuLanguage.usesSpanish()) "Anime al azar" else "Random anime",
-                            tint = randomFocus.content(ComposeColor.White.copy(.92f)),
-                        )
-                    }
-                    BadgedBox(
-                        badge = {
-                            if (unread > 0) {
-                                Badge { Text(if (unread > 99) "99+" else unread.toString()) }
-                            }
-                        },
-                    ) {
-                        val controlFocus1 = rememberFocusFill()
-                        IconButton(
-                            colors = controlFocus1.iconButtonColors(IconButtonDefaults.iconButtonColors()),
-                            onClick = onNotificationsClick,
-                            modifier = Modifier
-                                .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
-                                .focusFill(controlFocus1, CircleShape, focusedScale = 1.08f),
-                        ) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = if (unread > 0) "Notifications, $unread unread" else "Notifications",
-                                tint = controlFocus1.content(ComposeColor.White.copy(.92f)),
-                            )
-                        }
-                    }
-                    val controlFocus2 = rememberFocusFill()
-                    IconButton(
-                        colors = controlFocus2.iconButtonColors(IconButtonDefaults.iconButtonColors()),
-                        onClick = { onNavigate(Tab.SETTINGS.route) },
-                        modifier = Modifier
-                            .tourTarget(TourTarget.ARRANGE_SETTINGS)
-                            .focusRequester(focusRequesters.getValue(Tab.SETTINGS))
-                            .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
-                            .background(
-                                if (currentRoute == Tab.SETTINGS.route) {
-                                    ComposeColor.White.copy(.20f)
-                                } else {
-                                    ComposeColor.Transparent
-                                },
-                                CircleShape,
-                            )
-                            .focusFill(controlFocus2, CircleShape, focusedScale = 1.08f),
-                    ) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = Tab.SETTINGS.label(menuLanguage),
-                            tint = controlFocus2.content(ComposeColor.White.copy(.92f)),
-                        )
-                    }
-                    // Netflix's place for it: the person watching, at the far end of the bar.
-                    com.anilili.ui.profiles.ProfileSwitchButton(
-                        modifier = Modifier.tvFocusHandoff(Key.DirectionDown, contentFocusTarget),
-                    )
-                }
-            },
-            clock = {
-                Text(
-                    clockText,
-                    color = ComposeColor.White.copy(.92f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 10.dp),
-                )
-            },
-        )
+            }
+            val settingsFocus = rememberFocusFill()
+            IconButton(onClick = { onNavigate(Tab.SETTINGS.route) },
+                colors = settingsFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
+                modifier = Modifier.size(slot).tourTarget(TourTarget.ARRANGE_SETTINGS)
+                    .focusRequester(focusRequesters.getValue(Tab.SETTINGS))
+                    .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
+                    .background(if (currentRoute == Tab.SETTINGS.route) ComposeColor.White.copy(.20f) else ComposeColor.Transparent, CircleShape)
+                    .focusFill(settingsFocus, CircleShape, focusedScale = 1.02f)) {
+                Icon(Icons.Default.Settings, Tab.SETTINGS.label(menuLanguage), tint = settingsFocus.content(ComposeColor.White))
+            }
+            Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
+                com.anilili.ui.profiles.ProfileSwitchButton(
+                    modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget))
+            }
+            if (wide) Text(clockText, color = ComposeColor.White.copy(.92f), fontSize = 13.sp,
+                maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
+        }
     }
 }
 
@@ -1770,6 +1698,8 @@ private fun TvTopNavigationItem(
      * what the hold does rather than naming the tab it is standing on.
      */
     onLongClick: (() -> Unit)? = null,
+    compact: Boolean = false,
+    slot: androidx.compose.ui.unit.Dp = 44.dp,
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
@@ -1819,12 +1749,12 @@ private fun TvTopNavigationItem(
                     )
                 },
             )
-            .padding(horizontal = 15.dp, vertical = 10.dp),
+            .then(if (compact) Modifier.size(slot) else Modifier.padding(horizontal = 7.dp, vertical = 8.dp)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(5.dp),
     ) {
-        Icon(tab.icon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
-        Text(label, color = content, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Icon(tab.icon, contentDescription = if (compact) label else null, tint = content, modifier = Modifier.size(if (compact) 21.dp else 17.dp))
+        if (!compact) Text(label, color = content, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

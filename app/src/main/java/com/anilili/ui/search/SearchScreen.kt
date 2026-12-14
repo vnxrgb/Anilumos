@@ -345,7 +345,7 @@ fun SearchScreen(
             .fillMaxSize()
             // The floating bar holds this itself, and the grid scrolls the whole window the way
             // Home's does — rows pass under the status bar as the bar retreats.
-            .then(if (headerFloats) Modifier else Modifier.statusBarsPadding())
+            .then(if (headerFloats || device.isTv) Modifier else Modifier.statusBarsPadding())
             .then(if (device.isTv) Modifier.appCanvas() else Modifier.glassAtmosphere()),
     ) {
         Column(Modifier.fillMaxSize()) {
