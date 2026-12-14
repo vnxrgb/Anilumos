@@ -506,7 +506,7 @@ fun WhatsNewReleaseDialog(onOpen: (String) -> Unit) {
         Triple("Personalized Calendar", "Schedule", "Choose Following only to see releases relevant to your list."),
         Triple("Anime Collections", "My List › Collections", "Organize anime into queues and collections."),
         Triple("Episode Notes", "Anime details / episode player", "Keep personal notes on episodes."),
-        Triple("Smart Downloads", "Settings › Downloads", "Prepare upcoming offline episodes and optionally replace finished copies."),
+        Triple("Download Queue", "Downloads", "Manage active, paused and failed episode downloads."),
         Triple("Stream Health Assistant", "Episode player", "Look for recovery options when a stream has trouble."),
         Triple("Ambient Cinema", "Settings › Player", "Video-reactive lighting in fitted picture margins on supported devices."),
         Triple("AniLumos Connect", if (isTv) "My List › Sign in" else "Settings › Accounts & sync › Link a TV", if (isTv) "Use the TV sign-in card to pair with your phone." else "Scan the TV pairing code and confirm the connection.")
