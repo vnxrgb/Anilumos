@@ -49,6 +49,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anilili.ui.adaptive.focusHighlight
 import com.anilili.ui.adaptive.TvNativeTextField
+import com.anilili.ui.adaptive.TvSimulatorRemote
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -387,7 +388,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
             Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
                 Box(Modifier.fillMaxSize()) {
                     editor()
-                    com.anilili.ui.adaptive.TvSimulatorRemote()
+                    TvSimulatorRemote()
                 }
                 LaunchedEffect(Unit) { withFrameNanos {}; runCatching { closeFocus.requestFocus() } }
             }
