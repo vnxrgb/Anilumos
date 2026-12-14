@@ -1,0 +1,26 @@
+# Universal media — experimental foundation
+
+Branch: feature/universal-media. This is not an enabled user-facing feature or a playable release.
+
+## Architecture review
+
+Reviewed ZPlay's `lib/services/scraper/stream_scraper.dart` and `lib/services/stream/stream_service.dart` on its main branch (https://github.com/VortexDevTech/ZPlay). The manager registers built-in sources, emits results progressively, isolates failures and cancels work. The broader service also supports addons and torrents. Neither addon loading nor torrent support is adopted here.
+
+ZPlay is GPL-3.0; AniLumos retains AniLife's source-available license and separate component permissions. This implementation is independent Kotlin code, not copied or translated from ZPlay. Permission for a specific source and compatibility of any future reused code must be documented before enabling it.
+
+## Scope
+
+Shared mobile/TV Kotlin contracts distinguish movies from season/episode identities. The source engine provides bounded concurrency, cancellation, per-adapter deadlines, result events, deduplication, and validation of HTTPS media and subtitle origins against reviewed domains. It does not fetch media or execute remote code. Unit fixtures use example.org only; no commercial streaming service is registered.
+
+Existing TmdbClient resolves AniList episode metadata and backdrops; it is not yet a movie/series catalog client. The existing Media3 player is not yet connected to UniversalStream. A future transport must validate redirects, manifests and subordinate media requests separately; initial URL validation alone is not a network security boundary.
+
+## Remaining gates
+
+- Identify an authorized source with documented access and playback terms; implement and verify its adapter.
+- Implement movie/TV discovery with TMDB metadata, season lists and episode details.
+- Integrate the source engine with the existing Media3 playback path and lifecycle; do not persist expiring stream URLs.
+- Validate network origin/redirect rules, subtitles, quality switching, and fallback on both mobile and TV.
+- Enable the movie/series UI only after end-to-end playback passes. Keep downloads disabled unless explicitly authorized.
+- Compile and run tests for both flavors before any preview build.
+
+No changes to main, release workflows, dependencies, existing screens or existing player behavior.
