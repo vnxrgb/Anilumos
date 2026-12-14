@@ -454,45 +454,46 @@ internal fun TvPlayerControls(
         ) {
             TvPlayerBackArrow()
             if (seriesTitle.isNotBlank() || episodeTitle.isNotBlank()) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 620.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (seriesTitle.isNotBlank()) {
-                        PlayerSeriesName(
-                            title = seriesTitle,
-                            maxHeight = 46.dp,
-                            maxWidth = 300.dp,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        ) {
-                            Text(
-                                text = seriesTitle,
-                                color = Color.White,
-                                fontSize = 22.sp,
-                                lineHeight = 25.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (episodeTitle.isNotBlank()) {
-                        Text(
-                            text = episodeTitle,
-                            color = Color.White.copy(alpha = 0.70f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (fillerSkip != null) {
-                        EpisodeFillerBadge(Modifier.padding(top = 4.dp))
-                    }
+                Column(Modifier.widthIn(max = 620.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PlayerTitleCard(seriesTitle, episodeTitle)
+                    if (fillerSkip != null) EpisodeFillerBadge(Modifier.padding(top = 4.dp))
                 }
+            }
+        }
+
+        // The transport group and utility dock follow the shared mobile player layout.
+        // Retain TV's original focus requester, remote seek and all action callbacks.
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TvControlButton("Previous episode", enabled = hasPrevious, onFocused = { focusedLabel = it }, onClick = onPrevious) {
+                Icon(Icons.Default.SkipPrevious, contentDescription = null)
+            }
+            TvControlButton("Rewind 10 seconds", onFocused = { focusedLabel = it }, onClick = onRewind) {
+                Icon(Icons.Default.FastRewind, contentDescription = null)
+            }
+            TvControlButton(
+                label = if (isPlaying) "Pause" else "Play",
+                onClick = onPlayPause,
+                onFocused = { focusedLabel = it },
+                large = true,
+                modifier = Modifier.focusRequester(playPauseFocusRequester),
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play,
+                    ),
+                    contentDescription = null,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+            TvControlButton("Forward 10 seconds", onFocused = { focusedLabel = it }, onClick = onForward) {
+                Icon(Icons.Default.FastForward, contentDescription = null)
+            }
+            TvControlButton("Next episode", enabled = hasNext, onFocused = { focusedLabel = it }, onClick = onNext) {
+                Icon(Icons.Default.SkipNext, contentDescription = null)
             }
         }
 
@@ -517,8 +518,8 @@ internal fun TvPlayerControls(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        .32f to Color.Black.copy(alpha = 0.68f),
-                        1f to Color.Black.copy(alpha = 0.94f),
+                        .32f to Color.Black.copy(alpha = 0.18f),
+                        1f to Color.Black.copy(alpha = 0.58f),
                     ),
                 )
                 .padding(start = 32.dp, end = 32.dp, top = barTopPadding, bottom = 18.dp),
@@ -680,36 +681,14 @@ internal fun TvPlayerControls(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TvControlButton("Previous episode", enabled = hasPrevious, onFocused = { focusedLabel = it }, onClick = onPrevious) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = null)
-                }
-                TvControlButton("Rewind 10 seconds", onFocused = { focusedLabel = it }, onClick = onRewind) {
-                    Icon(Icons.Default.FastRewind, contentDescription = null)
-                }
-                TvControlButton(
-                    label = if (isPlaying) "Pause" else "Play",
-                    onClick = onPlayPause,
-                    onFocused = { focusedLabel = it },
-                    large = true,
-                    modifier = Modifier.focusRequester(playPauseFocusRequester),
+                Row(
+                    Modifier.playerLiquidGlass(RoundedCornerShape(28.dp), PlayerLiquidGlassTone.DOCK).padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        painter = painterResource(
-                            if (isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play,
-                        ),
-                        contentDescription = null,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-                TvControlButton("Forward 10 seconds", onFocused = { focusedLabel = it }, onClick = onForward) {
-                    Icon(Icons.Default.FastForward, contentDescription = null)
-                }
-                TvControlButton("Next episode", enabled = hasNext, onFocused = { focusedLabel = it }, onClick = onNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = null)
-                }
                 fillerSkip?.let { skip ->
                     TvControlButton(
                         label = "Skip filler · ${skip.target}",
@@ -751,6 +730,7 @@ internal fun TvPlayerControls(
                         Icon(Icons.Default.Settings, contentDescription = null)
                     }
                 }
+                }
             }
         }
     }
@@ -775,7 +755,8 @@ private fun TvControlButton(
             .size(if (large) 62.dp else 48.dp)
             .onFocusChanged { if (it.isFocused) onFocused(label) }
             .semantics { contentDescription = label }
-            .focusFill(controlFocus2, RoundedCornerShape(32.dp), focusedScale = if (large) 1.15f else 1.10f),
+            .focusFill(controlFocus2, CircleShape, focusedScale = if (large) 1.10f else 1.04f)
+            .then(if (large) Modifier.playerLiquidGlass(CircleShape, PlayerLiquidGlassTone.PRIMARY) else Modifier.playerLiquidGlass(CircleShape)),
     ) {
         icon()
     }
