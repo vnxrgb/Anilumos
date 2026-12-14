@@ -35,6 +35,36 @@ class AppColorSchemeTest {
     }
 
     @Test
+    fun `TV light theme has distinct surfaces and readable text`() {
+        fun ratio(a: Color, b: Color): Float {
+            val x = a.luminance()
+            val y = b.luminance()
+            return (maxOf(x, y) + .05f) / (minOf(x, y) + .05f)
+        }
+        for (accent in listOf(ThemeAccent.PURPLE, ThemeAccent.MONOCHROME, ThemeAccent.OCEAN_BLUE)) {
+            val spec = ThemeSpec(background = ThemeBackground.LIGHT, accent = accent)
+            val tv = appColors(spec, null, television = true).scheme
+            val phone = appColors(spec, null).scheme
+            assertTrue(tv.surfaceContainerHigh.luminance() < tv.surface.luminance())
+            assertTrue(tv.outline.luminance() < phone.outline.luminance())
+            assertTrue(ratio(tv.onSurface, tv.surfaceContainerHigh) >= 4.5f)
+            assertTrue(ratio(tv.onSurfaceVariant, tv.surfaceContainerHigh) >= 4.5f)
+        }
+    }
+
+    @Test
+    fun `TV dark and AMOLED preserve their original palette`() {
+        for (background in listOf(ThemeBackground.DARK, ThemeBackground.AMOLED)) {
+            val spec = ThemeSpec(background = background, accent = ThemeAccent.PURPLE)
+            val tv = appColors(spec, null, television = true).scheme
+            val original = appColors(spec, null).scheme
+            assertEquals(original.background, tv.background)
+            assertEquals(original.surfaceContainerHigh, tv.surfaceContainerHigh)
+            assertEquals(original.onSurface, tv.onSurface)
+        }
+    }
+
+    @Test
     fun `legacy Midnight remains the original monochrome palette`() {
         val scheme = colors(
             ThemeSpec(

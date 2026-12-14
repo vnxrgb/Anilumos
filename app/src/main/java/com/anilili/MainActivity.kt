@@ -1519,8 +1519,7 @@ private fun AppTvTopNavigation(
         modifier = modifier
             .fillMaxWidth()
             .height(TvTopNavigationHeight)
-            .padding(horizontal = 24.dp, vertical = 10.dp)
-,
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Reserve space for every interactive destination before adding labels or a clock.
