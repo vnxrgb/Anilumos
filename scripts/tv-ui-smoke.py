@@ -271,14 +271,14 @@ def journal_probe():
         record("Journal", "NOT VERIFIED", "Journal entry was not reached")
         return
     root = snapshot("journal")
-    markers = contains(root, r"New note") and contains(root, r"Anime Journal")
+    markers = contains(root, r"New entry") and contains(root, r"Journal library")
     nav_overlap = contains(root, r"^Schedule$") and contains(root, r"^Downloads$")
     record("Journal modal", "PASS" if markers and not nav_overlap else "FAIL",
-           "Journal title and New note checked; parent navigation must not be exposed")
-    if markers and tap_visible(root, r"^New note$"):
+           "Shared Journal library and New entry checked; parent navigation must not be exposed")
+    if markers and tap_visible(root, r"^New entry$"):
         editor = snapshot("journal-editor")
-        record("Journal editor", "PASS" if contains(editor, r"Anime title") and contains(editor, r"^Save$") else "FAIL",
-               "Editor and save action checked without creating account data")
+        record("Journal editor", "PASS" if contains(editor, r"Anime title") and contains(editor, r"Your thoughts") else "FAIL",
+               "Shared journal editor fields checked without creating account data")
         key("BACK")
     key("BACK")
 
@@ -304,11 +304,36 @@ def theme_probe():
         record("Home " + theme, "REVIEW" if confirmed and home_visible(home) else "NOT VERIFIED",
                "Check title, top navigation and backdrop visually; setting and Home markers checked")
 
+def parity_settings_probe():
+    open_route("settings")
+    if find_and_open(r"^Player(?:\s|$)", 4):
+        for title in ("Afterglow", "Ambient video glow"):
+            found = False
+            for _ in range(8):
+                if contains(wait_tree(attempts=1), re.escape(title)):
+                    found = True
+                    break
+                key("DPAD_DOWN", .25)
+            record(title + " setting", "PASS" if found else "NOT VERIFIED", "Presence of the setting; actual playback effect requires visual testing")
+        snapshot("player-parity-settings", wait=0)
+    open_route("settings")
+    if find_and_open(r"^Accounts & sync(?:\s|$)", 4):
+        for title in ("Discord", "Simkl"):
+            found = False
+            for _ in range(10):
+                if contains(wait_tree(attempts=1), re.escape(title)):
+                    found = True
+                    break
+                key("DPAD_DOWN", .25)
+            record(title + " entry point", "REVIEW" if found else "NOT VERIFIED", "Account setting only; no account authentication attempted")
+        snapshot("account-parity-settings", wait=0)
+
 def extended_checks():
     login_probe("AniList")
     login_probe("MyAnimeList")
     journal_probe()
     theme_probe()
+    parity_settings_probe()
     root = open_route("home")
     before = focus_label(root)
     key("DPAD_DOWN", .8)
@@ -316,7 +341,7 @@ def extended_checks():
     label_after = focus_label(after)
     record("Remote down", "PASS" if label_after and before != label_after else "NOT VERIFIED",
            "Focus before: " + before + "; after: " + label_after)
-    record("QR pairing / Simkl / account sync", "NOT RUN", "Requires a separate device or authorized account; no credentials used")
+    record("QR pairing / Discord / Simkl / account sync", "NOT RUN", "Requires a separate device or authorized account; no credentials used")
 
 try:
     main()
