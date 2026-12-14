@@ -2,6 +2,7 @@ package com.anilili.ui.adaptive
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,11 @@ class TvFocusTarget {
         focusedHolders += if (focused) 1 else -1
     }
 }
+
+/** Stable cross-screen targets for the TV's floating action dock. */
+val LocalTvJournalFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
+val LocalTvTopFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
+val LocalTvShortcutsFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
 
 @Composable
 fun rememberTvFocusTarget(): TvFocusTarget = remember { TvFocusTarget() }

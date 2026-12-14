@@ -48,6 +48,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.anilili.ui.adaptive.focusHighlight
+import com.anilili.ui.adaptive.tvFocusTarget
+import com.anilili.ui.adaptive.tvFocusHandoff
+import com.anilili.ui.adaptive.LocalTvJournalFocus
+import com.anilili.ui.adaptive.LocalTvTopFocus
+import com.anilili.ui.adaptive.LocalTvShortcutsFocus
+import androidx.compose.ui.input.key.Key
 import com.anilili.ui.adaptive.TvNativeTextField
 import com.anilili.ui.adaptive.TvSimulatorRemote
 import kotlinx.coroutines.delay
@@ -240,6 +246,9 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         if (tv && floatingEnabled && showShortcut && !open) {
             val shape = RoundedCornerShape(24.dp)
             Button(onClick = { begin() }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp)
+                .tvFocusTarget(LocalTvJournalFocus.current)
+                .tvFocusHandoff(Key.DirectionDown, LocalTvTopFocus.current)
+                .tvFocusHandoff(Key.DirectionLeft, LocalTvShortcutsFocus.current)
                 .focusHighlight(shape, focusedScale = 1f).opticalGlass(shape, navigation = true), shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = colors.onSurface)) {
                 Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
