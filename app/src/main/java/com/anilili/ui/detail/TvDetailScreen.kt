@@ -526,7 +526,7 @@ internal fun TvDetailContent(
                 .fillMaxSize()
                 // The top bar floats over this page as it does over Home, so the header starts
                 // below it rather than sliding its logo under the clock.
-                .padding(top = 62.dp, bottom = 12.dp),
+                .padding(top = com.anilili.ui.components.TvTopNavigationHeight, bottom = 12.dp),
         ) {
             TvDetailHeader(
                 // The header takes the height its own text needs and no more, so everything under

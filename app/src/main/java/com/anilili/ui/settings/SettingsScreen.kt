@@ -216,6 +216,7 @@ import com.anilili.ui.dialogs.MidnightSettingSpotlight
 import com.anilili.ui.dialogs.MidnightSettingSwitchRow
 import com.anilili.ui.dialogs.MidnightStepperRow
 import com.anilili.ui.pairing.PhonePairingScreen
+import com.anilili.ui.pairing.TvPairingScreen
 import com.anilili.ui.profile.AniListProfile
 import com.anilili.ui.profile.LoginWebView
 import com.anilili.ui.profile.OAuthUnavailableDialog
@@ -1068,10 +1069,18 @@ fun SettingsScreen(
     // Signing a television in from this phone — the same flow as the one on My List's sign-in card
     // and account sheet. It lived only there, and a viewer looking for it went to Settings first.
     if (tvPairingVisible) {
-        PhonePairingScreen(
-            onFinished = { tvPairingVisible = false },
-            onCancel = { tvPairingVisible = false },
-        )
+        com.anilili.ui.components.AppChromeTakeoverEffect()
+        if (device.isTv) {
+            TvPairingScreen(
+                onFinished = { tvPairingVisible = false; vm.loadIfLoggedIn() },
+                onCancel = { tvPairingVisible = false },
+            )
+        } else {
+            PhonePairingScreen(
+                onFinished = { tvPairingVisible = false },
+                onCancel = { tvPairingVisible = false },
+            )
+        }
         return
     }
 
@@ -2779,9 +2788,15 @@ fun SettingsScreen(
                         onClick = { loginService = AccountService.MAL },
                     )
                 }
-                // Phone only: a television signs itself in from its own sign-in card, by asking a
-                // phone to do this.
-                if (!device.isTv) {
+                if (device.isTv) {
+                    item(key = "Sign in with QR code") {
+                        MidnightSettingRow(
+                            title = "Sign in with QR code",
+                            description = "Use AniLumos on your phone to securely sign in on this TV",
+                            onClick = { tvPairingVisible = true },
+                        )
+                    }
+                } else {
                     item(key = "Link a TV") {
                         MidnightSettingRow(
                             title = "Link a TV",

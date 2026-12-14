@@ -116,7 +116,7 @@ fun TvPairingScreen(
                     if (current.addresses.isEmpty()) {
                         Body("This television has no network address — check its connection.")
                     } else {
-                        val qrAddress = current.addresses.first().substringBefore("  (")
+                        val qrAddress = current.addresses.first().substringBefore("  (").trim()
                         Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                         PairingAddressQr(qrAddress)
                         Column(Modifier.widthIn(max = 330.dp)) {
@@ -272,9 +272,12 @@ private fun PairingAddressQr(address: String) {
     val qr = remember(address) { QrCode.encodeText(address, QrCode.Ecc.MEDIUM) }
     Canvas(Modifier.padding(top = 16.dp).size(176.dp).background(Color.White)
         .semantics { contentDescription = "Scan this TV pairing QR code with AniLumos on your phone" }) {
-        val unit = minOf(size.width, size.height) / (qr.size + 8)
+        // Integer-aligned modules avoid grey seams when the TV is scaled or photographed.
+        val unit = kotlin.math.floor(minOf(size.width, size.height) / (qr.size + 8)).coerceAtLeast(1f)
+        val left = kotlin.math.floor((size.width - qr.size * unit) / 2f)
+        val top = kotlin.math.floor((size.height - qr.size * unit) / 2f)
         for (y in 0 until qr.size) for (x in 0 until qr.size) {
-            if (qr.getModule(x, y)) drawRect(Color.Black, Offset((x + 4) * unit, (y + 4) * unit), Size(unit, unit))
+            if (qr.getModule(x, y)) drawRect(Color.Black, Offset(left + x * unit, top + y * unit), Size(unit, unit))
         }
     }
 }

@@ -738,7 +738,7 @@ private fun TvControlButton(
 ) {
     val controlFocus2 = rememberFocusFill()
     IconButton(
-        colors = controlFocus2.iconButtonColors(IconButtonDefaults.iconButtonColors()),
+        colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .38f)),
         onClick = onClick,
         enabled = enabled,
         modifier = modifier

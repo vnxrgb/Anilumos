@@ -178,6 +178,14 @@ class SettingsSearchIndexTest {
         assertTrue(phone.none { it.title == "Journal shortcut" })
     }
 
+    @Test
+    fun `QR login is discoverable on TV but phone keeps Link a TV`() {
+        assertTrue(searchSettings("qr", entries).any { it.title == "Sign in with QR code" && it.sectionId == "accounts" })
+        val phone = settingsSearchEntries(isTv = false)
+        assertTrue(phone.any { it.title == "Link a TV" })
+        assertTrue(phone.none { it.title == "Sign in with QR code" })
+    }
+
     private fun screenSource(): String {
         val source = File("src/main/java/com/anilili/ui/settings/SettingsScreen.kt")
         assertTrue("SettingsScreen.kt not found at ${source.absolutePath}", source.isFile)

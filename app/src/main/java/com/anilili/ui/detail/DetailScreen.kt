@@ -2147,7 +2147,8 @@ internal fun FranchiseWatchOrderDialog(
     var timeline by rememberSaveable(info.id) { mutableStateOf(true) }
     var showSources by rememberSaveable(info.id) { mutableStateOf(false) }
     var showOrders by rememberSaveable(info.id) { mutableStateOf(false) }
-    val pad = LocalAppDeviceProfile.current.pagePadding
+    val device = LocalAppDeviceProfile.current
+    val pad = device.pagePadding
     var groupName by rememberSaveable(info.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current.applicationContext
     val hideAdult by SettingsStore.hideAdultContent.collectAsState()
@@ -2191,7 +2192,7 @@ internal fun FranchiseWatchOrderDialog(
     val accent = MaterialTheme.colorScheme.primary
     val next = orderedEntries.firstOrNull { it.media.id !in completedIds && it.media.id !in optionalIds }
     val guideContent: @Composable () -> Unit = {
-        Column(Modifier.fillMaxSize().appCanvas().glassAtmosphere().systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere().then(if (device.isTv) Modifier else Modifier.systemBarsPadding())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -2307,7 +2308,7 @@ internal fun FranchiseWatchOrderDialog(
             }
         }
     }
-    if (inlineDemo) guideContent() else Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) { guideContent() }
+    if (inlineDemo) guideContent() else Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !device.isTv)) { guideContent() }
     if (showOrders && !inlineDemo) {
         Dialog(onDismissRequest = { showOrders = false }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).appCanvas()

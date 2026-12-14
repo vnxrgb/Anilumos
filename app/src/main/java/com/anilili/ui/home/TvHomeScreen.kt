@@ -1328,7 +1328,7 @@ internal fun tvContinueTimeLeft(entry: HistoryEntry): String? {
 @Composable
 private fun TvRailTitle(title: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = TvPagePadding),
+        modifier = Modifier.fillMaxWidth().padding(start = TvPagePadding, end = TvPagePadding + 112.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1336,6 +1336,9 @@ private fun TvRailTitle(title: String) {
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Black,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(12.dp))
         Box(

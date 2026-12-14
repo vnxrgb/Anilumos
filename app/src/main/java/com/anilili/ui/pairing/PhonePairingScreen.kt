@@ -272,7 +272,10 @@ private fun BrowsingContent(
             scanError = null
             scanner.startScan()
                 .addOnSuccessListener { barcode ->
-                    val address = barcode.rawValue?.let(::parseManualAddress)
+                    val address = sequenceOf(barcode.rawValue, barcode.displayValue)
+                        .filterNotNull()
+                        .mapNotNull(::parseManualAddress)
+                        .firstOrNull()
                     if (address == null) {
                         scanError = "That QR code doesn't contain a valid TV address."
                     } else {

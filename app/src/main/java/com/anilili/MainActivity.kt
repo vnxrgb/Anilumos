@@ -1552,7 +1552,7 @@ private fun AppTvTopNavigation(
         val compact = maxWidth < 900.dp || LocalDensity.current.fontScale > 1.10f
         val slot = ((maxWidth - 20.dp) / 9).coerceIn(30.dp, 46.dp)
         Row(
-            Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = true)
+            Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = false)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 3.dp),
@@ -1572,7 +1572,7 @@ private fun AppTvTopNavigation(
                 modifier = Modifier.size(slot).tourTarget(TourTarget.DICE)
                     .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
                     .focusFill(randomFocus, CircleShape, focusedScale = 1.02f)) {
-                Icon(Icons.Default.Casino, "Random anime", tint = randomFocus.content(ComposeColor.White))
+                Icon(Icons.Default.Casino, "Random anime", tint = randomFocus.content(MaterialTheme.colorScheme.onSurface))
             }
             val notificationFocus = rememberFocusFill()
             IconButton(onClick = onNotificationsClick,
@@ -1580,7 +1580,7 @@ private fun AppTvTopNavigation(
                 modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
                     .focusFill(notificationFocus, CircleShape, focusedScale = 1.02f)) {
                 BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
-                    Icon(Icons.Default.Notifications, "Notifications", tint = notificationFocus.content(ComposeColor.White))
+                    Icon(Icons.Default.Notifications, "Notifications", tint = notificationFocus.content(MaterialTheme.colorScheme.onSurface))
                 }
             }
             val settingsFocus = rememberFocusFill()
@@ -1589,15 +1589,15 @@ private fun AppTvTopNavigation(
                 modifier = Modifier.size(slot).tourTarget(TourTarget.ARRANGE_SETTINGS)
                     .focusRequester(focusRequesters.getValue(Tab.SETTINGS))
                     .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
-                    .background(if (currentRoute == Tab.SETTINGS.route) ComposeColor.White.copy(.20f) else ComposeColor.Transparent, CircleShape)
+                    .background(if (currentRoute == Tab.SETTINGS.route) MaterialTheme.colorScheme.onSurface.copy(.20f) else ComposeColor.Transparent, CircleShape)
                     .focusFill(settingsFocus, CircleShape, focusedScale = 1.02f)) {
-                Icon(Icons.Default.Settings, Tab.SETTINGS.label(menuLanguage), tint = settingsFocus.content(ComposeColor.White))
+                Icon(Icons.Default.Settings, Tab.SETTINGS.label(menuLanguage), tint = settingsFocus.content(MaterialTheme.colorScheme.onSurface))
             }
             Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
                 com.anilili.ui.profiles.ProfileSwitchButton(
                     modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget))
             }
-            if (wide && !compact) Text(clockText, color = ComposeColor.White.copy(.92f), fontSize = 13.sp,
+            if (wide && !compact) Text(clockText, color = MaterialTheme.colorScheme.onSurface.copy(.92f), fontSize = 13.sp,
                 maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
         }
     }
@@ -1629,12 +1629,12 @@ private fun TvTopNavigationItem(
     // Focus is the ring the rest of the television uses (see focusHighlight), not a white fill: the
     // tab keeps its own colours and only brightens its label.
     val container = when {
-        selected -> ComposeColor.White.copy(.20f)
+        selected -> MaterialTheme.colorScheme.onSurface.copy(.20f)
         else -> ComposeColor.Transparent
     }
     val content = when {
-        focused || selected -> ComposeColor.White
-        else -> ComposeColor.White.copy(.92f)
+        focused || selected -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurface.copy(.92f)
     }
 
     Row(

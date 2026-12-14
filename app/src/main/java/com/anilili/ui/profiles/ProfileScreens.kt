@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1071,14 +1072,14 @@ private fun ActionOption(
                 .size(88.dp)
                 .focusHighlight(CircleShape, focusedScale = 1.12f, rim = false)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (focused) 0.18f else 0.08f))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.18f else 0.08f))
                 .then(if (focused) Modifier.border(4.dp, FocusFillColor, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 icon,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f),
                 modifier = Modifier.size(36.dp),
             )
         }
@@ -1086,7 +1087,7 @@ private fun ActionOption(
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (focused) Color.White else Color.White.copy(.6f),
+            color = if (focused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -1130,7 +1131,7 @@ private fun AvatarOption(
         Text(
             name,
             style = MaterialTheme.typography.labelMedium,
-            color = if (focused) Color.White else Color.White.copy(.6f),
+            color = if (focused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -1493,9 +1494,12 @@ internal fun PillButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        colors = fill.buttonColors(
-            content = if (destructive) MaterialTheme.colorScheme.error else Color.White,
-        ),
+        colors = fill.buttonColors(ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .08f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f),
+        )),
         shape = RoundedCornerShape(24.dp),
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
         modifier = modifier.focusFill(fill, RoundedCornerShape(24.dp)),
