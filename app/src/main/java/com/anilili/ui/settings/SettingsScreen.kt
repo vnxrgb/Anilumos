@@ -600,7 +600,7 @@ fun SettingsScreen(
     val revealChrome = LocalAppChromeReveal.current
     LaunchedEffect(openSectionId) {
         revealChrome()
-        if (!device.isTv && openSectionId == "about") HiddenSparks.hit("about", 4, "Yes, we're still AniLumos.")
+        if (openSectionId == "about") HiddenSparks.hit("about", 4, "Yes, we're still AniLumos.")
     }
     LaunchedEffect(openSectionId, openSection) {
         if (openSectionId != null && openSection == null) goToSection(null)
@@ -3264,7 +3264,7 @@ fun SettingsScreen(
                             value = name.ifBlank { "Not set" }, onClick = { draft = name; editing = true })
                         if (editing) androidx.compose.material3.AlertDialog(onDismissRequest = { editing = false },
                             title = { Text("Display name") },
-                            text = { OutlinedTextField(draft, { draft = it.filterNot { ch -> ch.isISOControl() }.take(48) },
+                            text = { if (device.isTv) com.anilili.ui.adaptive.TvNativeTextField(draft, { draft = it.filterNot { ch -> ch.isISOControl() }.take(48) }, "Name or nickname", Modifier.fillMaxWidth()) else OutlinedTextField(draft, { draft = it.filterNot { ch -> ch.isISOControl() }.take(48) },
                                 label = { Text("Name or nickname") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) },
                             confirmButton = { androidx.compose.material3.Button(onClick = { com.anilili.data.journal.JournalStore.setJournalName(draft); editing = false }) { Text("Save") } },

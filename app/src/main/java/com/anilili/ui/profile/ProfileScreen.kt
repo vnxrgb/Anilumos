@@ -800,7 +800,7 @@ fun ProfileScreen(
                                     modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
                                 )
                             }
-                        if (!device.isTv && listOf("Weekend Queue", "Comfort Rewatches", "Movie Night")
+                        if (listOf("Weekend Queue", "Comfort Rewatches", "Movie Night")
                                 .any { starter -> customLists.none { it.name.equals(starter, ignoreCase = true) } }) {
                             item(key = "anilumos-collection-starters") {
                                 Column(

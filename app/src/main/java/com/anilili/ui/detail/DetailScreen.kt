@@ -79,6 +79,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import com.anilili.ui.tour.WhatsNewTour
@@ -339,54 +340,6 @@ private fun DetailScreenBody(
         }
     }
 
-    if (device.isTv) {
-        when (val s = state) {
-            is UiState.Loading -> LoadingBox(Modifier.padding(top = TvTopNavigationHeight))
-            is UiState.Error -> ErrorBox(
-                failure = s.failure,
-                onRetry = { vm.load(animeId, force = true) },
-                modifier = Modifier.padding(top = TvTopNavigationHeight),
-            )
-            is UiState.Success -> {
-                // The television pane describes whichever season its chips have selected, so the
-                // heart and the list status beside that title are the selected season's too — a
-                // page showing season three that saved season one is the same fault reported for
-                // the title and the synopsis, one control further along.
-                val season = s.data.selectedSeason
-                val saved = watchlist.any { it.anilistId == season.id }
-                val listStatusLabel = mediaListStatusLabel(remoteStatuses[season.id])
-                    ?: localWatchedLabel(localWatched, season.id)
-                PullRefreshContainer(
-                    isRefreshing = isRefreshing,
-                    onRefresh = { vm.refresh(animeId) },
-                    modifier = Modifier.fillMaxSize(),
-                    // The hero fills the window with the navigation drawn over it, so this box
-                    // begins behind the bar. Left at zero the puck spins up there, out of sight,
-                    // and the hold that asked for it looks like a key the remote does not have.
-                    indicatorTopPadding = TvTopNavigationHeight,
-                ) {
-                    TvDetailContent(
-                        data = s.data,
-                        saved = saved,
-                        listStatusLabel = listStatusLabel,
-                        history = history,
-                        onPlay = onPlay,
-                        onAnimeClick = onAnimeClick,
-                        onStudioClick = onStudioClick,
-                        onSelectSeason = vm::selectSeason,
-                        loadProviderCatalog = vm::providerCatalog,
-                        primaryActionFocusRequester = primaryActionFocusRequester,
-                        onPrimaryFocusAcquired = { backFocusEnabled = true },
-                        focusEpisode = focusEpisode,
-                        onSeasonWatch = onSeasonWatch,
-                        openFranchiseInitially = openFranchiseInitially,
-                    )
-                }
-            }
-        }
-        return
-    }
-
     // Held here rather than inside the bar because the list it watches lives further down the tree
     // than the scaffold slot that draws it — the same reason Home hoists its own.
     val detailListState = rememberLazyListState()
@@ -445,7 +398,7 @@ private fun DetailScreenBody(
                     // stays legible because the fade is darkest exactly where it sits. An opaque
                     // bar here spent the top of the window on nothing and made the banner read as a
                     // picture pasted below the chrome rather than as the top of the page.
-                    modifier = Modifier.chromeFade(chromeOverHero, detailBackdrop),
+                    modifier = Modifier.then(if (device.isTv) Modifier.padding(top = TvTopNavigationHeight) else Modifier).chromeFade(chromeOverHero, detailBackdrop),
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
                     ),
@@ -510,6 +463,7 @@ private fun DetailScreenBody(
                         onStudioClick = onStudioClick,
                         onSeasonWatch = onSeasonWatch,
                         openFranchiseInitially = openFranchiseInitially,
+                        focusEpisode = focusEpisode,
                         onSelectSeason = vm::selectSeason,
                         loadProviderCatalog = vm::providerCatalog,
                         backFocusRequester = backFocusRequester,
@@ -545,6 +499,7 @@ private fun DetailContent(
     detailListState: LazyListState,
     openFranchiseInitially: Boolean = false,
     artworkUnderStatusBar: Boolean = false,
+    focusEpisode: String? = null,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val info = data.info
@@ -561,7 +516,7 @@ private fun DetailContent(
     val device = LocalAppDeviceProfile.current
     val episodes = data.episodes
     val isMovie = isMovieFormat(info.format)
-    var selectedTab by remember(info.id) { mutableStateOf(DetailTab.HOME) }
+    var selectedTab by remember(info.id, focusEpisode) { mutableStateOf(if (device.isTv && focusEpisode != null && !isMovie) DetailTab.EPISODES else DetailTab.HOME) }
     val visibleTabs = remember(isMovie) {
         DetailTab.entries.filterNot { isMovie && it == DetailTab.EPISODES }
     }
@@ -628,8 +583,8 @@ private fun DetailContent(
     // Until the viewer picks a range, open on the one holding their resume point — otherwise a
     // thousand-episode series always drops them back at episode 1. With no resume point a long
     // series opens on its newest aired episode instead (see [openingEpisode]).
-    val startEpisode = remember(episodes, seasonResume?.episodeNumber, seasonMedia) {
-        openingEpisode(episodes, seasonResume?.episodeNumber, isUnaired = { episodeIsUnaired(it, seasonMedia) })
+    val startEpisode = remember(episodes, seasonResume?.episodeNumber, seasonMedia, focusEpisode) {
+        episodes.firstOrNull { device.isTv && it.displayNumber == focusEpisode } ?: openingEpisode(episodes, seasonResume?.episodeNumber, isUnaired = { episodeIsUnaired(it, seasonMedia) })
     }
     val blockIndex = (chosenBlockIndex ?: blockIndexOf(blocks, startEpisode))
         .coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
@@ -641,6 +596,20 @@ private fun DetailContent(
         blocks.getOrNull(blockIndex)?.episodes.orEmpty()
     }
 
+    val returnedEpisodeFocus = remember { FocusRequester() }
+    var returnedEpisodeHandled by remember(info.id, focusEpisode) { mutableStateOf(false) }
+    LaunchedEffect(shown, focusEpisode, selectedTab, episodeLayout) {
+        if (!device.isTv || returnedEpisodeHandled || focusEpisode == null || selectedTab != DetailTab.EPISODES) return@LaunchedEffect
+        val index = shown.indexOfFirst { it.displayNumber == focusEpisode }
+        if (index < 0) return@LaunchedEffect
+        val first = 3 + (if (resume != null) 1 else 0) + (if (data.seasons.size > 1) 1 else 0) + (if (browserVisible) 1 else 0) + 1
+        val row = if (episodeLayout == EpisodeLayout.GRID) index / device.episodeColumns else index
+        detailListState.scrollToItem((first + row).coerceAtMost((detailListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)))
+        repeat(8) {
+            withFrameNanos {}
+            if (runCatching { returnedEpisodeFocus.requestFocus() }.getOrDefault(false)) { returnedEpisodeHandled = true; return@LaunchedEffect }
+        }
+    }
     val downloads = rememberSeasonDownloads(
         data = data,
         seasonMedia = seasonMedia,
@@ -710,7 +679,7 @@ private fun DetailContent(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (!device.isTv) {
+        if (!device.useLowCostTvEffects) {
             val coverTint = remember(info.id, info.coverImage.color) {
                 info.coverImage.color?.let { hex ->
                     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
@@ -725,7 +694,7 @@ private fun DetailContent(
         LazyColumn(
             state = detailListState,
             // Keep content above the floating navigation instead of covering the next card.
-            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize().padding(
+            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize().padding(
                 bottom = if (device.isTv) 0.dp else LocalAppChromeBottomInset.current,
             ),
             // Scroll padding, not layout padding, so rows travel under the bar as it retreats. The
@@ -873,7 +842,7 @@ private fun DetailContent(
                                         episode = episode,
                                         selected = false,
                                         watchedFraction = episodeWatchFraction(seasonResume, episode.number),
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).then(if (device.isTv && episode.displayNumber == focusEpisode) Modifier.focusRequester(returnedEpisodeFocus) else Modifier),
                                         onClick = { playEpisode(episode) },
                                         // A chip is too small to carry the eye the list rows show,
                                         // so the hold does what the eye does there.
@@ -910,7 +879,7 @@ private fun DetailContent(
                                 // for one.
                                 onLongClick = { toggleWatched(episode) },
                                 onToggleWatched = { toggleWatched(episode) },
-                                modifier = if (index == 0) firstItemUp else Modifier,
+                                modifier = (if (index == 0) firstItemUp else Modifier).then(if (device.isTv && episode.displayNumber == focusEpisode) Modifier.focusRequester(returnedEpisodeFocus) else Modifier),
                                 unaired = episodeIsUnaired(episode, episodeSeason),
                             )
                         }
@@ -1341,11 +1310,9 @@ private fun DetailActions(
             shape = RoundedCornerShape(50),
             // A neutral frosted secondary action, even when the anime's accent is vivid.
             colors = controlFocus4.buttonColors(
-                if (device.isTv) ButtonDefaults.outlinedButtonColors()
-                else cinematicSecondaryButtonColors(),
+                cinematicSecondaryButtonColors(),
             ),
-            border = if (device.isTv) androidx.compose.foundation.BorderStroke(1.dp, glassRimColor())
-                else cinematicSecondaryButtonBorder(),
+            border = cinematicSecondaryButtonBorder(),
             onClick = { listMenuVisible = true },
             modifier = Modifier
                 .weight(1f)
@@ -1393,10 +1360,9 @@ private fun DetailActions(
         OutlinedButton(
             shape = RoundedCornerShape(50),
             colors = controlFocus6.buttonColors(
-                if (device.isTv) ButtonDefaults.outlinedButtonColors() else cinematicPrimaryButtonColors(),
+                cinematicPrimaryButtonColors(),
             ),
-            border = if (device.isTv) androidx.compose.foundation.BorderStroke(1.dp, glassRimColor())
-                else cinematicPrimaryButtonBorder(),
+            border = cinematicPrimaryButtonBorder(),
             onClick = onWatch,
             enabled = canWatch,
             modifier = Modifier

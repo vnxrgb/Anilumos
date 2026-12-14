@@ -177,7 +177,7 @@ internal fun AnimeWrappedScreen(days: Map<Long, Int>, history: List<HistoryEntry
             title = { Text("Personalize your Wrapped") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("This name is shared with your Anime Journal. Leave it blank for the default branding.")
-                OutlinedTextField(nameDraft, { nameDraft = it.filterNot { ch -> ch.isISOControl() }.take(48) },
+                if (device.isTv) com.anilili.ui.adaptive.TvNativeTextField(nameDraft, { nameDraft = it.filterNot { ch -> ch.isISOControl() }.take(48) }, "Name or nickname", Modifier.fillMaxWidth()) else OutlinedTextField(nameDraft, { nameDraft = it.filterNot { ch -> ch.isISOControl() }.take(48) },
                     label = { Text("Name or nickname") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp))
                 Text(wrappedTitle(nameDraft, stats.year), style = MaterialTheme.typography.titleMedium)
             } },
@@ -217,7 +217,7 @@ internal fun AnimeWrappedScreen(days: Map<Long, Int>, history: List<HistoryEntry
         PageTitleBar(title = "Wrapped", subtitle = "${stats.year} · AniLumos",
             leading = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
             trailing = {
-                if (!device.isTv) IconButton(enabled = !exporting, onClick = { includeName = includeNameDefault; shareOpen = true }) {
+                IconButton(enabled = !exporting, onClick = { includeName = includeNameDefault; shareOpen = true }) {
                     if (exporting) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Default.Share, contentDescription = "Share recap image")
                 }
@@ -241,7 +241,7 @@ internal fun AnimeWrappedScreen(days: Map<Long, Int>, history: List<HistoryEntry
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 WrappedSummaryCard(stats, localHistory.firstOrNull()?.cover, onOpen = null,
-                    onEditName = if (device.isTv) null else { { nameDraft = journalName; renameOpen = true } })
+                    onEditName = { nameDraft = journalName; renameOpen = true })
             }
             item {
                 Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(26.dp)).padding(16.dp),
