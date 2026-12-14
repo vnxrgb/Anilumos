@@ -194,6 +194,39 @@ body::before,body::after{content:none}
 :root[data-theme=amoled] .atmosphere-aurora{animation:none;opacity:.4}
 @media(max-width:720px){.site-atmosphere{height:1250px;opacity:calc(var(--atmosphere-alpha)*.88)}.atmosphere-aurora{animation-duration:36s}.atmosphere-texture{background-size:22px 22px;opacity:.4}}
 @media(prefers-reduced-motion:reduce),(update:slow){.atmosphere-aurora{animation:none!important;transform:none!important}}
+</style><style id="light-amoled-refinement">
+/* Only light and AMOLED: preserve the approved dark presentation. */
+:root[data-theme=light]{--bg:#faf8fd;--surface:#fff;--panel:#f4f0f9;--nav:#fff;--text:#241c32;--muted:#60586e;--line:#48305f20;--outline:#48305f36;--shadow:#39244e12;--atmosphere-top:#b79ae76b;--atmosphere-side:#e9a9d44e;--atmosphere-cool:#a2b9ef52;--atmosphere-grain:#6a45900d;--atmosphere-alpha:.84;--screen-border:#cbbde0;--gallery-glow:#b79ae733}
+:root[data-theme=light][data-accent=blue]{--atmosphere-top:#9bbff279;--atmosphere-side:#b5a9eb46;--atmosphere-cool:#9cdbe94a}
+:root[data-theme=light][data-accent=rose]{--atmosphere-top:#e8acd674;--atmosphere-side:#f3c2bd52;--atmosphere-cool:#c4b5ed52}
+:root[data-theme=light][data-accent=green]{--atmosphere-top:#a5d8bf75;--atmosphere-side:#c0e1c04b;--atmosphere-cool:#a4c9e94d}
+:root[data-theme=light] .site-atmosphere{mask-image:linear-gradient(#000 0%,#000 39%,#0009 68%,transparent 100%)}
+:root[data-theme=light] .atmosphere-aurora{opacity:.58}
+:root[data-theme=light] .nav-shell nav{background:#fffffff2;border-color:#48305f20;box-shadow:0 5px 20px #39244e10}
+:root[data-theme=light] .download-card,:root[data-theme=light] .feature,:root[data-theme=light] .studio-panel,:root[data-theme=light] .tv-band,:root[data-theme=light] .community{border-color:var(--line);box-shadow:0 4px 16px #39244e07}
+:root[data-theme=light] .download-card.recommended{border-color:var(--accent)}
+:root[data-theme=light] .btn.outline{background:#fff;border-color:var(--outline);color:var(--text)}
+:root[data-theme=light] .device-shot{box-shadow:0 9px 24px #3b275323}
+:root[data-theme=light] .hero-stage{mask-image:linear-gradient(#000 0%,#000 73%,#000b 85%,transparent 100%)}
+:root[data-theme=light] #studio::before,:root[data-theme=light] #screenshots::before,:root[data-theme=light] #tv::before{opacity:.65}
+:root[data-theme=light] .gallery-shell{border-color:var(--line)}
+:root[data-theme=light] .glass-preview,:root[data-theme=light] .cinema-stage{color:#fff}
+:root[data-theme=amoled]{--bg:#000;--surface:#0c0b10;--panel:#070609;--nav:#09080d;--text:#f8f5fc;--muted:#b6afc1;--line:#ffffff1d;--outline:#ffffff32;--shadow:transparent;--screen-border:#ffffff30;--atmosphere-top:#7146be3d;--atmosphere-side:#a7509b25;--atmosphere-cool:#4365ba2b;--atmosphere-grain:transparent;--atmosphere-alpha:.57;--gallery-glow:#8051ca22}
+:root[data-theme=amoled][data-accent=blue]{--atmosphere-top:#4477c83b;--atmosphere-side:#6573bb27;--atmosphere-cool:#3696ac25}
+:root[data-theme=amoled][data-accent=rose]{--atmosphere-top:#b146863b;--atmosphere-side:#b86f9327;--atmosphere-cool:#9564ba25}
+:root[data-theme=amoled][data-accent=green]{--atmosphere-top:#318b623b;--atmosphere-side:#63ac9927;--atmosphere-cool:#4c85bb25}
+:root[data-theme=amoled] .site-atmosphere{opacity:var(--atmosphere-alpha);mask-image:linear-gradient(#000 0%,#000 30%,#0007 61%,transparent 100%)}
+:root[data-theme=amoled] .atmosphere-aurora{animation:none;opacity:.52}
+:root[data-theme=amoled] .nav-shell nav{background:var(--nav);border-color:var(--line);box-shadow:none}
+:root[data-theme=amoled] .download-card,:root[data-theme=amoled] .feature,:root[data-theme=amoled] .studio-panel,:root[data-theme=amoled] .tv-band,:root[data-theme=amoled] .community{background:var(--surface);border-color:var(--line);box-shadow:none}
+:root[data-theme=amoled] .download-card.primary{background:radial-gradient(ellipse at 100% 0%,var(--gallery-glow),transparent 68%),var(--surface)}
+:root[data-theme=amoled] .download-card.recommended{border-color:var(--accent)}
+:root[data-theme=amoled] .btn.outline{background:#09080d;color:var(--text);border-color:var(--outline)}
+:root[data-theme=amoled] .hero-stage{mask-image:linear-gradient(#000 0%,#000 72%,transparent 100%)}
+:root[data-theme=amoled] .gallery-shell{background:radial-gradient(ellipse at 50% 0%,var(--gallery-tint),transparent 72%),var(--panel);border-color:var(--line)}
+:root[data-theme=amoled] #download::before,:root[data-theme=amoled] #features::before,:root[data-theme=amoled] #studio::before,:root[data-theme=amoled] #screenshots::before,:root[data-theme=amoled] #tv::before,:root[data-theme=amoled] #release-history::before,:root[data-theme=amoled] #faq::before{opacity:.28}
+:root[data-theme=amoled] .footer{background:#000}
+@media(max-width:720px){:root[data-theme=light] .site-atmosphere{opacity:.75}:root[data-theme=amoled] .site-atmosphere{opacity:.52}}
 </style></head><body>
 <div id="site-atmosphere" class="site-atmosphere" aria-hidden="true"><div class="atmosphere-base"></div><div class="atmosphere-aurora"></div><div class="atmosphere-texture"></div></div>
 <a class="skip-link" href="#main-content">Skip to content</a><div class="nav-shell"><nav class="wrap" aria-label="Main navigation"><a class="brand" href="#"><img src="/docs/assets/anilumos-logo.svg" alt="">AniLumos</a><div class="nav-links"><a href="#features">Features</a><a href="#screenshots">Screenshots</a><a href="#tv">TV</a><a href="#faq">FAQ</a><button type="button" id="accent-toggle" class="theme-toggle accent-toggle" aria-label="Change accent color" title="Change accent color"><span aria-hidden="true"></span></button><button type="button" id="theme-toggle" class="theme-toggle" aria-label="Change appearance" title="Change appearance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg></button><a class="btn nav-download" href="#download">Download <span aria-hidden="true">↓</span></a></div></nav></div>
