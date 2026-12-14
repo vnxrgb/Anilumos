@@ -81,7 +81,7 @@ PROFILE = r"who.s watching|^your name$|pick a picture|lock your profile|^skip fo
 
 def home_visible(root):
     return not contains(root, TOUR) and not contains(root, PROFILE) and (
-        contains(root, r"^Top\s*10\s+Trending(?: Anime)?$")
+        contains(root, r"^Top\s*10\s+Trending(?: Anime)?$|Spotlight\s*·|Featured")
         or (contains(root, r"^Watch now$") and contains(root, r"^Details$"))
     )
 
@@ -214,47 +214,109 @@ def main():
         record("Settings", "FAIL", "Settings target not reachable")
     if settings:
         record("Settings navigation", "OBSERVED", mode)
-    if not settings:
-        return
     if not EXTENDED:
         record("Additional tests", "NOT RUN", "This pass checks Home and Settings only")
         return
-        if reach(r"^Appearance$", "appearance", "background|theme"):
-            if reach(r"^Background$", "theme-picker"):
-                for theme in ["Light", "Dark", "AMOLED black"]:
-                    if contains(tree(), "^" + theme + "$"):
-                        reach("^" + theme + "$", "theme-" + theme.lower().replace(" ", "-"))
-                    else:
-                        record("Theme " + theme, "NOT VERIFIED", "Choice not visible")
-                key("BACK")
-    key("BACK")
-    if not home_visible(wait_tree(home_visible, attempts=2)):
-        record("Additional screenshots", "NOT RUN", "Could not return to verified Home")
+    extended_checks()
+
+def open_route(route):
+    adb("shell", "am", "start", "-W", "-n", COMPONENT, "--es",
+        "io.github.anilifecommunity.anilife.extra.ROUTE", route)
+    time.sleep(2)
+    return dismiss_tour(wait_tree(attempts=2))
+
+def tap_visible(root, target):
+    for n in root.iter("node"):
+        if not matches(n, target) or n.get("enabled") == "false":
+            continue
+        bounds = list(map(int, re.findall(r"\d+", n.get("bounds", ""))))
+        if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+            adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
+            time.sleep(.7)
+            return True
+    return False
+
+def find_and_open(target, scrolls=3):
+    # Screen coverage may use touch; remote coverage is recorded separately.
+    for i in range(scrolls + 1):
+        root = wait_tree(attempts=1)
+        if tap_visible(root, target):
+            return True
+        if i < scrolls:
+            key("DPAD_DOWN", .35)
+    return False
+
+def login_probe(service):
+    open_route("more")
+    target = r"Continue with " + service
+    if not find_and_open(target, 3):
+        record(service + " login", "NOT VERIFIED", "Sign-in button not reached")
         return
-    for i in range(3):
-        key("DPAD_DOWN", .8)
-        root = snapshot("home-down-%d" % (i+1), .5)
-        record("D-pad down %d" % (i+1), "OBSERVED", focus_label(root) or "focus unavailable in hierarchy")
-    if contains(root, "Top 10 Trending Anime"):
-        record("Ranked rail", "REVIEW", "Heading detected; inspect rank screenshots")
+    time.sleep(5)
+    root = snapshot("login-" + service.lower(), wait=0)
+    unavailable = contains(root, r"sign-in unavailable|missing the .*sign-in configuration")
+    web = any(n.get("class") == "android.webkit.WebView" for n in root.iter("node"))
+    if unavailable:
+        record(service + " login", "FAIL", "Missing OAuth configuration dialog")
+    elif web and alive() and foreground():
+        record(service + " login", "REVIEW", "OAuth web view opened; page and keyboard need visual review; no credentials used")
     else:
-        record("Ranked rail", "NOT VERIFIED", "No matching label in captured hierarchy")
-    # Open a focused anime card if one is present, otherwise do not invent a Details pass.
-    focused = [n for n in root.iter("node") if n.get("focused") == "true"]
-    if any(re.search("open|anime|episode", label(n), re.I) for n in focused):
-        key("DPAD_CENTER", 4)
-        details = snapshot("anime-details")
-        record("Details", "REVIEW", "Navigation attempted; inspect screenshot and hierarchy")
-        if contains(details, "Anime Journal"):
-            if reach("Anime Journal", "anime-journal", "journal|new note"):
-                key("BACK")
-        if contains(tree(), r"^Download$"):
-            if reach(r"^Download$", "download-picker", "download episodes"):
-                key("BACK")
+        record(service + " login", "NOT VERIFIED", "OAuth web view not confirmed")
+    key("BACK")
+
+def journal_probe():
+    open_route("more")
+    if not find_and_open(r"Anime Journal", 8):
+        snapshot("blocked-journal")
+        record("Journal", "NOT VERIFIED", "Journal entry was not reached")
+        return
+    root = snapshot("journal")
+    markers = contains(root, r"New note") and contains(root, r"Anime Journal")
+    nav_overlap = contains(root, r"^Schedule$") and contains(root, r"^Downloads$")
+    record("Journal modal", "PASS" if markers and not nav_overlap else "FAIL",
+           "Journal title and New note checked; parent navigation must not be exposed")
+    if markers and tap_visible(root, r"^New note$"):
+        editor = snapshot("journal-editor")
+        record("Journal editor", "PASS" if contains(editor, r"Anime title") and contains(editor, r"^Save$") else "FAIL",
+               "Editor and save action checked without creating account data")
         key("BACK")
-    else:
-        record("Details / Journal / Downloads", "NOT VERIFIED", "No identifiable focused anime card")
-    record("Playback / player / Wrapped / sign-in / pairing / themes", "NOT RUN", "Outside this Home and Settings pass; no automatic success claimed")
+    key("BACK")
+
+def theme_probe():
+    for theme in ("Light", "Dark", "AMOLED black"):
+        open_route("home")
+        open_route("settings")
+        if not find_and_open(r"^Appearance(?:\s|$)", 2):
+            record("Theme " + theme, "NOT VERIFIED", "Appearance not reached")
+            continue
+        if not find_and_open(r"^Background(?:\s|$)(?! image)", 5):
+            record("Theme " + theme, "NOT VERIFIED", "Background picker not reached")
+            continue
+        picker = wait_tree(attempts=2)
+        if not tap_visible(picker, r"^" + re.escape(theme) + r"(?:\s|$)"):
+            record("Theme " + theme, "NOT VERIFIED", "Requested theme not visible")
+            continue
+        key("BACK")
+        settings = snapshot("theme-setting-" + theme.lower().replace(" ", "-"), wait=0)
+        confirmed = contains(settings, re.escape(theme))
+        open_route("home")
+        home = snapshot("home-" + theme.lower().replace(" ", "-"))
+        record("Home " + theme, "REVIEW" if confirmed and home_visible(home) else "NOT VERIFIED",
+               "Check title, top navigation and backdrop visually; setting and Home markers checked")
+
+def extended_checks():
+    login_probe("AniList")
+    login_probe("MyAnimeList")
+    journal_probe()
+    theme_probe()
+    root = open_route("home")
+    before = focus_label(root)
+    key("DPAD_DOWN", .8)
+    after = snapshot("home-dpad-down")
+    label_after = focus_label(after)
+    record("Remote down", "PASS" if label_after and before != label_after else "NOT VERIFIED",
+           "Focus before: " + before + "; after: " + label_after)
+    record("QR pairing / Simkl / account sync", "NOT RUN", "Requires a separate device or authorized account; no credentials used")
 
 try:
     main()
