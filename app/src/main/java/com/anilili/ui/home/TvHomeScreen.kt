@@ -864,8 +864,8 @@ internal fun TvMediaCard(
         if (poster.shows(PosterElement.TITLE)) {
             Text(
                 media.title.preferred,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
+                color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (focused) FontWeight.Black else FontWeight.SemiBold,
                 fontSize = 15.sp,
                 // Two lines, and a fixed height so a one-line title does not pull the row's metadata
                 // up level with its neighbours' second line. Most titles that used to end in an

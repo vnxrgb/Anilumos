@@ -407,6 +407,39 @@ val FocusRimColor = Color.White.copy(alpha = .92f)
  */
 @Composable
 fun Modifier.focusHalo(focused: Boolean, shape: Shape, gap: Dp = FocusHaloGap): Modifier {
+    if (LocalAppDeviceProfile.current.isTv) {
+        // Keep the cursor inside the element: lazy rows and clipped parents can erase an
+        // external halo. Two opaque strokes remain readable on both light and dark artwork.
+        // Focus changes immediately, independent of the optional scale animation.
+        return drawWithCache {
+            val outer = 6.dp.toPx().coerceAtMost(minOf(size.width, size.height) / 3f)
+            val inner = outer * .45f
+            val inset = outer / 2f
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val rect = when (outline) {
+                is Outline.Rounded -> outline.roundRect.let { r ->
+                    fun CornerRadius.shrunk() = CornerRadius((x - inset).coerceAtLeast(0f), (y - inset).coerceAtLeast(0f))
+                    RoundRect(
+                        left = r.left + inset, top = r.top + inset,
+                        right = r.right - inset, bottom = r.bottom - inset,
+                        topLeftCornerRadius = r.topLeftCornerRadius.shrunk(),
+                        topRightCornerRadius = r.topRightCornerRadius.shrunk(),
+                        bottomRightCornerRadius = r.bottomRightCornerRadius.shrunk(),
+                        bottomLeftCornerRadius = r.bottomLeftCornerRadius.shrunk(),
+                    )
+                }
+                else -> RoundRect(outline.bounds.inflate(-inset))
+            }
+            val path = Path().apply { addRoundRect(rect) }
+            onDrawWithContent {
+                drawContent()
+                if (focused && outer > 0f) {
+                    drawPath(path, Color.Black, style = Stroke(width = outer))
+                    drawPath(path, Color.White, style = Stroke(width = inner))
+                }
+            }
+        }
+    }
     val lowCostTvEffects = LocalAppDeviceProfile.current.useLowCostTvEffects
     val progress = if (lowCostTvEffects) {
         if (focused) 1f else 0f
