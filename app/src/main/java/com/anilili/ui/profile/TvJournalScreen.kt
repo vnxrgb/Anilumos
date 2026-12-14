@@ -18,6 +18,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.anilili.data.journal.JournalEntry
 import com.anilili.data.journal.JournalStore
 import com.anilili.data.journal.journalTitle
+import com.anilili.ui.adaptive.TvSimulatorRemote
 import com.anilili.ui.adaptive.TvNativeTextField
 import com.anilili.ui.adaptive.focusHighlight
 
@@ -50,6 +51,7 @@ internal fun TvJournalScreen(animeId: Int? = null, animeTitle: String = "", artw
         onDismissRequest = ::closeEditor,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
+        Box(Modifier.fillMaxSize()) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -163,6 +165,8 @@ internal fun TvJournalScreen(animeId: Int? = null, animeTitle: String = "", artw
                     }
                 }
             }
+        }
+        TvSimulatorRemote()
         }
         LaunchedEffect(editing == null) {
             val target = if (editing == null) primaryFocus else backFocus
