@@ -2388,11 +2388,10 @@ fun SettingsScreen(
                         )
                     }
                 }
-                if (!device.isTv) {
-                    item(key = "Ambient video glow") {
+                item(key = "Ambient video glow") {
                         MidnightSettingSwitchRow(
                             title = "Ambient video glow",
-                            description = "Soft colours from the current video below the portrait player",
+                            description = if (device.isTv) "Video-reactive lighting in fitted picture margins on supported devices" else "Soft colours from the current video below the portrait player",
                             checked = playerAmbientGlow,
                             onCheckedChange = SettingsStore::setPlayerAmbientGlow,
                         )
@@ -2418,6 +2417,7 @@ fun SettingsScreen(
                                 increaseEnabled = playerAmbientGlow && playerAmbientIntensity < 1f,
                             )
                     }
+                if (!device.isTv) {
                     item(key = "Hold to change speed") {
                         MidnightSettingSwitchRow(
                             title = "Hold to change speed",
