@@ -1,0 +1,68 @@
+name: Archive retired development branches
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/archive-retired-branches.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archive-retired-branches
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+      - name: Verify exact retired heads, archive and delete
+        shell: bash
+        run: |
+          set -euo pipefail
+          branches=(feature/tv-polish feature/native-providers feature/wasm-sandbox)
+          shas=(edac1ced39e5fbe863edb4111db321195406a32d beaee3a6bfca72f74864fb80e42460dae961c4ad 88193de9842fba2a4b1a93f7ed4d10e201e19c79)
+          tags=(archive/tv-polish archive/native-providers archive/wasm-sandbox)
+          remote_sha() {
+            git ls-remote origin "$1" | cut -f1
+          }
+          # Preflight all refs. Never overwrite an existing archive or delete a changed branch.
+          for i in "${!branches[@]}"; do
+            branch="refs/heads/${branches[$i]}"
+            tag="refs/tags/${tags[$i]}"
+            expected="${shas[$i]}"
+            actual="$(remote_sha "$branch")"
+            archived="$(remote_sha "$tag")"
+            [[ -z "$archived" || "$archived" == "$expected" ]]
+            if [[ -z "$actual" ]]; then
+              [[ "$archived" == "$expected" ]]
+            else
+              [[ "$actual" == "$expected" ]]
+              git fetch --no-tags --depth=1 origin "$branch"
+              [[ "$(git rev-parse FETCH_HEAD)" == "$expected" ]]
+              git tag "${tags[$i]}" "$expected"
+            fi
+          done
+          # Publish and verify every archive before deleting any branch.
+          for i in "${!branches[@]}"; do
+            tag="refs/tags/${tags[$i]}"
+            if [[ -z "$(remote_sha "$tag")" ]]; then
+              git push origin "$tag:$tag"
+            fi
+            [[ "$(remote_sha "$tag")" == "${shas[$i]}" ]]
+          done
+          for i in "${!branches[@]}"; do
+            branch="refs/heads/${branches[$i]}"
+            tag="refs/tags/${tags[$i]}"
+            [[ "$(remote_sha "$tag")" == "${shas[$i]}" ]]
+            if [[ -n "$(remote_sha "$branch")" ]]; then
+              git push --force-with-lease="$branch:${shas[$i]}" origin ":$branch"
+            fi
+            [[ -z "$(remote_sha "$branch")" ]]
+            printf '%s archived as %s (%s) and branch removed\n' "${branches[$i]}" "${tags[$i]}" "${shas[$i]}" >> "$GITHUB_STEP_SUMMARY"
+          done
