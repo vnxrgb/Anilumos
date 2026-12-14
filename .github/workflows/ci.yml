@@ -98,6 +98,15 @@ jobs:
       - name: Lint and assemble debug APKs
         run: ./gradlew :app:${{ matrix.lint }} :app:${{ matrix.assemble }} --max-workers=2 --no-configuration-cache --console=plain
 
+      - name: Upload experimental debug APK
+        if: success() && github.ref == 'refs/heads/feature/universal-media'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: universal-media-${{ matrix.form }}-debug
+          path: app/build/outputs/apk/${{ matrix.form }}/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

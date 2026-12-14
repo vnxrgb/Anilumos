@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.emptyFlow
  */
 class OpenFilmTestSource : UniversalSource {
     override val id = "blender-open-film-test"
-    override val reviewedHosts = setOf("download.blender.org")
+    override val reviewedHosts = setOf("download.blender.org", "commondatastorage.googleapis.com")
     override fun supports(request: UniversalRequest) =
         request.title.kind == UniversalKind.MOVIE && request.title.tmdbId == 10378
 
@@ -22,6 +22,12 @@ class OpenFilmTestSource : UniversalSource {
                 uri = URI("https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4"),
                 format = UniversalFormat.MP4,
                 height = 1080,
+                attribution = "© 2008 Blender Foundation / www.bigbuckbunny.org — CC BY 3.0",
+                downloadsAllowed = false,
+            ),
+            UniversalStream(
+                uri = URI("https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"),
+                format = UniversalFormat.MP4,
                 attribution = "© 2008 Blender Foundation / www.bigbuckbunny.org — CC BY 3.0",
                 downloadsAllowed = false,
             )

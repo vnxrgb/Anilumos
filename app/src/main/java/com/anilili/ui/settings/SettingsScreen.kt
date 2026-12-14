@@ -334,6 +334,7 @@ private enum class SettingsPicker {
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     vm: ProfileViewModel = viewModel(),
+    onUniversalPreview: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
@@ -3543,6 +3544,15 @@ fun SettingsScreen(
             }
 
             settingsSection("about", openSectionId) {
+                if (BuildConfig.DEBUG && onUniversalPreview != null) {
+                    item(key = "universal-media-preview") {
+                        MidnightSettingRow(
+                            title = "Movies & TV series (experimental)",
+                            description = "Test the native catalog and open-film playback",
+                            onClick = { onUniversalPreview.invoke() },
+                        )
+                    }
+                }
                 item(key = "hidden-brand-version") {
                     Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("AniLumos", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable(indication = null, interactionSource = null) { HiddenSparks.secretTap("logo") }.padding(horizontal = 28.dp, vertical = 12.dp))

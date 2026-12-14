@@ -2113,9 +2113,16 @@ private fun AppNavHost(
                     )
                 }
             }
+            composable("universal-preview") {
+                if (BuildConfig.DEBUG) {
+                    TvTopNavigationInset {
+                        com.anilili.universal.UniversalPreviewScreen(onBack = { nav.popBackStack() })
+                    }
+                }
+            }
             composable(Routes.SETTINGS) {
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route SETTINGS content entered") }
-                TvTopNavigationInset { SettingsScreen() }
+                TvTopNavigationInset { SettingsScreen(onUniversalPreview = if (BuildConfig.DEBUG) ({ nav.navigate("universal-preview") }) else null) }
             }
 
             composable(

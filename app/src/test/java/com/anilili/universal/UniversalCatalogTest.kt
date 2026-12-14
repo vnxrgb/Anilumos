@@ -17,9 +17,9 @@ class UniversalCatalogTest {
         val engine = UniversalSourceEngine(listOf(OpenFilmTestSource()))
         val film = UniversalRequest(UniversalTitle(10378, UniversalKind.MOVIE, "Big Buck Bunny"))
         val events = engine.resolve(film).toList().filterIsInstance<UniversalEvent.Found>()
-        assertEquals(1, events.size)
-        assertEquals("download.blender.org", events.single().stream.uri.host)
-        assertFalse(events.single().stream.downloadsAllowed)
+        assertEquals(2, events.size)
+        assertEquals(setOf("download.blender.org", "commondatastorage.googleapis.com"), events.map { it.stream.uri.host }.toSet())
+        assertTrue(events.none { it.stream.downloadsAllowed })
         val tv = UniversalRequest(UniversalTitle(10378, UniversalKind.SERIES, "Unrelated series"), 1, 1)
         assertTrue(engine.resolve(tv).toList().filterIsInstance<UniversalEvent.Found>().isEmpty())
     }
