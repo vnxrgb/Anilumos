@@ -3,7 +3,6 @@
 package com.anilili.ui.home
 
 import com.anilili.ui.theme.appCanvasFade
-import com.anilili.ui.theme.hasAppBackdrop
 import com.anilili.ui.theme.appCanvas
 import com.anilili.ui.components.SeriesLogo
 import com.anilili.ui.components.ShrinkingTitle
@@ -16,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.indication
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -477,11 +475,12 @@ private fun TvHero(
             // starts 66dp down — but a parent's onFocusChanged still reports a focused descendant,
             // so it can be read here while the target keeps the geometry the focus search needs.
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
-            .indication(slideInteraction, LocalIndication.current),
+            .background(Color(0xFF101016)),
     ) {
         if (backdrop != null) {
             AsyncImage(model = backdrop, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        } else TvHeroArtwork(
+        } else CompositionLocalProvider(com.anilili.ui.theme.LocalAppBackdrop provides null) {
+            TvHeroArtwork(
             media = media,
             // matchParentSize, not fillMaxSize: the hero's height now follows its text, and a
             // child that fills the incoming constraints instead of the settled size left the
@@ -491,41 +490,30 @@ private fun TvHero(
             // than sliding its artwork under the clock and settings icons.
             posterTopPadding = 62,
             wideArtwork = backdrop,
-        )
-        // Faded into the page's own canvas, not black, so the Dark background meets the hero
-        // without a seam where the artwork ends.
-        // With a background picture the resting dim goes under the fades, on the artwork alone:
-        // over them it would darken the picture the slide fades into, and leave a hard edge where
-        // the slide ends and the undimmed picture below carries on. On the plain canvas it stays
-        // where it was, over everything, which black absorbs.
-        val dimUnderFades = hasAppBackdrop()
-        if (dim > 0f && dimUnderFades) {
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
+            )
         }
-        // With a background picture, both fade into the picture instead (see appCanvasFade).
-        // Solid behind the text, which ends about 43% across, and clear soon after: a landscape
-        // picture now starts about where the text ends (see heroPictureGeometry), and the old
-        // stops — still 55% dark at 60% across — shaded the left third of it.
+        // Spotlight text and artwork have a dedicated dark surface in every theme.
+        // Never use appCanvasFade here: its mask replaces black with the custom wallpaper.
         Box(
-            Modifier.matchParentSize().appCanvasFade { canvas ->
+            Modifier.matchParentSize().background(
                 Brush.horizontalGradient(
-                    0f to Color.Black.copy(.94f),
-                    .40f to Color.Black.copy(.76f),
-                    .55f to Color.Black.copy(.32f),
-                    .75f to Color.Black.copy(.06f),
-                    1f to Color.Transparent,
-                )
-            },
+                    0f to Color.Black.copy(.96f),
+                    .40f to Color.Black.copy(.80f),
+                    .58f to Color.Black.copy(.32f),
+                    .80f to Color.Transparent,
+                ),
+            ),
         )
         Box(
-            Modifier.matchParentSize().appCanvasFade { canvas ->
+            Modifier.matchParentSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(.24f),
-                    .58f to Color.Transparent,
-                    .86f to Color.Black.copy(.42f),
-                    1f to canvas,
-                )
-            },
+                    0f to Color.Black.copy(.78f),
+                    .24f to Color.Black.copy(.16f),
+                    .48f to Color.Transparent,
+                    .85f to Color.Black.copy(.44f),
+                    1f to Color(0xFF101016),
+                ),
+            ),
         )
         Box(
             Modifier
@@ -541,7 +529,7 @@ private fun TvHero(
         // Over the picture and its gradients, under the text: the featured title is worth reading
         // whether or not it holds focus, and a slide whose own name had dimmed with it would look
         // like a loading state rather than like something focus had left.
-        if (dim > 0f && !dimUnderFades) {
+        if (dim > 0f) {
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
         }
 
@@ -661,7 +649,7 @@ private fun TvHero(
                 if (pageCount > 1) {
                     Text(
                         "· Left and Right to browse",
-                        color = Color.White.copy(.42f),
+                        color = Color.White.copy(.82f),
                         fontSize = 12.sp,
                     )
                 }
