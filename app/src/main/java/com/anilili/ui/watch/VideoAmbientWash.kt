@@ -85,7 +85,7 @@ internal fun NativeVideoAmbientSampler(
     onPalette: (VideoAmbientPalette) -> Unit,
 ) {
     val device = com.anilili.ui.adaptive.LocalAppDeviceProfile.current
-    val sampleInterval = if (device.isTv) 250L else 125L
+    val sampleInterval = if (device.useLowCostTvEffects) 750L else if (device.isTv) 250L else 125L
     val currentCallback by rememberUpdatedState(onPalette)
     val context = LocalContext.current
     // Hardware capability does not change while this composable is mounted.
@@ -94,7 +94,7 @@ internal fun NativeVideoAmbientSampler(
             as? ActivityManager)?.isLowRamDevice == true
     }
     LaunchedEffect(playerView, active, lowMemoryDevice, sampleInterval, device.useLowCostTvEffects) {
-        if (!active || lowMemoryDevice || device.useLowCostTvEffects || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
+        if (!active || (lowMemoryDevice && !device.isTv) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
         val surface = playerView?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
         val handler = Handler(Looper.getMainLooper())
         val spatialRenderer = MorpheAmbientRenderer()
@@ -527,7 +527,7 @@ internal fun WindowedFitAmbient(
     intensity: Float,
     modifier: Modifier = Modifier,
 ) {
-    val base = MaterialTheme.colorScheme.background
+    val base = if (com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv) Color.Black else MaterialTheme.colorScheme.background
     val lightPage = base.luminance() > .5f
     // Animate three independent edge regions instead of a single averaged sidebar color.
     val edges = listOf(palette.leftEdge, palette.rightEdge, palette.topEdge, palette.bottomEdge)
