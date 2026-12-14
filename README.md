@@ -9,20 +9,20 @@
 </div>
 
 <p align="center">
+  <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Download mobile stable" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&amp;label=Mobile%20Stable"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta"><img alt="Download Android TV beta" src="https://img.shields.io/badge/TV%20Beta-v1.0.0-8B5CF6?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&amp;label=Downloads"></a>
   <a href="https://github.com/vnxrgb/Anilumos/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vnxrgb/Anilumos?style=for-the-badge"></a>
 </p>
 
-## Downloads
-
-**Mobile & tablet · Stable**  
-[Download APK](https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk) · Android 8.0 or newer
-
-**Android TV & Fire TV · Beta**  
-[Download APK](https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta) · Compatible ARM-based TV devices
-
-<p>
-  <a href="https://rookieenough.github.io/Orion-Data/app/?id=anilumos"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="48"></a>
+<p align="center">
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=anilumos"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60"></a>
 </p>
+
+<p align="center"><sub>Select your edition above to download.</sub></p>
 
 ## AniLumos TV
 
@@ -155,7 +155,10 @@ Mobile and tablet screenshots — from cinematic anime playback to manga discove
 
 ## Compatibility
 
-Mobile requires Android 8.0 (API 26) or newer. The TV APK has a configured minimum of Android 6.0 (API 23); compatibility with older TV models and Fire OS versions is not guaranteed. See the [platform compatibility guide](docs/development/COMPATIBILITY.md).
+- **Mobile & tablet:** Android 8.0 or newer.
+- **Android TV & Fire TV:** Compatible ARM-based devices. The configured minimum is Android 6.0 (API 23), not a guarantee of support for every older model.
+
+See the [platform compatibility guide](docs/development/COMPATIBILITY.md) for details.
 
 Install only the APK intended for your device. Both editions use `com.anilumos.app` but have independent release versions and update tracks.
 
