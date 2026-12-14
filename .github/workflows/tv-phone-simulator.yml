@@ -1,0 +1,61 @@
+name: TV phone simulator
+on:
+  push:
+    branches: [feature/tv-compat-current]
+    paths:
+      - '.github/workflows/tv-phone-simulator.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tv-phone-simulator
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release
+    env:
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+      ANILIST_CLIENT_ID: ${{ vars.ANILIST_CLIENT_ID }}
+      MAL_CLIENT_ID: ${{ vars.MAL_CLIENT_ID }}
+      MAL_REDIRECT_URI: ${{ vars.MAL_REDIRECT_URI }}
+      SIMKL_CLIENT_ID: ${{ vars.SIMKL_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Check public OAuth configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANILIST_CLIENT_ID MAL_CLIENT_ID MAL_REDIRECT_URI SIMKL_CLIENT_ID; do
+            test -n "${!name:-}" || { echo "::error::Missing $name"; exit 1; }
+          done
+      - name: Build isolated universal debug APK
+        run: ./gradlew :app:assembleTvDebug -PtvPhoneSimulator=true --max-workers=2 --no-configuration-cache --console=plain
+      - name: Verify simulator identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/tv/debug/Anilumos-debug_tv.apk
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "$apk"
+          badging=$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk")
+          grep -Fq "name='com.anilumos.app.tvsimulator'" <<< "$badging"
+          grep -Fq "application-label:'AniLumos TV Simulator'" <<< "$badging"
+          mkdir -p dist
+          cp "$apk" dist/AniLumos-TV-Simulator.apk
+      - name: Upload simulator APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: AniLumos-TV-Simulator
+          path: dist/AniLumos-TV-Simulator.apk
+          if-no-files-found: error
+          retention-days: 14
