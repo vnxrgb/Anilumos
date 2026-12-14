@@ -39,7 +39,7 @@ internal fun rememberOfflineEntries(store: MangaOfflineStore): State<List<Offlin
 }
 
 private fun OfflineChapter.label(): String = when (state) {
-    OfflineState.QUEUED -> "Queued"
+    OfflineState.QUEUED -> error.ifBlank { "Queued" }
     OfflineState.DOWNLOADING -> "Downloading · $done/$total pages"
     OfflineState.PAUSED -> "Paused · $done/$total pages"
     OfflineState.FAILED -> error.ifBlank { "Failed · Retry" }
@@ -77,7 +77,7 @@ internal fun MangaOfflineLibrary(store: MangaOfflineStore, onBrowse: () -> Unit,
     var sort by remember { mutableStateOf("Title") }
     var settings by remember { mutableStateOf(false) }
     var wifi by remember(store) { mutableStateOf(store.wifiOnly()) }
-    var autoNext by remember(store) { mutableStateOf(store.autoNext()) }
+    val smart by remember(store) { store.observeSmartOptions() }.collectAsState(initial = store.smartOptions())
     var delete by remember { mutableStateOf<List<OfflineChapter>?>(null) }
     val running = entries.filter { it.state == OfflineState.QUEUED || it.state == OfflineState.DOWNLOADING }
     val paused = entries.filter { it.state == OfflineState.PAUSED }
@@ -109,7 +109,8 @@ internal fun MangaOfflineLibrary(store: MangaOfflineStore, onBrowse: () -> Unit,
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(size(entries) + " used · " + Formatter.formatFileSize(context, DownloadStorage.freeBytes(context)) + " available")
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Wi-Fi only", Modifier.weight(1f)); Switch(wifi, { wifi = it; store.setWifiOnly(it) }) }
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Smart download next chapter", Modifier.weight(1f)); Switch(autoNext, { autoNext = it; store.setAutoNext(it) }) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Manga Smart Downloads", Modifier.weight(1f)); Switch(smart.enabled, { store.setSmartOptions(smart.copy(enabled = it)) }) }
+            Text("More controls in Settings → Downloads", style = MaterialTheme.typography.labelMedium)
             TextButton(onClick = { settings = false; delete = entries }, enabled = entries.isNotEmpty()) { Text("Remove all downloads", color = MaterialTheme.colorScheme.error) }
         } }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
     Scaffold(modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -135,6 +136,14 @@ internal fun MangaOfflineLibrary(store: MangaOfflineStore, onBrowse: () -> Unit,
                         Text(row.label() + " · " + size(listOf(row)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (row.state != OfflineState.COMPLETE && row.total > 0) LinearProgressIndicator(progress = { (row.done.toFloat() / row.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         if (row.state == OfflineState.COMPLETE) Text("${row.total} pages", style = MaterialTheme.typography.labelSmall)
+                        if (row.automatic) Text("Smart Download", style = MaterialTheme.typography.labelSmall)
+                        store.smartStatus(row.key)?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                        if (row.state == OfflineState.COMPLETE) {
+                            var kept by remember(row.key) { mutableStateOf(store.protected(row.key)) }
+                            TextButton(onClick = { kept = !kept; store.setProtected(row.key, kept) }) {
+                                Text(if (kept) "Protected · allow replacement" else "Keep chapter")
+                            }
+                        }
                     }
                     OfflineChapterAction(row.manga, row.chapter(), store, row, wifi)
                     IconButton(onClick = { delete = listOf(row) }) { Icon(Icons.Default.DeleteOutline, "Remove chapter") }

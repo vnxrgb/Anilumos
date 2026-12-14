@@ -1,9 +1,9 @@
 # Data, integrations and releases
 
-[Documentation home](README.md) · [Architecture](TECHNICAL_GUIDE.md)
+[Documentation home](../README.md) · [Architecture](TECHNICAL_GUIDE.md)
 
 > [!NOTE]
-> **Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). This guide documents inspected source, not fresh device-test results. Original contributions owned by vnxrgb are offered under [GPLv3 only](../LICENSE-ANILUMOS); earlier MIT grants and inherited and third-party terms remain valid. See [copyright and licensing](COPYRIGHT.md).
+> **Source baseline:** [`6ebaead`](https://github.com/vnxrgb/Anilumos/tree/6ebaead4093a31b76a40bef0718827ca8b48167b). This guide documents inspected source, not fresh device-test results. Original contributions owned by vnxrgb are offered under [GPLv3 only](../../LICENSE-ANILUMOS); earlier MIT grants and inherited and third-party terms remain valid. See [copyright and licensing](../COPYRIGHT.md).
 
 
 ## Contents
@@ -19,7 +19,7 @@
 
 AppGraph initializes the shared HTTP client, serialization, metadata cache and repository dependencies. MiruroRepository orchestrates metadata and existing playback sources. The bounded AppCache uses memory plus disk files for re-derivable public metadata, freshness/expiry checks, optional stale handling and batch writes. This is distinct from persistent viewing history and user-authored data. EpisodeMetadata supports merging primary and fallback rows and alignment to seasons; source responses cannot be assumed to map directly to a particular season.
 
-**Code:** [AppGraph.kt](../app/src/main/java/com/anilili/data/AppGraph.kt) · [MiruroRepository.kt](../app/src/main/java/com/anilili/data/MiruroRepository.kt) · [AppCache.kt](../app/src/main/java/com/anilili/data/cache/AppCache.kt) · [EpisodeMetadata.kt](../app/src/main/java/com/anilili/data/model/EpisodeMetadata.kt).
+**Code:** [AppGraph.kt](../../app/src/main/java/com/anilili/data/AppGraph.kt) · [MiruroRepository.kt](../../app/src/main/java/com/anilili/data/MiruroRepository.kt) · [AppCache.kt](../../app/src/main/java/com/anilili/data/cache/AppCache.kt) · [EpisodeMetadata.kt](../../app/src/main/java/com/anilili/data/model/EpisodeMetadata.kt).
 
 ## Community metadata integrations
 
@@ -31,9 +31,9 @@ AppGraph initializes the shared HTTP client, serialization, metadata cache and r
 | IntroDB | Additional segment timestamps, subject to mapping and coverage. |
 | Tenrai | Community recommendations and episode flags; parser maps explicit recap/filler flags only; false flags do not establish canon or mixed status. Recommendation entries use MAL IDs, exclude the seed, rank by votes and deduplicate, up to 24 IDs in the inspected parser. |
 | FillerLists / AniFillerPedia | Explicit episode classifications; data terms and attribution remain applicable. |
-| Curated watch-order data | Community routes and optional steps; see [feature guide](FEATURE_IMPLEMENTATIONS.md#franchise-watch-order). |
+| Curated watch-order data | Community routes and optional steps; see [feature guide](../features/FEATURE_IMPLEMENTATIONS.md#franchise-watch-order). |
 
-**Code:** [AniSkipClient.kt](../app/src/main/java/com/anilili/data/remote/AniSkipClient.kt) · [TenraiParsing.kt](../app/src/main/java/com/anilili/data/remote/TenraiParsing.kt) · [MetadataDiagnostics.kt](../app/src/main/java/com/anilili/data/MetadataDiagnostics.kt) · [EpisodeMetadata.kt](../app/src/main/java/com/anilili/data/model/EpisodeMetadata.kt).
+**Code:** [AniSkipClient.kt](../../app/src/main/java/com/anilili/data/remote/AniSkipClient.kt) · [TenraiParsing.kt](../../app/src/main/java/com/anilili/data/remote/TenraiParsing.kt) · [MetadataDiagnostics.kt](../../app/src/main/java/com/anilili/data/MetadataDiagnostics.kt) · [EpisodeMetadata.kt](../../app/src/main/java/com/anilili/data/model/EpisodeMetadata.kt).
 
 Diagnostics records playback context and runs independent read-only metadata probes with HTTP disk cache disabled, differentiating missing mapping, unavailable data and service errors. MetadataRefresh offers a separate refresh workflow with progress, network cache bypass, file validation and metadata cache clearing. It is not a reset of a user's journal. Respect provider terms, request limits and explicit classifications. See the README's source links and [diagnostics documentation](DIAGNOSTICS.md).
 
@@ -43,12 +43,12 @@ The fork retains the upstream account integrations, library, playback, subtitles
 
 | Subsystem | Start reading |
 | --- | --- |
-| Accounts and profile | [ProfileViewModel.kt](../app/src/main/java/com/anilili/ui/profile/ProfileViewModel.kt) · [AccountSheet.kt](../app/src/main/java/com/anilili/ui/profile/AccountSheet.kt) · [Profiles.kt](../app/src/main/java/com/anilili/data/profiles/Profiles.kt) |
-| History and library | [LibraryStore.kt](../app/src/main/java/com/anilili/data/library/LibraryStore.kt) · [ContinueWatchingVisibility.kt](../app/src/main/java/com/anilili/data/library/ContinueWatchingVisibility.kt) |
-| Playback | [WatchViewModel.kt](../app/src/main/java/com/anilili/ui/watch/WatchViewModel.kt) · [WatchScreen.kt](../app/src/main/java/com/anilili/ui/watch/WatchScreen.kt) |
-| Downloads/offline | [EpisodeDownloads.kt](../app/src/main/java/com/anilili/playback/EpisodeDownloads.kt) · [EpisodeDownloadService.kt](../app/src/main/java/com/anilili/playback/EpisodeDownloadService.kt) · [DownloadsScreen.kt](../app/src/main/java/com/anilili/ui/downloads/DownloadsScreen.kt) · [DownloadedEpisodeScreen.kt](../app/src/main/java/com/anilili/ui/watch/DownloadedEpisodeScreen.kt) |
-| Schedule | [ScheduleViewModel.kt](../app/src/main/java/com/anilili/ui/schedule/ScheduleViewModel.kt) · [ScheduleScreen.kt](../app/src/main/java/com/anilili/ui/schedule/ScheduleScreen.kt) |
-| Pairing | [PairingHandshake.kt](../app/src/main/java/com/anilili/data/pairing/PairingHandshake.kt) · [PairingTransport.kt](../app/src/main/java/com/anilili/data/pairing/PairingTransport.kt) · [PhonePairingViewModel.kt](../app/src/main/java/com/anilili/ui/pairing/PhonePairingViewModel.kt) and [protocol](TV_PAIRING_PROTOCOL.md) |
+| Accounts and profile | [ProfileViewModel.kt](../../app/src/main/java/com/anilili/ui/profile/ProfileViewModel.kt) · [AccountSheet.kt](../../app/src/main/java/com/anilili/ui/profile/AccountSheet.kt) · [Profiles.kt](../../app/src/main/java/com/anilili/data/profiles/Profiles.kt) |
+| History and library | [LibraryStore.kt](../../app/src/main/java/com/anilili/data/library/LibraryStore.kt) · [ContinueWatchingVisibility.kt](../../app/src/main/java/com/anilili/data/library/ContinueWatchingVisibility.kt) |
+| Playback | [WatchViewModel.kt](../../app/src/main/java/com/anilili/ui/watch/WatchViewModel.kt) · [WatchScreen.kt](../../app/src/main/java/com/anilili/ui/watch/WatchScreen.kt) |
+| Downloads/offline | [EpisodeDownloads.kt](../../app/src/main/java/com/anilili/playback/EpisodeDownloads.kt) · [EpisodeDownloadService.kt](../../app/src/main/java/com/anilili/playback/EpisodeDownloadService.kt) · [DownloadsScreen.kt](../../app/src/main/java/com/anilili/ui/downloads/DownloadsScreen.kt) · [DownloadedEpisodeScreen.kt](../../app/src/main/java/com/anilili/ui/watch/DownloadedEpisodeScreen.kt) |
+| Schedule | [ScheduleViewModel.kt](../../app/src/main/java/com/anilili/ui/schedule/ScheduleViewModel.kt) · [ScheduleScreen.kt](../../app/src/main/java/com/anilili/ui/schedule/ScheduleScreen.kt) |
+| Pairing | [PairingHandshake.kt](../../app/src/main/java/com/anilili/data/pairing/PairingHandshake.kt) · [PairingTransport.kt](../../app/src/main/java/com/anilili/data/pairing/PairingTransport.kt) · [PhonePairingViewModel.kt](../../app/src/main/java/com/anilili/ui/pairing/PhonePairingViewModel.kt) and [protocol](../reference/TV_PAIRING_PROTOCOL.md) |
 
 Provider architecture and upstream review process are documented in [UPSTREAM_PROVIDER_SYNC.md](UPSTREAM_PROVIDER_SYNC.md). AniLumos does not claim ownership of third-party media or an unrestricted right to access or redistribute it.
 
@@ -56,9 +56,9 @@ Provider architecture and upstream review process are documented in [UPSTREAM_PR
 
 The AniLumos-specific GithubUpdateSource points at this repository's releases API. It filters drafts and incompatible prereleases, parses version tags and selects the expected mobile or TV APK asset name. UpdateManager downloads into cache, checks the published SHA-256 and candidate package/version/signing certificate, and uses Android's install permission/installer flow. It does not silently replace the installed application. Mobile package identity is com.anilumos.app.
 
-**Code:** [GithubUpdateSource.kt](../app/src/main/java/com/anilili/data/update/GithubUpdateSource.kt) · [UpdateManager.kt](../app/src/main/java/com/anilili/data/update/UpdateManager.kt) · [UpdateDialog.kt](../app/src/main/java/com/anilili/ui/settings/UpdateDialog.kt).
+**Code:** [GithubUpdateSource.kt](../../app/src/main/java/com/anilili/data/update/GithubUpdateSource.kt) · [UpdateManager.kt](../../app/src/main/java/com/anilili/data/update/UpdateManager.kt) · [UpdateDialog.kt](../../app/src/main/java/com/anilili/ui/settings/UpdateDialog.kt).
 
-See [update source tests](../app/src/test/java/com/anilili/data/update/GithubUpdateSourceTest.kt), [update manager tests](../app/src/test/java/com/anilili/data/update/UpdateManagerTest.kt), [release runbook](release/runbook.md) and [configuration](CONFIGURATION.md). Signing secrets belong in protected release configuration, never documentation.
+See [update source tests](../../app/src/test/java/com/anilili/data/update/GithubUpdateSourceTest.kt), [update manager tests](../../app/src/test/java/com/anilili/data/update/UpdateManagerTest.kt), [release runbook](../release/runbook.md) and [configuration](CONFIGURATION.md). Signing secrets belong in protected release configuration, never documentation.
 
 ## Distribution references
 
@@ -78,4 +78,4 @@ Source inspection and CI do not certify external service availability.
 
 ---
 
-[Back to documentation](README.md)
+[Back to documentation](../README.md)

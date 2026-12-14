@@ -48,7 +48,7 @@ import java.util.zip.ZipOutputStream
 /** Local-first, structured diagnostics for sideloaded phones and Android/Fire TV devices. */
 object DiagnosticsLog {
     private const val LOG_DIR = "diagnostics"
-    private const val SHARE_FILE_PREFIX = "Anilife-diagnostics"
+    private const val SHARE_FILE_PREFIX = "Anilumos-diagnostics"
     private const val CACHED_REPORT_MAX_AGE_MS = 24L * 60 * 60 * 1_000
     private const val EVENT_FILE_BYTES = 1_000_000L
     private const val MAX_EXIT_TRACE_BYTES = 1_500_000L
@@ -800,7 +800,7 @@ object DiagnosticsLog {
         eventCount: Int,
         work: String,
     ): String = buildString {
-        appendLine("Anilife diagnostics")
+        appendLine("AniLumos diagnostics")
         appendLine("Generated: ${manifest.generatedUtc}")
         appendLine("App: ${manifest.appVersion} (${manifest.versionCode}) ${manifest.buildType}")
         appendLine("Build: ${manifest.buildSha}")
@@ -917,7 +917,7 @@ object DiagnosticsLog {
         directory.listFiles()
             .orEmpty()
             .filter { file ->
-                file.isFile && file.name.startsWith(SHARE_FILE_PREFIX) && file.lastModified() < cutoff
+                file.isFile && (file.name.startsWith(SHARE_FILE_PREFIX) || file.name.startsWith("Anilife-diagnostics")) && file.lastModified() < cutoff
             }
             .forEach { file -> runCatching { file.delete() } }
     }

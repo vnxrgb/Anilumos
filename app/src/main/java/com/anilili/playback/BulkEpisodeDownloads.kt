@@ -101,6 +101,7 @@ private data class PendingDownload(
      */
     val beforeEnqueue: (() -> Unit)? = null,
     val onOutcome: ((EpisodeQueueOutcome) -> Unit)? = null,
+    val automaticNext: Boolean = false,
 ) {
     val downloadId: String
         get() = EpisodeDownloads.idFor(anilistId, category.api, episode.displayNumber)
@@ -199,6 +200,7 @@ object BulkEpisodeDownloads {
         catalog: EpisodesResult,
         quality: DownloadQuality,
         hardSubsOnly: Boolean = false,
+        automaticNext: Boolean = false,
         onOutcome: (EpisodeQueueOutcome) -> Unit = {},
     ) {
         appContext = context.applicationContext
@@ -215,6 +217,7 @@ object BulkEpisodeDownloads {
             countsTowardBatch = false,
             hardSubsOnly = hardSubsOnly,
             onOutcome = onOutcome,
+            automaticNext = automaticNext,
         )
         if (item.downloadId in _pendingIds.value) return
         push(listOf(item), replace = false)
@@ -308,9 +311,10 @@ object BulkEpisodeDownloads {
                 hardSubsOnly = metadata.hardSubsOnly,
                 excludedProviders = excludedProviders,
                 freshResolves = freshResolves,
+                automaticNext = metadata.automaticNext,
                 // The dead cache is only worth losing once a replacement stream is in hand; the
                 // removal also clears the guard [EpisodeDownloads] holds over this download.
-                beforeEnqueue = { EpisodeDownloads.remove(app, downloadId) },
+                beforeEnqueue = { EpisodeDownloads.remove(app, downloadId, manual = false) },
                 // Anything other than a fresh download leaves the old one where it is, so the
                 // guard has to come off or the viewer's own Retry could never switch source again.
                 onOutcome = { outcome ->
@@ -529,6 +533,7 @@ object BulkEpisodeDownloads {
 
     /** Resolves one episode and hands it to the downloader. Returns false if nothing was playable. */
     private suspend fun queueOne(context: Context, item: PendingDownload): Boolean {
+        if (item.automaticNext && (SmartNextDownloads.isManuallyRemoved(context, item.downloadId) || !SmartNextDownloads.allowed(context))) return false
         val excludedProviders = item.excludedProviders.toMutableSet()
         var attempts = 0
         // Read before enqueueing, because afterwards there is no telling the two apart: an episode
@@ -541,12 +546,13 @@ object BulkEpisodeDownloads {
             attempts++
             val download = resolveDownloadable(context, item, excludedProviders) ?: return false
 
+            if (item.automaticNext && (SmartNextDownloads.isManuallyRemoved(context, item.downloadId) || !SmartNextDownloads.allowed(context))) return false
             if (!replaced) {
                 replaced = true
                 item.beforeEnqueue?.invoke()
             }
             if (awaitEnqueue(context, download, item.quality)) {
-                requestDeviceCopy(context, item.downloadId, alreadyHeld)
+                if (!item.automaticNext) requestDeviceCopy(context, item.downloadId, alreadyHeld)
                 return true
             }
 
@@ -561,7 +567,7 @@ object BulkEpisodeDownloads {
      * Asks for the Downloads-folder MP4 whenever the viewer's chosen destination calls for one.
      *
      * The queue behind the anime page reached this point doing nothing at all, so the same episode
-     * came out as an MP4 in `Downloads/Anilife` when downloaded from the player and as cache
+     * came out as an MP4 in `Downloads/Anilumos` when downloaded from the player and as cache
      * segments only the app can read when downloaded from its own title page — same button, same
      * setting, different result, and nothing on screen to say which one you were getting. The
      * destination is a preference about where downloads go, not about which screen started them.
@@ -610,6 +616,7 @@ object BulkEpisodeDownloads {
                 episodes = item.catalog,
                 excludedProviders = currentExcluded,
                 excludedSources = excludedSources,
+                allowInteractiveChallenges = !item.automaticNext,
             )
             val resolved = resolution.resolved ?: run {
                 passedOver.firstOrNull()?.let { held ->
@@ -681,6 +688,7 @@ object BulkEpisodeDownloads {
                     // Only a fresh resolve that landed on the server it was asked of counts; a walk
                     // that moved on to another server starts that one's allowance from nothing.
                     freshResolves = if (resolved.provider == item.preferredProvider) item.freshResolves else 0,
+                    automaticNext = item.automaticNext,
                 )
                 val download = ResolvedDownload(stream, metadata)
                 if (!item.matchQuality) return download

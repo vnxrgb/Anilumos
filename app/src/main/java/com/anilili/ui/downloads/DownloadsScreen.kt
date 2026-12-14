@@ -936,11 +936,14 @@ private fun EpisodeRow(
     val download = episode.download
     val metadata = episode.metadata
     val context = LocalContext.current
+    val protectedIds by com.anilili.playback.SmartNextDownloads.protected.collectAsState()
+    val smartStatus by com.anilili.playback.SmartNextDownloads.status.collectAsState()
+    LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
     // The same watched rule every other episode picker uses, so an episode watched offline reads
     // as watched here, on the detail screen and in the library without any of them disagreeing.
     val episodeNumber = metadata.episodeNumber.trim().toDoubleOrNull()
     val watchedFraction = episodeNumber?.let { episodeWatchFraction(historyEntry, it) } ?: 0f
-    val isWatched = watchedFraction >= 0.999f
+    val isWatched = episode.isPlayable && watchedFraction >= 0.999f
     val resumeMs = episodeNumber
         ?.let { historyEntry?.resumeFor(it) }
         ?.positionMs
@@ -1083,6 +1086,8 @@ private fun EpisodeRow(
                             episode.exported?.uri?.let(Uri::parse),
                         ),
                         download?.offlineSubtitleStatusLabel,
+                        if (download?.metadata?.automaticNext == true) "Smart Download" else null,
+                        smartStatus[episode.id],
                         // A transfer still running names its total when the source published one,
                         // so the row says how much of the episode is left rather than only how
                         // much has arrived. Everything else — finished, exported, MP4-only — is
@@ -1153,6 +1158,16 @@ private fun EpisodeRow(
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (download?.isComplete == true && !LocalAppDeviceProfile.current.isTv) {
+                        val kept = episode.id in protectedIds
+                        DropdownMenuItem(
+                            text = { Text(if (kept) "Allow smart replacement" else "Keep this episode") },
+                            onClick = {
+                                menuOpen = false
+                                com.anilili.playback.SmartNextDownloads.setProtected(context, episode.id, !kept)
+                            },
+                        )
+                    }
                     if (canExport) {
                         DropdownMenuItem(
                             text = { Text("Save as MP4") },
@@ -1344,7 +1359,9 @@ internal fun selectionSummary(selected: List<OfflineEpisode>): String {
 
 private fun downloadsSummary(openSeries: OfflineSeries?, all: List<OfflineSeries>): String = when {
     openSeries != null -> buildString {
-        append(episodeCountLabel(openSeries.playableCount))
+        append("${openSeries.playableCount} ready")
+        val pending = openSeries.episodes.size - openSeries.playableCount
+        if (pending > 0) append(" · $pending not ready")
         if (openSeries.totalBytes > 0) append(" · ${formatDownloadBytes(openSeries.totalBytes)}")
     }
     all.isEmpty() -> ""
@@ -1385,6 +1402,7 @@ internal fun EpisodeDownload.stateLabel(storageIsFull: Boolean = false): String 
         // continue", and retrying is precisely what cannot work until space is freed.
         if (storageIsFull) AnililiError.DOWNLOAD_OUT_OF_STORAGE.asFailure().rowLabel()
         else if (stalled) AnililiError.DOWNLOAD_STALLED.asFailure().rowLabel()
+        else if (stopReason == EpisodeDownloads.AUTOMATIC_POLICY_STOP_REASON) "Waiting for Smart Downloads conditions"
         else "Paused"
     EpisodeDownloadState.RESTARTING -> "Restarting"
     EpisodeDownloadState.COMPLETED -> "Available offline"

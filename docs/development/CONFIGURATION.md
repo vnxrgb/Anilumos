@@ -1,6 +1,6 @@
 # Developer configuration
 
-[Documentation home](README.md)
+[Documentation home](../README.md)
 
 AniLumos debug builds work without external service configuration. Optional integrations read public
 identifiers from the ignored `.env.infrastructure.local` file, Gradle properties, or environment
@@ -30,11 +30,11 @@ Android application.
 ## Release configuration
 
 Release builds use the protected GitHub `release` environment. Pull-request workflows cannot read
-that environment. Keep the existing APK signing identity and verify it in the stable workflow. See the [AniLumos release runbook](release/runbook.md). Legacy upstream publication procedures are not the current stable channel.
+that environment. Keep the existing APK signing identity and verify it in the stable workflow. See the [AniLumos release runbook](../release/runbook.md). Legacy upstream publication procedures are not the current stable channel.
 
-See [Ownership and external dependencies](OWNERSHIP.md) for the redacted service, authority and
+See [Ownership and external dependencies](../legal/OWNERSHIP.md) for the redacted service, authority and
 exported-component map.
 
 ---
 
-[Back to documentation](README.md)
+[Back to documentation](../README.md)

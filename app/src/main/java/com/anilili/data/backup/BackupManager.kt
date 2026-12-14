@@ -222,7 +222,7 @@ object BackupManager {
         .listFiles { file -> file.isFile && file.name.endsWith(".json") }
         ?.maxByOrNull(File::lastModified)
 
-    /** `Anilili-backup-20260823.json`, then `-2`, `-3`… so today's second backup keeps the first. */
+    /** `Anilumos-backup-20260823.json`, then `-2`, `-3`… so today's second backup keeps the first. */
     private fun uniqueFile(directory: File, name: String): File {
         val file = File(directory, name)
         if (!file.exists()) return file

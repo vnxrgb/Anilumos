@@ -3,7 +3,7 @@
 
   # AniLumos
 
-  An anime, manga, manhwa and manhua app for Android phones and tablets, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback and offline reading.
+  An anime, manga, manhwa and manhua app for Android phones and tablets, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback, Smart Downloads and offline reading.
 
   [Download APK](https://github.com/vnxrgb/Anilumos/releases/latest) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
@@ -33,9 +33,10 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | Feature | What's different |
 | --- | --- |
 | **Manga, Manhwa & Manhua** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
+| **Smart Downloads** | Automatically prepare upcoming anime episodes and manga chapters, with a configurable download window, optional watched/read cleanup, Wi-Fi and storage preferences. Manually deleted items stay deleted. [Learn more](docs/features/SMART_NEXT_DOWNLOADS.md). |
 | **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, quick ratings, journal access and franchise navigation. Play recommendations directly from their posters. |
 | **Optical Glass UI** | Translucent navigation, cards, dialogs and controls, with customizable glass material presets. |
-| **Ambient Cinema** | Video-reactive ambient lighting using adapted Morphe code, integrated into the built-in player. |
+| **Ambient Cinema** | Video-reactive ambient lighting using adapted Morphe code, integrated into the built-in player, including offline anime playback. |
 | **Ambient Home & details** | Artwork-driven background colors and transitions on Home and anime details. |
 | **Mood Discovery** | Choose a mood and swipe through matching anime suggestions. |
 | **Anime Journal** | Private on-device anime and episode notes, reviews, ratings and favorite moments; searchable, sortable and grouped entries with multi-select and text or artwork-based image sharing. |
@@ -56,7 +57,8 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | **Appearance and accessibility** | Glass material choices, custom background readability and artwork-aware status bar contrast. |
 | **Adaptive layouts** | Improved phone/tablet landscape navigation, discovery, Afterglow layouts and transparent system bars. |
 | **Metadata performance** | Reuses fresh cached anime metadata and batches compatible AniList requests to reduce redundant calls. |
-| **Guided tour** | Expanded the existing What's New walkthrough to cover the franchise guide, Anime Journal and personalization. |
+| **Guided tour** | A streamlined 10-step What's New walkthrough covering anime discovery, playback, the journal, manga and Smart Downloads. |
+| **Playback & subtitles** | Improved automatic provider selection, server recovery and subtitle handling, including offline subtitle downloads. |
 | **In-app updates** | Uses AniLumos's own GitHub stable releases and verifies downloaded APKs before installation. |
 
 ### Additional integrations
@@ -78,7 +80,7 @@ AniSkip and the original recommendation and franchise-list foundations already e
 
 AniList, MyAnimeList and Simkl accounts; Discord Rich Presence; downloads and offline playback; watch history and Continue Watching; anime search, browsing, genres, airing schedule and notifications; subtitles, external players, picture-in-picture, gestures and screen lock; profile PINs; and phone/tablet layout foundations.
 
-Stable AniLumos releases are for Android phones and tablets; TV previews are experimental. AniLumos has its own branding, application ID, signed releases, website and Orion Store listing. See [upstream provider sync documentation](docs/UPSTREAM_PROVIDER_SYNC.md) for how upstream changes are tracked and reviewed.
+Stable AniLumos releases are for Android phones and tablets; TV previews are experimental. AniLumos has its own branding, application ID, signed releases, website and Orion Store listing. See [upstream provider sync documentation](docs/development/UPSTREAM_PROVIDER_SYNC.md) for how upstream changes are tracked and reviewed.
 
 ## Screenshots
 
@@ -141,7 +143,7 @@ Stable releases are intended for Android phones and tablets. Android TV builds a
 
 ## Technical documentation
 
-For developers and contributors, the [technical guide](docs/TECHNICAL_GUIDE.md) explains the architecture, original feature implementations, UI and playback, data integrations, releases and [contribution/license boundaries](docs/CONTRIBUTION_MAP.md). Each guide links to the relevant source code and documents limitations and validation. The guide covers only source present on main.
+For developers and contributors, the [technical guide](docs/development/TECHNICAL_GUIDE.md) explains the architecture, original feature implementations, UI and playback, data integrations, releases and [contribution/license boundaries](docs/legal/CONTRIBUTION_MAP.md). Each guide links to the relevant source code and documents limitations and validation. The guide covers only source present on main.
 
 ## Building it yourself
 
@@ -155,7 +157,7 @@ You'll need JDK 17, Android SDK 36 and the Gradle wrapper included in this repos
 
 **Anilumos is a fork, not an app built from scratch.** Most of the underlying functionality comes from [AniLife](https://github.com/anilifecommunity/android-and-tv), and credit for that belongs to the [AniLife contributors](https://github.com/anilifecommunity/android-and-tv/graphs/contributors).
 
-Ambient lighting uses adapted code from [Morphe](https://github.com/MorpheApp/morphe-patches). You can read the [implementation notes](docs/MORPHE_AMBIENT_PORT.md).
+Ambient lighting uses adapted code from [Morphe](https://github.com/MorpheApp/morphe-patches). You can read the [implementation notes](docs/features/MORPHE_AMBIENT_PORT.md).
 
 Other libraries used in the app include [AndroidX / Jetpack Compose / Media3](https://github.com/androidx/androidx), [Haze](https://github.com/chrisbanes/haze), [Coil](https://github.com/coil-kt/coil), [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio), [MaterialKolor](https://github.com/jordond/MaterialKolor), and [Nayuki's QR Code generator](https://github.com/nayuki/QR-Code-generator).
 

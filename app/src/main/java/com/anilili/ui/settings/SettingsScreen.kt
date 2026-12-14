@@ -286,6 +286,10 @@ private enum class SettingsPicker {
     CONTENT_SCALE,
     EXTERNAL_PLAYER,
     DOWNLOAD_QUALITY,
+    SMART_EPISODE_COUNT,
+    SMART_STORAGE_ALLOWANCE,
+    MANGA_SMART_COUNT,
+    MANGA_SMART_STORAGE,
     DOWNLOAD_DESTINATION,
     DOWNLOAD_LOCATION,
     ENABLED_SERVERS,
@@ -421,6 +425,14 @@ fun SettingsScreen(
     val preferredSourceLanguages by SettingsStore.preferredSourceLanguages.collectAsState()
     val dohProvider by SettingsStore.dohProvider.collectAsState()
     val downloadQuality by SettingsStore.downloadQuality.collectAsState()
+    val smartOptions by com.anilili.playback.SmartNextDownloads.options.collectAsState()
+    val mangaProfile by com.anilili.data.profiles.Profiles.activeId.collectAsState()
+    val mangaOffline = remember(context, mangaProfile) {
+        com.anilili.manga.MangaOfflineStore(context, com.anilili.manga.offlineProfileKey(mangaProfile))
+    }
+    val mangaSmart by remember(mangaOffline) { mangaOffline.observeSmartOptions() }.collectAsState(initial = mangaOffline.smartOptions())
+    val smartEnabled by com.anilili.playback.SmartNextDownloads.enabled.collectAsState()
+    LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
     val downloadDestination by SettingsStore.downloadDestination.collectAsState()
     val releaseNotifications by SettingsStore.releaseNotifications.collectAsState()
     val announcements by SettingsStore.announcements.collectAsState()
@@ -1606,6 +1618,40 @@ fun SettingsScreen(
                 .takeIf { externalPlayerOptions?.isEmpty() == true },
         )
 
+        SettingsPicker.MANGA_SMART_COUNT -> MidnightChoicePicker(
+            kicker = "Manga Smart Downloads", title = "Chapters to keep ready",
+            explanation = "Keep upcoming chapters from the same source and language ready offline.",
+            options = listOf(1, 2, 3, 5), selected = mangaSmart.count, label = { it.toString() },
+            onSelect = { mangaOffline.setSmartOptions(mangaSmart.copy(count = it)) }, onDismiss = closePicker,
+        )
+        SettingsPicker.MANGA_SMART_STORAGE -> MidnightChoicePicker(
+            kicker = "Manga Smart Downloads", title = "Manga storage allowance",
+            explanation = "Space for automatically downloaded chapters, separate from anime.",
+            options = (1..20).toList(), selected = mangaSmart.storageGb, label = { "$it GB" },
+            onSelect = { mangaOffline.setSmartOptions(mangaSmart.copy(storageGb = it)) }, onDismiss = closePicker,
+        )
+        SettingsPicker.SMART_EPISODE_COUNT -> MidnightChoicePicker(
+            kicker = "Smart Downloads",
+            title = "Episodes to keep ready",
+            explanation = "Prepare this many consecutive episodes after a downloaded episode finishes.",
+            options = listOf(1, 2, 3, 5),
+            selected = smartOptions.count,
+            label = { it.toString() },
+            onSelect = { com.anilili.playback.SmartNextDownloads.setOptions(context, smartOptions.copy(count = it)) },
+            onDismiss = closePicker,
+        )
+
+        SettingsPicker.SMART_STORAGE_ALLOWANCE -> MidnightChoicePicker(
+            kicker = "Smart Downloads",
+            title = "Smart Downloads storage allowance",
+            explanation = "Estimated space for automatic downloads. Manual and exported files are excluded. Existing downloads are not deleted to meet this allowance.",
+            options = (1..20).toList(),
+            selected = smartOptions.storageGb,
+            label = { "$it GB" },
+            onSelect = { com.anilili.playback.SmartNextDownloads.setOptions(context, smartOptions.copy(storageGb = it)) },
+            onDismiss = closePicker,
+        )
+
         SettingsPicker.DOWNLOAD_QUALITY -> MidnightChoicePicker(
             kicker = "Downloads",
             title = "Download resolution",
@@ -2498,6 +2544,111 @@ fun SettingsScreen(
             }
 
             settingsSection("downloads", openSectionId) {
+                if (!device.isTv) {
+                    item(key = "Download Next Episode") {
+                        val enabled by com.anilili.playback.SmartNextDownloads.enabled.collectAsState()
+                        LaunchedEffect(context) { com.anilili.playback.SmartNextDownloads.load(context) }
+                        MidnightSettingSwitchRow(
+                            title = "Download Next Episode",
+                            description = "Smart Downloads starts preparing upcoming episodes at 60% playback of an offline episode. Enable only for content you have permission to download.",
+                            checked = enabled,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setEnabled(context, it) },
+                        )
+                    }
+                    item(key = "Replace watched downloads") {
+                        val removeWatched by com.anilili.playback.SmartNextDownloads.removeWatched.collectAsState()
+                        MidnightSettingSwitchRow(
+                            title = "Replace watched downloads",
+                            description = "Remove watched in-app copies only after a replacement is ready. Protected and exported episodes are never deleted.",
+                            checked = removeWatched,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setRemoveWatched(context, it) },
+                        )
+                    }
+                    item(key = "Episodes to keep ready") {
+                        MidnightSettingRow(
+                            title = "Episodes to keep ready",
+                            description = "Number of consecutive upcoming episodes",
+                            value = smartOptions.count.toString(),
+                            enabled = smartEnabled,
+                            onClick = { openPicker = SettingsPicker.SMART_EPISODE_COUNT },
+                        )
+                    }
+                    item(key = "Require offline subtitles") {
+                        MidnightSettingSwitchRow(
+                            title = "Require offline subtitles",
+                            description = "Keep watched SUB episodes until the replacement has a saved subtitle track or confirmed hard subs",
+                            checked = smartOptions.requireSubtitles,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setOptions(context, smartOptions.copy(requireSubtitles = it)) },
+                        )
+                    }
+                    item(key = "Smart Downloads Wi-Fi only") {
+                        MidnightSettingSwitchRow(
+                            title = "Smart Downloads Wi-Fi only",
+                            description = "Turn off to allow automatic downloads over mobile data",
+                            checked = smartOptions.wifiOnly,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setOptions(context, smartOptions.copy(wifiOnly = it)) },
+                        )
+                    }
+                    item(key = "Download only while charging") {
+                        MidnightSettingSwitchRow(
+                            title = "Download only while charging",
+                            description = "Pause automatic transfers when the device is not charging",
+                            checked = smartOptions.chargingOnly,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setOptions(context, smartOptions.copy(chargingOnly = it)) },
+                        )
+                    }
+                    item(key = "Download newly released episodes") {
+                        MidnightSettingSwitchRow(
+                            title = "Download newly released episodes",
+                            description = "Recheck an unavailable next episode every six hours for up to 14 days",
+                            checked = smartOptions.followReleases,
+                            onCheckedChange = { com.anilili.playback.SmartNextDownloads.setOptions(context, smartOptions.copy(followReleases = it)) },
+                        )
+                    }
+                    item(key = "Smart Downloads storage allowance") {
+                        MidnightSettingRow(
+                            title = "Smart Downloads storage allowance",
+                            description = "Estimated admission limit for automatic downloads",
+                            value = "${smartOptions.storageGb} GB",
+                            enabled = smartEnabled,
+                            onClick = { openPicker = SettingsPicker.SMART_STORAGE_ALLOWANCE },
+                        )
+                    }
+                }
+                if (!device.isTv) {
+                    item(key = "Manga Smart Downloads") {
+                        MidnightSettingSwitchRow(title = "Manga Smart Downloads",
+                            description = "Prepare upcoming chapters after reading. Enable only for content you have permission to download.",
+                            checked = mangaSmart.enabled, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(enabled = it)) })
+                    }
+                    item(key = "Chapters to keep ready") {
+                        MidnightSettingRow(title = "Chapters to keep ready", description = "Upcoming manga chapters",
+                            value = mangaSmart.count.toString(), enabled = mangaSmart.enabled,
+                            onClick = { openPicker = SettingsPicker.MANGA_SMART_COUNT })
+                    }
+                    item(key = "Replace read chapters") {
+                        MidnightSettingSwitchRow(title = "Replace read chapters",
+                            description = "Keep bookmarked and protected chapters; remove read copies only after replacement pages are saved.",
+                            checked = mangaSmart.replaceRead, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(replaceRead = it)) })
+                    }
+                    item(key = "Manga Wi-Fi only") {
+                        MidnightSettingSwitchRow(title = "Manga Wi-Fi only", description = "Require unmetered Wi-Fi for automatic chapter downloads",
+                            checked = mangaSmart.wifiOnly, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(wifiOnly = it)) })
+                    }
+                    item(key = "Manga charging only") {
+                        MidnightSettingSwitchRow(title = "Manga charging only", description = "Download automatic chapters only while charging",
+                            checked = mangaSmart.chargingOnly, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(chargingOnly = it)) })
+                    }
+                    item(key = "Download newly released chapters") {
+                        MidnightSettingSwitchRow(title = "Download newly released chapters", description = "Recheck upcoming offline chapters every six hours for up to 14 days",
+                            checked = mangaSmart.followReleases, onCheckedChange = { mangaOffline.setSmartOptions(mangaSmart.copy(followReleases = it)) })
+                    }
+                    item(key = "Manga storage allowance") {
+                        MidnightSettingRow(title = "Manga storage allowance", description = "Separate automatic chapter storage limit",
+                            value = "${mangaSmart.storageGb} GB", enabled = mangaSmart.enabled,
+                            onClick = { openPicker = SettingsPicker.MANGA_SMART_STORAGE })
+                    }
+                }
                 item(key = "Download resolution") {
                     MidnightSettingRow(
                         title = "Download resolution",
@@ -4099,8 +4250,8 @@ private fun TvSettingsTwoPane(
         detail()
         return
     }
-    // One requester per category, so Left out of the open section can land on that section's row.
     val device = LocalAppDeviceProfile.current
+    // One requester per category, so Left out of the open section can land on that section's row.
     val railRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val openRequester = openSection?.id?.let { id -> railRequesters.getOrPut(id) { FocusRequester() } }
     Row(

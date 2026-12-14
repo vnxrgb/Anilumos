@@ -138,29 +138,17 @@ internal fun tourSteps(isTv: Boolean): List<TourStep> = listOf(
     ),
 )
 
-private fun mobileReleaseSteps() = listOf(
-    TourStep(TourTarget.NAV_HOME, "Welcome to AniLumos", "The new optical glass navigation reflects the content behind it. Switch sections from here.", destination = "home"),
-    TourStep(TourTarget.DICE, "Discover by mood", "Open Discover on Home and choose a mood, from Comfort to Suspense. Swipe for another matching anime.", destination = "home"),
-    TourStep(TourTarget.NAV_BROWSE, "Explore anime", "Browse for a series. Anime details now borrow ambient colours from the artwork.", destination = "browse"),
-    TourStep(TourTarget.FRANCHISE_CARD, "Franchise Watch Order", "Let's explore Fate/stay night: Unlimited Blade Works. Open Franchise Watch Order from an anime's details or Related tab to see its seasons, movies and extras.", whenMissing = "The card appears when related titles are available. If the catalogue is offline, try again later.", destination = "franchise-card"),
-    TourStep(TourTarget.FRANCHISE_GUIDE, "Find your next chapter", "Switch between Timeline and Watch order, choose a curated viewing order when available, and track completed titles. The guide shows your next unfinished anime without changing your progress.", whenMissing = "Viewing orders depend on the catalogue and community sources. You can open the guide later from a related series.", destination = "franchise-guide"),
-    TourStep(TourTarget.NAV_HOME, "Smart Resume", "Continue Watching takes you back to unfinished episodes.", destination = "home"),
-    TourStep(TourTarget.NAV_LIST, "Your anime library", "Find collections and AniLumos Wrapped in My List. Personalize your Wrapped with the same name or nickname as your journal.", destination = "more"),
-    TourStep(null, "Personalized Calendar", "Choose Following only on the schedule to focus on releases from your list.", destination = "schedule"),
-    TourStep(TourTarget.NAV_DOWNLOADS, "Download queue", "Manage active, paused and failed downloads in one place.", destination = "downloads"),
-    TourStep(null, "Cinema and episode tools", "Open an episode to find cinema lighting, episode notes and stream recovery options. Playback is not started during this tour."),
-    TourStep(TourTarget.JOURNAL_FLOATING, "Meet Anime Journal", "Tap the floating journal to write notes, private reviews, ratings and favorite moments. Drag it to a comfortable spot. It remembers its position and saves entries locally as you edit.", whenMissing = "The button may be hidden or disabled. Your journal is always available in My List.", destination = "home"),
-    TourStep(TourTarget.JOURNAL_FLOATING, "Keep the screen clear", "Long-press the journal button to tuck it into a small glass handle above the bottom-right navigation area. Tap that handle to restore the button. It stays out of Settings and fullscreen video.", whenMissing = "Enable the floating button in Settings → Appearance → Floating Anime Journal.", destination = "home"),
-    TourStep(TourTarget.JOURNAL_LIBRARY, "Your private anime diary", "Open Anime Journal in My List, even if the floating button is off. Group by anime or view all entries, search and sort by date, title or rating. Long-press to select multiple entries. Delete with confirmation, then Undo if needed.", whenMissing = "Scroll through My List to find Anime Journal.", destination = "more"),
-    TourStep(null, "Share your memories", "Tap Share to choose artwork, ratings, episode details and writing. Private writing is excluded by default. Share or save a PNG, or export selected entries as TXT. Choose whether to include your name on shared Journal and Wrapped images."),
-    TourStep(TourTarget.NAV_PROFILE, "Make it yours", "In Settings → Appearance → Personalization, set your shared display name, journal grouping and name-sharing defaults. Toggle the journal, choose its floating or minimized style, or reset its position. Themes and TV linking are still available in Settings.", destination = "appearance"),
-    TourStep(TourTarget.CONTENT_SWITCH, "Meet Manga", "Tap the AniLumos logo on Home to switch between Anime and Manga. Explore manga, manhwa and manhua in their own library.", destination = "home"),
-    TourStep(TourTarget.MANGA_DISCOVER, "Discover your next read", "Explore titles by mood or genre. Open a title to see available reading providers and chapters.", destination = "manga-home"),
-    TourStep(TourTarget.NAV_BROWSE, "Find a manga", "Search for a title and choose an available provider and language from its details.", destination = "manga-browse"),
-    TourStep(TourTarget.NAV_LIST, "Your reading library", "Continue reading, organize saved titles or remove them from My List without deleting offline chapters.", destination = "manga-list"),
-    TourStep(null, "Make reading yours", "Choose Webtoon or paged reading, zoom artwork, change appearance and bookmark a page or chapter using the reader controls. Your journal is available while reading. No chapter opens automatically during this tour."),
-    TourStep(TourTarget.NAV_DOWNLOADS, "Read offline", "Download eligible chapters from the chapter list and manage them in Downloads. Pause, resume or remove downloads whenever needed.", whenMissing = "Offline downloads depend on device and source support.", destination = "manga-downloads"),
-    TourStep(TourTarget.NAV_HOME, "You're ready", "Enjoy AniLumos. Replay this walkthrough from About whenever you like.", destination = "home"),
+internal fun mobileReleaseSteps() = listOf(
+    TourStep(TourTarget.DICE, "Discover by mood", "Choose a mood in Discover on Home or explore anime in Browse.", destination = "home"),
+    TourStep(TourTarget.FRANCHISE_CARD, "Franchise Watch Order", "Open Franchise Watch Order from anime details. Explore seasons, movies and specials in timeline or curated order, and find your next unfinished title.", whenMissing = "Available when related titles are found.", destination = "franchise-card"),
+    TourStep(TourTarget.NAV_LIST, "Your anime library", "Pick up unfinished episodes from Continue Watching on Home. Find collections and AniLumos Wrapped in My List.", destination = "more"),
+    TourStep(TourTarget.NAV_DOWNLOADS, "Smart Downloads", "Enable Smart Downloads in Settings → Downloads. At 60% of offline playback, prepare the next 1, 2, 3 or 5 episodes. Replace watched downloads removes finished copies when the next episode is ready and the old one is no longer open.", destination = "downloads"),
+    TourStep(null, "Ambient Cinema", "Enjoy lighting that adapts to video in real time, online and offline. Find episode notes and stream recovery tools in the player too."),
+    TourStep(TourTarget.JOURNAL_FLOATING, "Your Anime Journal", "Write private notes, add ratings and share memories. Drag the floating journal or long-press to minimize it. Find your entries in My List and personalize them in Settings.", whenMissing = "Anime Journal is also available in My List.", destination = "home"),
+    TourStep(TourTarget.CONTENT_SWITCH, "Meet Manga", "Tap the AniLumos logo on Home to switch between anime, manga, manhwa and manhua.", destination = "home"),
+    TourStep(TourTarget.MANGA_DISCOVER, "Discover your next read", "Explore manga by mood or genre, find providers and languages in title details, and organize your reading in My List.", destination = "manga-home"),
+    TourStep(null, "Make reading yours", "Choose paged or Webtoon reading, zoom artwork, customize the reader and bookmark pages or chapters."),
+    TourStep(TourTarget.NAV_DOWNLOADS, "Manga Smart Downloads", "Enable Manga Smart Downloads in Settings → Downloads to keep 1, 2, 3 or 5 upcoming chapters ready. Turn on Replace read chapters for safe cleanup. Replay this tour from About.", whenMissing = "Offline downloads depend on device and source support.", destination = "manga-downloads"),
 )
 
 /**
@@ -173,7 +161,7 @@ private fun mobileReleaseSteps() = listOf(
  */
 object WhatsNewTour {
     /** Change this for the next release's tour; every install then shows it once more. */
-    const val TOUR_ID = "anime-manga-mobile-2026-12-v1"
+    const val TOUR_ID = "anime-manga-smart-downloads-2026-12-v3"
     const val FRANCHISE_DEMO_ID = 19603
     val journalButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.JOURNAL_FLOATING
     val franchiseCardDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_CARD
@@ -431,6 +419,18 @@ private fun TourCard(
             fontWeight = FontWeight.Bold,
             color = accent,
         )
+        if (!isTv) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(count) { position ->
+                    Box(
+                        Modifier.weight(1f).size(3.dp).background(
+                            accent.copy(alpha = if (position <= index) .9f else .2f),
+                            RoundedCornerShape(50),
+                        ),
+                    )
+                }
+            }
+        }
         Text(
             step.title,
             style = MaterialTheme.typography.titleLarge,
@@ -465,7 +465,7 @@ private fun TourCard(
             ) {
                 Text(
                     when {
-                        isLast -> "Get started"
+                        isLast -> if (isTv) "Get started" else "Done"
                         else -> "Next"
                     },
                     fontWeight = FontWeight.Bold,

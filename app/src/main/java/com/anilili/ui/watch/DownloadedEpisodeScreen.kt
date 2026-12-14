@@ -89,6 +89,14 @@ fun DownloadedEpisodeScreen(
     val historyEntries by LibraryStore.history.collectAsState()
     // Next/previous switch episodes in place, so the route argument is only the initial episode.
     var currentDownloadId by remember(downloadId) { mutableStateOf(downloadId) }
+    DisposableEffect(currentDownloadId) {
+        val openId = currentDownloadId
+        com.anilili.playback.SmartNextDownloads.setOpenOfflineEpisode(context, openId)
+        onDispose {
+            if (com.anilili.playback.SmartNextDownloads.openOfflineId == openId)
+                com.anilili.playback.SmartNextDownloads.setOpenOfflineEpisode(context, null)
+        }
+    }
     val download = downloads.firstOrNull { it.id == currentDownloadId }
     val exportedEpisode = exported.firstOrNull { it.downloadId == currentDownloadId }
     var playbackError by remember(currentDownloadId) { mutableStateOf<AnililiFailure?>(null) }
@@ -96,6 +104,7 @@ fun DownloadedEpisodeScreen(
         PlaybackService.pauseActivePlayback()
         onBack()
     }
+    val playerAmbientGlow by SettingsStore.playerAmbientGlow.collectAsState()
     val autoplay by SettingsStore.autoplay.collectAsState()
     val playOnOpen by SettingsStore.playOnOpen.collectAsState()
 
@@ -259,6 +268,7 @@ fun DownloadedEpisodeScreen(
     var progressStreamUrl by remember { mutableStateOf<String?>(null) }
     var progressReportsForStream by remember { mutableIntStateOf(0) }
     val locallyWatchedEpisodes = remember { mutableSetOf<Double>() }
+    val smartPrefetchedIds = remember { mutableSetOf<String>() }
     // The series' length, which the download record does not carry. Without it the finale of a
     // downloaded series counted as one more episode: Continue Watching kept the title on its last
     // episode for good while the account, which looks the length up itself, already said Completed.
@@ -354,10 +364,28 @@ fun DownloadedEpisodeScreen(
                     episode = metadata.episodeNumber,
                     autoAdvanced = autoAdvanced,
                     onEnded = {
+                        if (!device.isTv) com.anilili.playback.SmartNextDownloads.finished(
+                            context, EpisodeDownloads.idFor(metadata.anilistId, metadata.category, metadata.episodeNumber),
+                        )
                         if (!SleepTimer.consumeEpisodeEnd() && autoplay) nextEpisode?.let(autoAdvanceTo)
                     },
-                    onNextEpisode = { nextEpisode?.let(switchTo) },
+                    onNextEpisode = {
+                        nextEpisode?.let { next ->
+                            // Explicitly advancing after the locally observed watched threshold
+                            // counts as finishing, even when the viewer skips the end credits.
+                            val number = metadata.episodeNumber.toDoubleOrNull()
+                            if (!device.isTv && number != null && number in locallyWatchedEpisodes) {
+                                com.anilili.playback.SmartNextDownloads.finished(
+                                    context, EpisodeDownloads.idFor(metadata.anilistId, metadata.category, metadata.episodeNumber),
+                                )
+                            }
+                            switchTo(next)
+                        }
+                    },
                     onAutoAdvance = {
+                        if (!device.isTv) com.anilili.playback.SmartNextDownloads.finished(
+                            context, EpisodeDownloads.idFor(metadata.anilistId, metadata.category, metadata.episodeNumber),
+                        )
                         if (!SleepTimer.consumeEpisodeEnd()) nextEpisode?.let(autoAdvanceTo)
                     },
                     onPreviousEpisode = { previousEpisode?.let(switchTo) },
@@ -398,6 +426,9 @@ fun DownloadedEpisodeScreen(
                             progressReportsForStream = 0
                         }
                         progressReportsForStream++
+                        if (progressReportsForStream > 1 && !device.isTv) {
+                            com.anilili.playback.SmartNextDownloads.confirmOfflinePlayback(context, currentDownloadId)
+                        }
                         // Playback is running, so a row held back on open has been earned.
                         if (progressReportsForStream > 1 && !offlineHistorySeeded) {
                             offlineHistorySeeded = true
@@ -427,6 +458,13 @@ fun DownloadedEpisodeScreen(
                             }
                         }
                         if (meta != null && number != null) {
+                            if (!device.isTv && progressReportsForStream > 1 &&
+                                com.anilili.playback.SmartNextDownloads.shouldPrefetch(positionMs, durationMs)) {
+                                val id = EpisodeDownloads.idFor(meta.anilistId, meta.category, meta.episodeNumber)
+                                if (id !in smartPrefetchedIds && com.anilili.playback.SmartNextDownloads.prefetch(context, id)) {
+                                    smartPrefetchedIds.add(id)
+                                }
+                            }
                             // A single report is not evidence of playback; the watched threshold
                             // only moves once the same stream has been observed running, matching
                             // the watch screen.
@@ -478,6 +516,7 @@ fun DownloadedEpisodeScreen(
                         }
                     },
                     onControlsVisibilityChanged = { chromeVisible = it },
+                    onAmbientPaletteChanged = if (playerAmbientGlow) { { _: VideoAmbientPalette -> } } else null,
                     allowStallFailover = false,
                 )
                 } }

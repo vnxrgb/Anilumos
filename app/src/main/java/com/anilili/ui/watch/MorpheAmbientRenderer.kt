@@ -96,6 +96,20 @@ internal class MorpheAmbientRenderer {
             pageSpace, pageLinear, 0.30f,
         )
         AmbientLightMath.encode(grid, encoded, presented, gridWidth, gridHeight, pageSpace)
+        // Reject invalid colour frames before rounding or feeding them into temporal history.
+        if (encoded.any { !it.isFinite() }) {
+            encoded.fill(0f)
+            presented.fill(0f)
+            grid.fill(0f)
+            soft.fill(0f)
+            scratch.fill(0f)
+            nearExact.fill(0f)
+            nearLinear.fill(0f)
+            farLinear.fill(0f)
+            hasFrame = false
+            lastFrame = null
+            return null
+        }
         encoded.copyInto(presented)
         for (y in 0 until gridHeight) {
             val alpha = 255

@@ -17,6 +17,8 @@ import com.anilili.util.cached
 import kotlinx.serialization.builtins.ListSerializer
 import com.anilili.diagnostics.DiagnosticsLog
 import java.io.IOException
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -184,30 +186,19 @@ internal fun megaPlayRenditionUrl(masterUrl: String): String? {
     return path.removeSuffix("master.m3u8") + "index-f1-v1-a1.m3u8" + masterUrl.substring(query)
 }
 
-/** The shape every host in MegaPlay's CDN pool serves: `/anime/{episode}/{encode}/…`. */
-private val MEGAPLAY_POOL_PATH = Regex("""^/anime/[0-9a-f]{32}/[0-9a-f]{32}/""", RegexOption.IGNORE_CASE)
-
 /**
- * [subtitleUrl] moved onto the host [streamUrl] was served from, or [subtitleUrl] unchanged when
- * either is not a MegaPlay pool path.
- *
- * The pool's hostnames are one origin under many names — the same path answers the same bytes on
- * each — but not at the same speed. On 2026-09-30 `getSourcesNew` named `forgotwhichbutton.online`
- * for One Piece 1180's subtitles and `broclickedskip.online` for 1179's: both send headers at once
- * and then hold a 17 KB body for 10-12 s, every time, past Cronet's 8 s read timeout. Media3 retried,
- * disabled the text track and held the first frame for the ~16 s that took. The manifest host
- * served the same file in 0.15 s, and it is the one host this resolve has just proven answers —
- * verified on One Piece, Frieren and a Solo Leveling dub borrowing the sub encode's file.
+ * Preserve the subtitle URL advertised by the source. A video host is not evidence that
+ * the same subtitle path exists there. Resolve relative references only against the
+ * metadata origin, never against an unrelated media hostname.
  */
-internal fun megaPlaySubtitleOnStreamHost(subtitleUrl: String, streamUrl: String?): String {
-    val subtitle = runCatching { URI(subtitleUrl) }.getOrNull() ?: return subtitleUrl
-    val stream = streamUrl?.let { runCatching { URI(it) }.getOrNull() } ?: return subtitleUrl
-    if (subtitle.scheme != "https" || stream.scheme != "https") return subtitleUrl
-    if (subtitle.rawAuthority.isNullOrBlank() || stream.rawAuthority.isNullOrBlank()) return subtitleUrl
-    if (!MEGAPLAY_POOL_PATH.containsMatchIn(subtitle.rawPath.orEmpty())) return subtitleUrl
-    if (!MEGAPLAY_POOL_PATH.containsMatchIn(stream.rawPath.orEmpty())) return subtitleUrl
-    if (subtitle.rawAuthority == stream.rawAuthority) return subtitleUrl
-    return "https://${stream.rawAuthority}" + subtitleUrl.substringAfter(subtitle.rawAuthority)
+internal fun megaPlaySubtitleUrl(subtitleUrl: String, sourceOrigin: String): String? {
+    if (subtitleUrl.isBlank()) return null
+    val resolved = runCatching {
+        URI(sourceOrigin.trimEnd('/') + "/").resolve(subtitleUrl)
+    }.getOrNull() ?: return null
+    if (!resolved.scheme.equals("https", true) && !resolved.scheme.equals("http", true)) return null
+    if (resolved.host.isNullOrBlank()) return null
+    return resolved.toString()
 }
 
 /** One `data-type` group of AniKoto's server list, from its opening tag to the next group's. */
@@ -238,9 +229,46 @@ private val ANIMEGG_DETAIL_ANCHOR = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-/** Provider fallbacks may ignore ordinary failures, but never consume coroutine cancellation. */
+/** Candidate site origins supplied for compatibility testing; order is deliberate. */
+internal val ANIKOTO_SITE_DOMAINS = listOf(
+    "https://anikoto.me",
+    "https://anikototv.bz",
+    "https://anikototv.se",
+    "https://anikoto.cz",
+    "https://anikoto.net",
+    "https://aniyan.to",
+)
+
+internal fun anikotoDomainOrder(preferred: String?): List<String> =
+    if (preferred in ANIKOTO_SITE_DOMAINS) listOfNotNull(preferred) + ANIKOTO_SITE_DOMAINS.filterNot { it == preferred }
+    else ANIKOTO_SITE_DOMAINS
+
+/** A response alone is not a success; keep streams and their own tracks together. */
+internal fun anikotoResultRank(hasHls: Boolean, hasSubtitles: Boolean, audio: String): Int =
+    when {
+        !hasHls -> 0
+        hasSubtitles || audio.equals("dub", ignoreCase = true) -> 2
+        else -> 1
+    }
+
+private class AniKotoRateLimited : IOException("HTTP 429: AniKoto request paused")
+private class AniKotoRequestScope : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<AniKotoRequestScope>
+    val limited = AtomicBoolean(false)
+}
+
+private suspend fun <T> withAniKotoRateLimitGuard(block: suspend () -> T): T {
+    val scope = AniKotoRequestScope()
+    return withContext(scope) {
+        val result = block()
+        if (scope.limited.get()) throw AniKotoRateLimited()
+        result
+    }
+}
+
+/** Provider fallbacks may ignore ordinary failures, but never consume cancellation or scoped throttling. */
 private inline fun <T> runProviderCatching(block: () -> T): Result<T> = runCatching(block).onFailure {
-    if (it is CancellationException) throw it
+    if (it is CancellationException || it is AniKotoRateLimited) throw it
 }
 
 /**
@@ -283,7 +311,7 @@ internal fun borrowedSubtitleOffsetMs(dubIntroSeconds: Double?, subIntroSeconds:
  * no typed groups at all is a different claim, the grouping being gone rather than the server, so
  * that still scans the whole document as it did before.
  */
-internal fun anikotoServerLink(html: String, audio: String): String? {
+internal fun anikotoServerLinks(html: String, audio: String): List<String> {
     fun items(fragment: String) = ANIKOTO_SERVER_ITEM.findAll(fragment).map { it.value }.toList()
     val groups = ANIKOTO_SERVER_BLOCK.findAll(html)
         .map { it.groupValues[1] to it.groupValues[2] }
@@ -293,14 +321,19 @@ internal fun anikotoServerLink(html: String, audio: String): String? {
     } else {
         groups.firstOrNull { (type, _) -> type.trim().equals(audio, ignoreCase = true) }
             ?.let { (_, fragment) -> items(fragment) }
-            ?: return null
+            ?: return emptyList()
     }
     val preferred = candidates.firstOrNull {
         NativeProviderParsers.attr(it, "data-sv-id").equals("e54", true) ||
             it.contains("Vidstream", ignoreCase = true)
     } ?: candidates.firstOrNull()
-    return preferred?.let { NativeProviderParsers.attr(it, "data-link-id").takeIf { link -> link.isNotBlank() } }
+    return (listOfNotNull(preferred) + candidates).mapNotNull {
+        NativeProviderParsers.attr(it, "data-link-id").takeIf(String::isNotBlank)
+    }.distinct()
 }
+
+internal fun anikotoServerLink(html: String, audio: String): String? =
+    anikotoServerLinks(html, audio).firstOrNull()
 
 /**
  * Cache row holding every provider's answer for one title.
@@ -469,6 +502,7 @@ class AnivexaClient(
     }
 
     private val megaPlayRouteCache = ConcurrentHashMap<String, MegaPlayRouteSet>()
+    @Volatile private var anikotoPreferredDomain: String? = null
 
     /**
      * A device that should not be asked to solve a proof of work for a stream.
@@ -1366,19 +1400,24 @@ class AnivexaClient(
 
     // ---- AniKoto / MegaPlay ---------------------------------------------------------------
 
-    private suspend fun anikoto(media: Media, audio: String, episode: Int): SourcesResult {
+    private suspend fun anikoto(media: Media, audio: String, episode: Int): SourcesResult = withAniKotoRateLimitGuard {
         val base = "https://megaplay.buzz"
         val primary = MegaPlayEmbed("$base/stream/ani/${media.id}/$episode/$audio", "https://hianimes.re/", null)
-        val primaryResult = megaPlaySources(primary)
-        val result = when {
-            primaryResult.streams.any { it.isHls } -> primaryResult
-            // MegaPlay hosts the full library but doesn't map every show to an AniList id.
-            // Retry by MyAnimeList id (when known) before falling back to scraping the site.
-            else -> anikotoMalSources(base, media, audio, episode)
-                ?: runProviderCatching { anikotoSiteEmbed(media, audio, episode)?.let { megaPlaySources(it) } }
-                    .getOrNull()
-                    ?.takeIf { it.streams.any(StreamItem::isHls) }
-                ?: primaryResult
+        val primaryResult = runProviderCatching { megaPlaySources(primary) }.getOrNull()
+            ?: MegaPlayResult(primary.url, base, emptyList(), emptyList(), null, false)
+        fun rank(result: MegaPlayResult): Int =
+            anikotoResultRank(result.streams.any(StreamItem::isHls), result.subtitles.isNotEmpty(), audio)
+        var result = primaryResult
+        // Preserve the fast path when the native stream already has its tracks.
+        if (rank(result) < 2) {
+            val mal = anikotoMalSources(base, media, audio, episode)
+            if (mal != null && rank(mal) > rank(result)) result = mal
+        }
+        if (rank(result) < 2) {
+            // Domain failover is bounded, cancellation-safe and accepted only after the
+            // existing MegaPlay manifest resolver returns native HLS.
+            val site = anikotoSiteSources(media, audio, episode)
+            if (site != null && rank(site) > rank(result)) result = site
         }
 
         val streams = result.streams.toMutableList()
@@ -1386,7 +1425,7 @@ class AnivexaClient(
             streams += stream(result.embedUrl, "embed", "MegaPlay embed", MEGAPLAY_EMBED_REFERER, active = streams.isEmpty())
         }
         val offsetMs = if (audio == "dub") megaPlaySubtitleOffsetMs(result, "https://hianimes.re/") else 0L
-        return SourcesResult(
+        SourcesResult(
             streams.distinctBy { it.url },
             result.subtitles.distinctBy { it.url },
             result.skip,
@@ -1394,6 +1433,15 @@ class AnivexaClient(
             offsetMs,
         )
     }
+
+    // Called only after the player has exhausted the current provider's usable streams.
+    suspend fun recoverAniKoto(anilistId: Int, audio: String, episode: Int, excludedUrls: Set<String>, requireSubtitles: Boolean): SourcesResult? =
+        withAniKotoRateLimitGuard {
+            val result = anikotoSiteSources(media(anilistId), audio, episode, excludedUrls, requireSubtitles)
+                ?: return@withAniKotoRateLimitGuard null
+            val offsetMs = if (audio == "dub") megaPlaySubtitleOffsetMs(result, result.origin + "/") else 0L
+            SourcesResult(result.streams, result.subtitles, result.skip, null, offsetMs)
+        }
 
     /**
      * MegaPlay hands its dub streams the *sub* encode's subtitle file for shows it holds no
@@ -1551,7 +1599,7 @@ class AnivexaClient(
                 val obj = track as? JsonObject ?: return@forEach
                 val kind = obj.string("kind")?.lowercase()
                 if (kind != null && kind != "captions" && kind != "subtitles") return@forEach
-                val file = obj.string("file")?.let { megaPlaySubtitleOnStreamHost(it, playableUrl) } ?: return@forEach
+                val file = obj.string("file")?.let { megaPlaySubtitleUrl(it, origin) } ?: return@forEach
                 val item = SubtitleItem(file, obj.string("label") ?: "Subtitle", language(obj.string("label")))
                 val isDefault = (obj["default"] as? JsonPrimitive)?.booleanOrNull == true
                 if (isDefault) subtitles.add(0, item) else subtitles += item
@@ -1568,9 +1616,35 @@ class AnivexaClient(
         )
     }
 
-    private suspend fun anikotoSiteEmbed(media: Media, audio: String, episode: Int): MegaPlayEmbed? {
-        val base = "https://anikototv.to"
-        val cached = identityStore.slug(ANIKOTO_SITE, media.id)
+    private suspend fun anikotoSiteSources(media: Media, audio: String, episode: Int, excludedUrls: Set<String> = emptySet(), requireSubtitles: Boolean = false): MegaPlayResult? {
+        var best: MegaPlayResult? = null
+        var bestRank = 0
+        for (base in anikotoDomainOrder(anikotoPreferredDomain)) {
+            val candidate = withTimeoutOrNull(ANIKOTO_DOMAIN_TIMEOUT_MS) {
+                runProviderCatching {
+                    anikotoSiteResolve(base, media, audio, episode, excludedUrls, requireSubtitles)
+                }.getOrNull()
+            } ?: continue
+            val rank = anikotoResultRank(candidate.streams.any(StreamItem::isHls),
+                candidate.subtitles.isNotEmpty(), if (requireSubtitles) "sub" else audio)
+            if (rank > bestRank) {
+                best = candidate
+                bestRank = rank
+            }
+            if (rank == 2) {
+                anikotoPreferredDomain = base
+                DiagnosticsLog.event("AniKoto site fallback resolved base=$base")
+                return candidate
+            }
+        }
+        // Never combine a different encode's subtitle tracks with the selected stream.
+        return best?.takeIf { !requireSubtitles || it.subtitles.isNotEmpty() }
+    }
+
+    private suspend fun anikotoSiteResolve(base: String, media: Media, audio: String, episode: Int, excludedUrls: Set<String>, requireSubtitles: Boolean): MegaPlayResult? {
+        // Mirror slugs can differ: only the original site can reuse its historical cache.
+        val identityKey = if (base == ANIKOTO_SITE_DOMAINS.first()) ANIKOTO_SITE else "$ANIKOTO_SITE:$base"
+        val cached = identityStore.slug(identityKey, media.id)
             ?.let { listOf(Candidate(it, it.replace('-', ' '))) }
             .orEmpty()
         val candidates = (cached + anikotoSiteCandidates(base, media))
@@ -1578,11 +1652,11 @@ class AnivexaClient(
             .sortedByDescending { candidateScore(media, it) }
             .take(12)
         candidates.forEach { candidate ->
-            val embed = runProviderCatching { anikotoSiteEmbedForSlug(base, candidate.slug, media, audio, episode) }
+            val result = runProviderCatching { anikotoSiteResolveForSlug(base, candidate.slug, media, audio, episode, excludedUrls, requireSubtitles) }
                 .getOrNull()
-            if (embed != null) {
-                identityStore.remember(ANIKOTO_SITE, media.id, candidate.slug)
-                return embed
+            if (result != null) {
+                identityStore.remember(identityKey, media.id, candidate.slug)
+                return result
             }
         }
         return null
@@ -1608,13 +1682,15 @@ class AnivexaClient(
             }.getOrDefault(emptyList())
         }.distinctBy { it.slug }
 
-    private suspend fun anikotoSiteEmbedForSlug(
+    private suspend fun anikotoSiteResolveForSlug(
         base: String,
         slug: String,
         media: Media,
         audio: String,
         episode: Int,
-    ): MegaPlayEmbed? {
+        excludedUrls: Set<String>,
+        requireSubtitles: Boolean,
+    ): MegaPlayResult? {
         val watchUrl = "$base/watch/$slug/ep-$episode"
         val watch = getText(watchUrl, mapOf("Referer" to "$base/"))
         val animeId = Regex.cached("""data-anime-id=["'](\d+)["']""", RegexOption.IGNORE_CASE)
@@ -1625,11 +1701,29 @@ class AnivexaClient(
         val serverToken = NativeProviderParsers.attr(episodeTag, "data-ids").takeIf { it.isNotBlank() } ?: return null
         val servers = getJson("$base/ajax/server/list?servers=${enc(serverToken)}", xhr(watchUrl)) as? JsonObject
             ?: return null
-        val linkId = anikotoServerLink(htmlResult(servers), audio) ?: return null
-        val resolved = getJson("$base/ajax/server?get=${enc(linkId)}", xhr(watchUrl)) as? JsonObject ?: return null
-        val result = (resolved["result"] as? JsonObject) ?: resolved
-        val url = result.string("url") ?: return null
-        return MegaPlayEmbed(url, "$base/", anikotoSkipData(result["skip_data"] as? JsonObject))
+        var best: MegaPlayResult? = null
+        var bestRank = 0
+        for ((index, linkId) in anikotoServerLinks(htmlResult(servers), audio).take(4).withIndex()) {
+            DiagnosticsLog.event("AniKoto checking site server base=$base index=$index audio=$audio")
+            val candidate = withTimeoutOrNull(ANIKOTO_SERVER_TIMEOUT_MS) {
+                runProviderCatching {
+                    val resolved = getJson("$base/ajax/server?get=${enc(linkId)}", xhr(watchUrl)) as? JsonObject
+                        ?: return@runProviderCatching null
+                    val result = (resolved["result"] as? JsonObject) ?: resolved
+                    val url = result.string("url") ?: return@runProviderCatching null
+                    if (url in excludedUrls) return@runProviderCatching null
+                    val found = megaPlaySources(MegaPlayEmbed(url, "$base/", anikotoSkipData(result["skip_data"] as? JsonObject)))
+                    found.copy(streams = found.streams.filterNot { it.url in excludedUrls })
+                }.getOrNull()
+            } ?: continue
+            val rank = anikotoResultRank(candidate.streams.any(StreamItem::isHls), candidate.subtitles.isNotEmpty(), if (requireSubtitles) "sub" else audio)
+            if (rank > bestRank) {
+                best = candidate
+                bestRank = rank
+            }
+            if (rank == 2) return candidate
+        }
+        return best
     }
 
     private fun anikotoEpisodeTag(html: String, media: Media, audio: String, episode: Int): String? {
@@ -2045,6 +2139,11 @@ class AnivexaClient(
 
     private suspend fun getText(url: String, headers: Map<String, String> = emptyMap()): String =
         suspendCancellableCoroutine { continuation ->
+            val scope = continuation.context[AniKotoRequestScope]
+            if (scope?.limited?.get() == true) {
+                continuation.resumeWith(Result.failure(AniKotoRateLimited()))
+                return@suspendCancellableCoroutine
+            }
             val builder = Request.Builder().url(url)
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "text/html,application/json,*/*")
@@ -2059,6 +2158,10 @@ class AnivexaClient(
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val body = response.use {
+                            if (response.code == 429 && scope != null) {
+                                scope.limited.set(true)
+                                throw AniKotoRateLimited()
+                            }
                             if (!response.isSuccessful) {
                                 throw IOException("HTTP ${response.code} fetching $url")
                             }
@@ -2175,6 +2278,8 @@ class AnivexaClient(
          * provider's.
          */
         private const val ANIKOTO_SITE = "anikoto-site"
+        private const val ANIKOTO_DOMAIN_TIMEOUT_MS = 12_000L
+        private const val ANIKOTO_SERVER_TIMEOUT_MS = 3_500L
 
         /** The route MegaPlay served for years, kept as the answer when discovery finds nothing. */
         private const val MEGAPLAY_FALLBACK_ROUTE = "stream/getSources"

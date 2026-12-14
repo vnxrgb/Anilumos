@@ -160,6 +160,7 @@ data class EpisodeDownloadMetadata(
      * before the field existed; the downloaded player looks those up itself.
      */
     val skip: SkipTimes? = null,
+    val automaticNext: Boolean = false,
 )
 
 enum class EpisodeDownloadState {
@@ -315,6 +316,62 @@ object EpisodeDownloads {
     private lateinit var downloadCache: SimpleCache
     private lateinit var upstreamFactory: DataSource.Factory
     private lateinit var manager: DownloadManager
+    private var automaticPolicyHandler: android.os.Handler? = null
+    private var automaticPolicyObserversInstalled = false
+    private val automaticPolicyTick = object : Runnable {
+        override fun run() {
+            if (!initialized || !manager.isInitialized) return
+            val smart = manager.currentDownloads.filter {
+                (metadataById[it.request.id] ?: decodeMetadata(it.request))?.automaticNext == true
+            }
+            if (smart.isEmpty()) return
+            val allowed = SmartNextDownloads.allowed(appContext)
+            smart.forEach { d ->
+                if (d.state != Download.STATE_REMOVING && d.state != Download.STATE_RESTARTING) {
+                    if (!allowed && d.stopReason == Download.STOP_REASON_NONE) manager.setStopReason(d.request.id, AUTOMATIC_POLICY_STOP_REASON)
+                    else if (allowed && d.stopReason == AUTOMATIC_POLICY_STOP_REASON) manager.setStopReason(d.request.id, Download.STOP_REASON_NONE)
+                }
+            }
+            // Fallback only if the system refused the event observers.
+            if (!automaticPolicyObserversInstalled) automaticPolicyHandler?.postDelayed(this, 5_000L)
+        }
+    }
+    internal fun scheduleAutomaticPolicy() {
+        val handler = automaticPolicyHandler ?: return
+        handler.removeCallbacks(automaticPolicyTick)
+        handler.post(automaticPolicyTick)
+    }
+    private fun installAutomaticPolicyObservers() {
+        automaticPolicyObserversInstalled = runCatching {
+            val filter = android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+            if (android.os.Build.VERSION.SDK_INT < 24) {
+                @Suppress("DEPRECATION")
+                filter.addAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                appContext,
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: android.content.Intent) {
+                        scheduleAutomaticPolicy()
+                    }
+                },
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                val network = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                network.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) { scheduleAutomaticPolicy() }
+                    override fun onLost(network: android.net.Network) { scheduleAutomaticPolicy() }
+                    override fun onCapabilitiesChanged(network: android.net.Network, capabilities: android.net.NetworkCapabilities) {
+                        scheduleAutomaticPolicy()
+                    }
+                })
+            }
+            true
+        }.onFailure { DiagnosticsLog.throwable("Automatic download policy observer unavailable", it) }.getOrDefault(false)
+    }
+
     private lateinit var userAgent: String
     private val subtitleClient = OkHttpClient.Builder()
         .addInterceptor(com.anilili.data.remote.MegaPlayCdnHealthInterceptor())
@@ -420,6 +477,9 @@ object EpisodeDownloads {
                 addListener(downloadListener)
             }
             initialized = true
+            automaticPolicyHandler = android.os.Handler(manager.applicationLooper)
+            installAutomaticPolicyObservers()
+            scheduleAutomaticPolicy()
             refreshDownloads()
             DiagnosticsLog.event("EpisodeDownloads initialized")
             // Safe to call from inside the lock: this object is already flagged initialized, so
@@ -549,11 +609,20 @@ object EpisodeDownloads {
         onResult: (Result<Unit>) -> Unit = {},
     ) {
         initialize(context)
+        val id = idFor(metadata.anilistId, metadata.category, metadata.episodeNumber)
+        if (metadata.automaticNext && SmartNextDownloads.isManuallyRemoved(context, id)) {
+            onResult(Result.failure(IllegalStateException("Download was manually removed")))
+            return
+        }
+        if (metadata.automaticNext && !SmartNextDownloads.allowed(context)) {
+            onResult(Result.failure(IllegalStateException("Automatic download is waiting for Wi-Fi and battery")))
+            return
+        }
         if (!canDownload(requestedStream)) {
             onResult(Result.failure(IllegalArgumentException("This stream cannot be downloaded")))
             return
         }
-        val id = idFor(metadata.anilistId, metadata.category, metadata.episodeNumber)
+        if (!metadata.automaticNext) SmartNextDownloads.allowManualDownload(context, id)
         // Kwik hands out the same rendition as one MP4 as well as a playlist, and for a download
         // that is one ranged request instead of a key plus ~140 encrypted segments — already in
         // the container the export step would otherwise rewrap it into. Its renditions are
@@ -671,6 +740,8 @@ object EpisodeDownloads {
                     metadataById[id] = resolvedMetadata
                     val data = json.encodeToString(resolvedMetadata).encodeToByteArray()
                     val request = helper.getDownloadRequest(id, data)
+                    if (preparedMetadata.automaticNext && SmartNextDownloads.isManuallyRemoved(appContext, id)) error("Download was manually removed")
+                    if (preparedMetadata.automaticNext && !SmartNextDownloads.allowed(appContext)) error("Automatic download is waiting for Wi-Fi and battery")
                     requestByUri[request.uri.toString()] = request
                     DownloadService.sendAddDownload(
                         appContext,
@@ -693,7 +764,7 @@ object EpisodeDownloads {
 
             override fun onPrepareError(helper: DownloadHelper, e: IOException) {
                 helper.release()
-                if (attempt < MAX_PREPARE_ATTEMPTS) {
+                if (attempt < MAX_PREPARE_ATTEMPTS && !(preparedMetadata.automaticNext && SmartNextDownloads.isManuallyRemoved(appContext, id))) {
                     DiagnosticsLog.throwable(
                         "Episode download prepare retry id=$id attempt=$attempt",
                         e,
@@ -724,8 +795,9 @@ object EpisodeDownloads {
         })
     }
 
-    fun remove(context: Context, id: String) {
+    fun remove(context: Context, id: String, manual: Boolean = true) {
         initialize(context)
+        if (manual) SmartNextDownloads.recordManualRemoval(context, id)
         DownloadService.sendRemoveDownload(
             appContext,
             EpisodeDownloadService::class.java,
@@ -751,6 +823,7 @@ object EpisodeDownloads {
     /** Clears the user stop reason so Media3 continues the same request from its cached bytes. */
     fun resume(context: Context, id: String) {
         initialize(context)
+        if (metadataById[id]?.automaticNext == true && !SmartNextDownloads.allowed(context)) return
         DownloadService.sendSetStopReason(
             appContext,
             EpisodeDownloadService::class.java,
@@ -777,6 +850,7 @@ object EpisodeDownloads {
             DiagnosticsLog.event("Episode download retry found no request id=$id")
             return
         }
+        if (decodeMetadata(request)?.automaticNext == true && (SmartNextDownloads.isManuallyRemoved(context, id) || !SmartNextDownloads.allowed(context))) return
         DownloadService.sendAddDownload(
             appContext,
             EpisodeDownloadService::class.java,
@@ -910,12 +984,14 @@ object EpisodeDownloads {
     }
 
     private val downloadListener = object : DownloadManager.Listener {
+        override fun onInitialized(downloadManager: DownloadManager) { scheduleAutomaticPolicy() }
         override fun onDownloadChanged(
             downloadManager: DownloadManager,
             download: Download,
             finalException: Exception?,
         ) {
             register(download)
+            if (metadataById[download.request.id]?.automaticNext == true) scheduleAutomaticPolicy()
             if (download.state == Download.STATE_DOWNLOADING) {
                 activeDownloadId = download.request.id
             } else if (activeDownloadId == download.request.id) {
@@ -968,6 +1044,7 @@ object EpisodeDownloads {
         if (download.state != Download.STATE_FAILED && !parkedByWatchdog) return false
         val id = download.request.id
         val metadata = metadataById[id] ?: decodeMetadata(download.request) ?: return false
+        if (metadata.automaticNext && (SmartNextDownloads.isManuallyRemoved(appContext, id) || !SmartNextDownloads.allowed(appContext))) return false
         // Downloads queued before this field existed carry no list; the source named on the
         // download is the one that just failed either way.
         val attempted = metadata.attemptedProviders.ifEmpty { listOf(metadata.provider) }
@@ -1138,6 +1215,7 @@ object EpisodeDownloads {
                 DiagnosticsLog.throwable("Episode download index query failed", it)
             }.getOrDefault(_downloads.value)
             _downloads.value = loaded
+            SmartNextDownloads.requestCleanup(appContext)
             if (loaded.any { it.state == EpisodeDownloadState.DOWNLOADING }) {
                 startProgressPoller()
             } else {
@@ -1300,7 +1378,7 @@ object EpisodeDownloads {
             .ifBlank { "Episode" }
 
     /**
-     * Each series gets its own folder under Downloads/Anilife. A long-runner otherwise buries
+     * Each series gets its own folder under Downloads/Anilumos. A long-runner otherwise buries
      * everything else in the same flat list, and the file manager has no way to group them.
      */
     internal fun deviceSeriesFolder(metadata: EpisodeDownloadMetadata): String =
@@ -1378,11 +1456,12 @@ object EpisodeDownloads {
     private const val BATCH_NOTIFICATION_ID = 7_400
     private const val DOWNLOAD_DIRECTORY = "episode-downloads"
     private const val SUBTITLE_DIRECTORY = "episode-download-subtitles"
-    internal const val PUBLIC_DOWNLOAD_SUBDIRECTORY = "Anilife"
+    internal const val PUBLIC_DOWNLOAD_SUBDIRECTORY = "Anilumos"
     private const val PROGRESS_REFRESH_MS = 1_000L
     private const val USER_PAUSED_STOP_REASON = 1
     internal const val SYSTEM_TIMEOUT_STOP_REASON = 2
     internal const val STALLED_DOWNLOAD_STOP_REASON = 3
+    internal const val AUTOMATIC_POLICY_STOP_REASON = 4
     private const val SEGMENT_DOWNLOAD_THREADS = 4
     private const val MAX_PREPARE_ATTEMPTS = 2
 
