@@ -856,7 +856,7 @@ private fun DetailContent(
                     }
                     when {
                         shown.isNotEmpty() && episodeLayout == EpisodeLayout.GRID -> itemsIndexed(
-                            items = shown.chunked(device.episodeColumns),
+                            items = shown.chunked(device.detailEpisodeColumns),
                             key = { _, row -> row.first().pipeId },
                         ) { rowIndex, row ->
                             Row(
@@ -879,7 +879,7 @@ private fun DetailContent(
                                         unaired = episodeIsUnaired(episode, episodeSeason),
                                     )
                                 }
-                                repeat(device.episodeColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                                repeat(device.detailEpisodeColumns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                         shown.isNotEmpty() -> itemsIndexed(

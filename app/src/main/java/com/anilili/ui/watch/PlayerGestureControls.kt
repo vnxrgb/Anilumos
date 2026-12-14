@@ -5,14 +5,15 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
 import android.provider.Settings
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,7 +57,9 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -512,53 +515,72 @@ internal fun PlaybackGestureIndicator(isPlaying: Boolean, modifier: Modifier = M
 
 @Composable
 private fun GestureLevelIndicator(level: GestureLevel, modifier: Modifier = Modifier) {
-    // A fixed width, and digits that are all one width. The card used to wrap its percentage, so
-    // every change of number — "9%" to "10%", and "11%" to "18%" too, since proportional digits
-    // differ — resized a card pinned to the screen edge by one side, and the icon and bar
-    // re-centred with it: the whole indicator shook under a steady drag.
-    Column(
+    // Keep the indicator opposite the dragging thumb and at a fixed width.
+    // Reuse the player's neutral glass instead of capturing the video surface.
+    val fraction = level.fraction.coerceIn(0f, 1f)
+    val percent = (fraction * 100).roundToInt()
+    val icon = when (level) {
+        is GestureLevel.Brightness -> Icons.Default.BrightnessHigh
+        is GestureLevel.Volume ->
+            if (fraction <= 0.001f) Icons.AutoMirrored.Filled.VolumeOff
+            else Icons.AutoMirrored.Filled.VolumeUp
+    }
+    val label = when (level) {
+        is GestureLevel.Brightness -> "Brightness"
+        is GestureLevel.Volume -> "Volume"
+    }
+    BoxWithConstraints(
         modifier
             .width(GestureLevelIndicatorWidth)
-            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .playerLiquidGlass(RoundedCornerShape(32.dp), PlayerLiquidGlassTone.PRIMARY)
+            .semantics { contentDescription = "$label $percent%" },
+        contentAlignment = Alignment.Center,
     ) {
-        val icon = when (level) {
-            is GestureLevel.Brightness -> Icons.Default.BrightnessHigh
-            is GestureLevel.Volume ->
-                if (level.fraction <= 0.001f) Icons.AutoMirrored.Filled.VolumeOff
-                else Icons.AutoMirrored.Filled.VolumeUp
-        }
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.height(12.dp))
-        Box(
-            Modifier
-                .width(6.dp)
-                .height(120.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.25f)),
-            contentAlignment = Alignment.BottomCenter,
+        val compact = maxHeight < 230.dp
+        Column(
+            Modifier.padding(vertical = if (compact) 10.dp else 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(level.fraction)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color.White),
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+            Canvas(Modifier.width(20.dp).height(if (compact) 76.dp else 116.dp)) {
+                val radius = 5.5.dp.toPx()
+                val top = radius
+                val bottom = (size.height - radius).coerceAtLeast(top)
+                val x = size.width / 2f
+                val y = bottom - (bottom - top) * fraction
+                val trackWidth = 6.dp.toPx()
+                drawLine(
+                    color = Color.White.copy(alpha = .30f),
+                    start = Offset(x, top),
+                    end = Offset(x, bottom),
+                    strokeWidth = trackWidth,
+                    cap = StrokeCap.Round,
+                )
+                if (fraction > 0f) {
+                    drawLine(
+                        color = Color.White,
+                        start = Offset(x, bottom),
+                        end = Offset(x, y),
+                        strokeWidth = trackWidth,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                drawCircle(Color.White, radius = radius, center = Offset(x, y))
+            }
+            Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+            Text(
+                "$percent%",
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "${(level.fraction * 100).roundToInt()}%",
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            maxLines = 1,
-        )
     }
 }
 
-/** Wide enough for "100%" with the old 18 dp margins either side. */
-private val GestureLevelIndicatorWidth = 72.dp
+/** Fixed width prevents the overlay from shifting as the percentage changes. */
+private val GestureLevelIndicatorWidth = 64.dp
 
 @Composable
 private fun SeekGestureIndicator(seek: SeekGesture, modifier: Modifier = Modifier) {

@@ -205,6 +205,10 @@ android {
             isEnable = true
             reset()
             include("armeabi-v7a", "arm64-v8a")
+            // Opt-in only for tablet emulator CI; production APK ABIs remain unchanged.
+            if (providers.gradleProperty("tabletEmulator").orNull == "true") {
+                include("x86_64")
+            }
             isUniversalApk = true
         }
     }
