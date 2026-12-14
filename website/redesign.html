@@ -160,27 +160,42 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 @media(max-width:360px){.wrap{width:calc(100% - 28px)}.nav-shell nav{gap:5px;padding-inline:8px}.brand{font-size:15px;gap:6px}.nav-shell .brand img{width:28px;height:28px}.nav-links{gap:4px}.nav-links .theme-toggle{width:32px;height:35px}.nav-links .btn{font-size:11px;padding-inline:8px;min-height:35px}.hero h1{font-size:40px}.feature{padding:13px}.studio-panel{padding:14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.feature,.theme-toggle,.reveal-ready,.gallery img{transition:none!important}.btn:hover,.btn:active,.theme-toggle:active{transform:none}}
 </style><style id="ambient-atmosphere">
-/* Decorative, local CSS light fields. No canvas, particles, full-page blur or scroll-linked animation. */
+/* Full-bleed ambient light, separate from the content width. */
 :root{--atmosphere-top:#7950ca32;--atmosphere-side:#bd72ba1f;--atmosphere-cool:#557fcb1c;--atmosphere-grain:#d4bfff13;--atmosphere-alpha:.8}
 :root[data-accent=blue]{--atmosphere-top:#477ad93a;--atmosphere-side:#6c83e327;--atmosphere-cool:#4db5c91b}
 :root[data-accent=rose]{--atmosphere-top:#b34c8b32;--atmosphere-side:#c579a326;--atmosphere-cool:#9c77c51e}
 :root[data-accent=green]{--atmosphere-top:#368a6735;--atmosphere-side:#75b7ab22;--atmosphere-cool:#679ac91b}
 :root[data-theme=light]{--atmosphere-alpha:.58;--atmosphere-grain:#7056a80c}
 :root[data-theme=amoled]{--atmosphere-alpha:.39;--atmosphere-grain:transparent}
+
 body{position:relative;isolation:isolate}
-body::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:0 0 auto;height:min(1120px,145svh);background:radial-gradient(ellipse at 50% 3%,var(--atmosphere-top),transparent 58%),radial-gradient(ellipse at 0% 32%,var(--atmosphere-side),transparent 50%),radial-gradient(ellipse at 100% 52%,var(--atmosphere-cool),transparent 50%);opacity:var(--atmosphere-alpha)}
-.hero{isolation:isolate}
-.hero::before{inset:0 0 0;background:radial-gradient(ellipse at 48% 77%,var(--glow),transparent 64%),radial-gradient(ellipse at 17% 30%,var(--atmosphere-side),transparent 58%),radial-gradient(ellipse at 87% 50%,var(--atmosphere-cool),transparent 51%)}
-.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(circle,var(--atmosphere-grain) .6px,transparent .9px);background-size:24px 24px;mask-image:radial-gradient(ellipse at 50% 45%,#0008,transparent 71%);opacity:.65}
-#studio,#screenshots,#tv{position:relative;isolation:isolate}
-#studio::before,#screenshots::before,#tv::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:5% 0 0;border-radius:40px;opacity:var(--atmosphere-alpha)}
-#studio::before{background:radial-gradient(ellipse at 75% 52%,var(--studio-atmosphere,#9868e933),transparent 66%)}
-#screenshots::before{background:radial-gradient(ellipse at 48% 44%,var(--gallery-atmosphere,#8c62d33d),transparent 70%)}
-#tv::before{background:radial-gradient(ellipse at 80% 50%,var(--atmosphere-top),transparent 65%)}
+body::before,body::after{content:none}
+.site-atmosphere{position:absolute;inset:0 0 auto;height:clamp(1050px,155svh,1600px);overflow:hidden;z-index:-1;pointer-events:none;isolation:isolate;opacity:var(--atmosphere-alpha);mask-image:linear-gradient(#000 0%,#000 45%,#0008 68%,transparent 100%)}
+.atmosphere-base,.atmosphere-aurora,.atmosphere-texture{position:absolute;pointer-events:none}
+.atmosphere-base{inset:0;background:radial-gradient(ellipse 65% 54% at 50% 16%,var(--atmosphere-top),transparent 100%),radial-gradient(ellipse 62% 57% at 4% 36%,var(--atmosphere-side),transparent 100%),radial-gradient(ellipse 65% 54% at 98% 45%,var(--atmosphere-cool),transparent 100%)}
+.atmosphere-aurora{inset:-8% -8% 0;background:radial-gradient(ellipse 42% 36% at 28% 38%,var(--atmosphere-side),transparent 100%),radial-gradient(ellipse 46% 41% at 72% 52%,var(--atmosphere-top),transparent 100%),radial-gradient(ellipse 33% 35% at 79% 18%,var(--atmosphere-cool),transparent 100%);opacity:.75;transform:translate3d(0,0,0);animation:aurora-drift 28s ease-in-out infinite alternate;animation-play-state:paused}
+.site-atmosphere[data-active=true] .atmosphere-aurora{animation-play-state:running}
+@keyframes aurora-drift{0%{transform:translate3d(-2%,-1%,0)}50%{transform:translate3d(2%,1%,0)}100%{transform:translate3d(-1%,3%,0)}}
+.atmosphere-texture{inset:0;background-image:radial-gradient(circle,var(--atmosphere-grain) .55px,transparent .9px);background-size:24px 24px;mask-image:radial-gradient(ellipse at 50% 34%,#0007,transparent 74%);opacity:.55}
+.hero::before,.hero::after{content:none}
+.hero-stage::after{background:none;height:0}
+.hero-stage{mask-image:linear-gradient(#000 0%,#000 72%,transparent 100%)}
+#download,#features,#studio,#screenshots,#tv,#release-history,#faq{position:relative;isolation:isolate}
+#download::before,#features::before,#studio::before,#screenshots::before,#tv::before,#release-history::before,#faq::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:-12% 0;border-radius:0;opacity:calc(var(--atmosphere-alpha)*.7)}
+#download::before{background:radial-gradient(ellipse 70% 48% at 18% 32%,var(--atmosphere-side),transparent 100%)}
+#features::before{background:radial-gradient(ellipse 75% 52% at 88% 42%,var(--atmosphere-cool),transparent 100%)}
+#studio::before{background:radial-gradient(ellipse 72% 54% at 78% 52%,var(--studio-atmosphere,#9868e933),transparent 100%)}
+#screenshots::before{background:radial-gradient(ellipse 74% 56% at 48% 44%,var(--gallery-atmosphere,#8c62d33d),transparent 100%)}
+#tv::before{background:radial-gradient(ellipse 70% 52% at 80% 50%,var(--atmosphere-top),transparent 100%)}
+#release-history::before{background:radial-gradient(ellipse 70% 50% at 18% 50%,var(--atmosphere-cool),transparent 100%)}
+#faq::before{background:radial-gradient(ellipse 68% 50% at 84% 50%,var(--atmosphere-side),transparent 100%)}
 .gallery-shell{background:radial-gradient(ellipse at 50% 6%,var(--gallery-tint),transparent 75%),var(--panel)}
-@media(max-width:720px){body::before{height:820px;opacity:calc(var(--atmosphere-alpha)*.8)}.hero::after{background-size:22px 22px;opacity:.45}#studio::before,#screenshots::before,#tv::before{opacity:calc(var(--atmosphere-alpha)*.75)}}
-@media(prefers-reduced-motion:reduce){body::before,.hero::before,.hero::after,#studio::before,#screenshots::before,#tv::before{animation:none!important;transition:none!important}}
+:root[data-theme=amoled] .site-atmosphere{opacity:.32}
+:root[data-theme=amoled] .atmosphere-aurora{animation:none;opacity:.4}
+@media(max-width:720px){.site-atmosphere{height:1250px;opacity:calc(var(--atmosphere-alpha)*.88)}.atmosphere-aurora{animation-duration:36s}.atmosphere-texture{background-size:22px 22px;opacity:.4}}
+@media(prefers-reduced-motion:reduce),(update:slow){.atmosphere-aurora{animation:none!important;transform:none!important}}
 </style></head><body>
+<div id="site-atmosphere" class="site-atmosphere" aria-hidden="true"><div class="atmosphere-base"></div><div class="atmosphere-aurora"></div><div class="atmosphere-texture"></div></div>
 <a class="skip-link" href="#main-content">Skip to content</a><div class="nav-shell"><nav class="wrap" aria-label="Main navigation"><a class="brand" href="#"><img src="/docs/assets/anilumos-logo.svg" alt="">AniLumos</a><div class="nav-links"><a href="#features">Features</a><a href="#screenshots">Screenshots</a><a href="#tv">TV</a><a href="#faq">FAQ</a><button type="button" id="accent-toggle" class="theme-toggle accent-toggle" aria-label="Change accent color" title="Change accent color"><span aria-hidden="true"></span></button><button type="button" id="theme-toggle" class="theme-toggle" aria-label="Change appearance" title="Change appearance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z"/></svg></button><a class="btn nav-download" href="#download">Download <span aria-hidden="true">↓</span></a></div></nav></div>
 <main class="wrap" id="main-content"><header class="hero"><span class="platforms"><i></i> Android · Tablet · TV</span><h1>Every story.<br><em>In a new light.</em></h1><p>Watch anime. Read manga, manhwa and manhua. Experience every story with Ambient Cinema and Glass UI.</p><div class="actions"><a class="btn" href="#download">Download AniLumos ↓</a><a class="btn outline" href="https://github.com/vnxrgb/Anilumos">Star on GitHub ☆</a></div><div class="social-proof"><span>Free to download</span><span id="stats" hidden><strong id="total"></strong> downloads</span><span id="stars-wrap" hidden><strong id="stars"></strong> GitHub stars</span></div><div class="hero-stage"><div class="device-shot"><img src="https://raw.githubusercontent.com/vnxrgb/Anilumos/main/docs/store/screenshots/manga-home.webp" alt="Manga home screen" decoding="async"></div><div class="device-shot"><img src="https://raw.githubusercontent.com/vnxrgb/Anilumos/main/docs/store/screenshots/01-home.jpg" alt="AniLumos anime home screen" fetchpriority="high" decoding="async"></div><div class="device-shot"><img src="https://raw.githubusercontent.com/vnxrgb/Anilumos/main/docs/store/screenshots/02-anime-details.jpg" alt="Anime details screen" decoding="async"></div></div></header>
 <div class="ribbon"><span>Ambient Cinema</span><span>Anime &amp; manga</span><span>Offline playback</span><span>Light, Dark &amp; AMOLED</span></div>
@@ -209,4 +224,6 @@ function animateStat(el,target){const fmt=new Intl.NumberFormat(),reduced=matchM
 (()=>{const ua=navigator.userAgent||'',tv=/Android TV|GoogleTV|Fire TV|AFT[A-Z0-9]+|\bBRAVIA\b|\bSHIELD Android TV\b/i.test(ua),android=/Android/i.test(ua),id=tv?'tv-apk':android?'mobile-apk':null;if(id){document.getElementById(id).closest('.download-card').classList.add('recommended');const hint=document.getElementById('device-hint');hint.textContent=tv?'Looks like a TV device. The TV edition may be right for you.':'Using an Android device? The mobile edition is usually the right choice.';hint.hidden=false}})();
 (()=>{const input=document.getElementById('faq-search'),items=[...document.querySelectorAll('#faq details')],empty=document.getElementById('faq-empty');input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();let n=0;items.forEach(d=>{d.hidden=!!q&&!d.textContent.toLowerCase().includes(q);if(!d.hidden)n++});empty.hidden=n!==0})})();
 (()=>{if(!('IntersectionObserver'in window)||matchMedia('(prefers-reduced-motion: reduce)').matches||innerWidth<=720)return;const cards=[...document.querySelectorAll('.feature,.download-card,.tv-band')];const o=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){e.target.classList.add('revealed');o.unobserve(e.target)}},{threshold:.05});cards.forEach(c=>{if(c.getBoundingClientRect().top>innerHeight){c.classList.add('reveal-ready');o.observe(c)}});window.addEventListener('pageshow',()=>cards.forEach(c=>{if(c.getBoundingClientRect().top<innerHeight)c.classList.add('revealed')}))})();
+</script><script>
+(()=>{const layer=document.getElementById('site-atmosphere');if(!layer||!('IntersectionObserver'in window))return;let visible=false;const sync=()=>{layer.dataset.active=String(visible&&!document.hidden)};const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync()},{threshold:0});observer.observe(layer);document.addEventListener('visibilitychange',sync)})();
 </script></body></html>
