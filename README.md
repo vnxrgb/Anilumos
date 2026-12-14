@@ -159,6 +159,8 @@ Designed for the living room, with the same visual identity as the mobile editio
 
 Manga reading and Anime Journal are mobile/tablet features, not part of the TV interface. The TV edition is a public beta; device-specific issues may still occur.
 
+**Install using Downloader by AFTVnews:** Open Downloader on your TV, enter code **9143603**, and follow the installation prompts. [Short link](https://aftv.news/9143603) · [Permanent TV download page](https://anilumos.onrender.com/tv.html) · [Official releases](https://github.com/vnxrgb/Anilumos/releases).
+
 ## In-app updates
 
 Open **Settings → App → Check for updates** to download and install a compatible update. The updater selects the APK for its own edition, so a TV-only release does not replace the mobile release, and vice versa. Android may ask for permission to install unknown apps.
