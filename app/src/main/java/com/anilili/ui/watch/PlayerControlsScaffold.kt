@@ -822,7 +822,7 @@ private fun PlayerBackArrow() {
 }
 
 @Composable
-private fun PlayerTitleCard(
+internal fun PlayerTitleCard(
     seriesTitle: String,
     episodeTitle: String,
     modifier: Modifier = Modifier,
