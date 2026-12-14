@@ -13,8 +13,13 @@ jobs:
   emulator:
     name: Android TV API 34 - 1080p
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    environment: release
     env:
+      ANILIST_CLIENT_ID: ${{ vars.ANILIST_CLIENT_ID }}
+      MAL_CLIENT_ID: ${{ vars.MAL_CLIENT_ID }}
+      MAL_REDIRECT_URI: ${{ vars.MAL_REDIRECT_URI }}
+      SIMKL_CLIENT_ID: ${{ vars.SIMKL_CLIENT_ID }}
       GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
       TV_API: 34
       TV_RESOLUTION: 1920x1080
@@ -106,7 +111,7 @@ jobs:
           done
           test -n "$IMAGE"
           echo "$IMAGE" > tv-ui-results/system-image.txt
-          yes | "$SDK" --licenses > tv-ui-results/sdk-licenses.log 2>&1
+          (yes || true) | "$SDK" --licenses > tv-ui-results/sdk-licenses.log 2>&1
           "$SDK" "emulator" "platform-tools" "$IMAGE" > tv-ui-results/sdk-install.log 2>&1
           test -x "$ANDROID_HOME/platform-tools/adb"
           test -x "$ANDROID_HOME/emulator/emulator"
@@ -117,7 +122,7 @@ jobs:
           path: ${{ steps.sdk.outputs.root }}/system-images/android-34
           key: tv-system-image-linux-api34-v1
       - name: Boot emulator and capture screenshots in the same step
-        timeout-minutes: 10
+        timeout-minutes: 16
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/tv-avds"
@@ -155,7 +160,7 @@ jobs:
           timeout 90 adb install -r tv-apk/Anilumos-TV-emulator.apk
           timeout 10 adb logcat -c
           # Preserve early screenshots even if later UI navigation times out.
-          timeout 180 python3 scripts/tv-ui-smoke.py
+          timeout 540 python3 scripts/tv-ui-smoke.py --extended
       - name: Collect bounded diagnostics
         if: always()
         timeout-minutes: 1
