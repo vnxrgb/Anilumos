@@ -5,7 +5,7 @@
 
   A cinematic anime experience for Android, based on [AniLife](https://github.com/anilifecommunity/android-and-tv). Discover, watch and download anime with Glass UI and Ambient Cinema. Read manga, manhwa and manhua on mobile and tablet, or enjoy a dedicated big-screen edition on Android TV and Fire TV.
 
-  [Compatibility](#compatibility) · [AniLumos TV](#anilumos-tv) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
+  [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
 
 <p align="center">
@@ -29,20 +29,6 @@
 | **Android TV & Fire TV** | v1.0.0-beta | Android 6.0+ (API 23), ARM |
 
 The TV minimum is a build requirement, not a guarantee of compatibility with every older TV model. See the [platform compatibility guide](docs/development/COMPATIBILITY.md) for details.
-
-## AniLumos TV
-
-Designed for the living room, with the same visual identity as the mobile edition and layouts adapted for a remote rather than a touchscreen.
-
-- Cinematic Home, anime details and My List layouts.
-- Persistent browsing navigation and high-contrast D-pad focus indicators.
-- Light, Dark and AMOLED themes.
-- Ambient Cinema, TV playback controls and lightweight glass rendering.
-- QR account sign-in with a phone, plus manual sign-in.
-- Offline anime playback, franchise watch orders, Afterglow recommendations and AniLumos Wrapped.
-- Hold **Up** on Home to return to the top and navigation bar. Regular directional presses, OK and Back retain their normal behavior.
-
-Manga reading and Anime Journal are mobile/tablet features, not part of the TV interface. The TV edition is a public beta; device-specific issues may still occur.
 
 ## About AniLumos
 
@@ -158,6 +144,20 @@ Mobile and tablet screenshots — from cinematic anime playback to manga discove
   <a href="docs/store/screenshots/manga-discover.webp"><img src="docs/store/screenshots/manga-discover.webp" width="23%" alt="Mood discovery"></a>
 </p>
 <p align="center">Manga reader · Manga browse · Mood discovery</p>
+
+## AniLumos TV
+
+Designed for the living room, with the same visual identity as the mobile edition and layouts adapted for a remote rather than a touchscreen.
+
+- Cinematic Home, anime details and My List layouts.
+- Persistent browsing navigation and high-contrast D-pad focus indicators.
+- Light, Dark and AMOLED themes.
+- Ambient Cinema, TV playback controls and lightweight glass rendering.
+- QR account sign-in with a phone, plus manual sign-in.
+- Offline anime playback, franchise watch orders, Afterglow recommendations and AniLumos Wrapped.
+- Hold **Up** on Home to return to the top and navigation bar. Regular directional presses, OK and Back retain their normal behavior.
+
+Manga reading and Anime Journal are mobile/tablet features, not part of the TV interface. The TV edition is a public beta; device-specific issues may still occur.
 
 ## In-app updates
 
