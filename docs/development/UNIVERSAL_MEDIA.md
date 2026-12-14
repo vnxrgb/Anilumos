@@ -24,3 +24,9 @@ Existing TmdbClient resolves AniList episode metadata and backdrops; it is not y
 - Compile and run tests for both flavors before any preview build.
 
 No changes to main, release workflows, dependencies, existing screens or existing player behavior.
+
+## Second development batch
+
+UniversalCatalog adds TMDB popular/search, details, season and episode metadata with AppCache. It is not yet wired into AppGraph or the UI. The caller must supply a properly authorized TMDB token and follow TMDB attribution terms. No API key added to source.
+
+OpenFilmTestSource provides an opt-in Big Buck Bunny MP4 fixture, CC BY 3.0, credited to the Blender Foundation (https://peach.blender.org/about/). The source URL is documented publicly but live delivery has not been verified. UniversalPlayback maps streams into Media3 sources with a new dedicated OkHttp client and rejects unreviewed origins, including subordinate requests. Redirects are disabled. The existing player has not been connected yet. No public commercial catalog or TV series adapter is registered. Unit tests verify identity and fixture selection, not actual playback. Existing stable UI and releases unchanged.
