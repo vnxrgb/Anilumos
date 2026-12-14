@@ -169,6 +169,15 @@ class SettingsSearchIndexTest {
         assertEquals(emptySet<Pair<String, String>>(), indexed - keyedRows)
     }
 
+    @Test
+    fun `journal shortcut has its own searchable title on television`() {
+        assertTrue(entries.any { it.title == "Journal shortcut" && it.sectionId == "appearance" })
+        assertTrue(entries.none { it.title == "Floating Anime Journal" })
+        val phone = settingsSearchEntries(isTv = false)
+        assertTrue(phone.any { it.title == "Floating Anime Journal" })
+        assertTrue(phone.none { it.title == "Journal shortcut" })
+    }
+
     private fun screenSource(): String {
         val source = File("src/main/java/com/anilili/ui/settings/SettingsScreen.kt")
         assertTrue("SettingsScreen.kt not found at ${source.absolutePath}", source.isFile)

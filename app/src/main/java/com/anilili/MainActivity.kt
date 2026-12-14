@@ -1549,7 +1549,7 @@ private fun AppTvTopNavigation(
         // Reserve space for every interactive destination before adding labels or a clock.
         // Never drop an entire action group: Settings and profile switching live here.
         val wide = maxWidth >= 1050.dp
-        val compact = maxWidth < 1050.dp || LocalDensity.current.fontScale > 1.10f
+        val compact = maxWidth < 900.dp || LocalDensity.current.fontScale > 1.10f
         val slot = ((maxWidth - 20.dp) / 9).coerceIn(30.dp, 46.dp)
         Row(
             Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = true)

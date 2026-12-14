@@ -207,7 +207,24 @@ def main():
     if not capture_screen("home", home_visible, root):
         return
     # Check the Settings landing screen before optional detail/section walks.
-    mode = select(r"^Settings$", max_moves=4, tap_fallback=True)
+    # Enter Settings with a real remote from the top bar. Do not let a touch fallback hide a broken D-pad path.
+    root = wait_tree(attempts=1)
+    if not contains(root, r"^Settings$"):
+        record("Settings visibility", "FAIL", "Settings is absent from Home accessibility tree")
+    else:
+        record("Settings visibility", "PASS", "Settings is present in the Home navigation")
+    mode = None
+    if not re.search(r"Home", focus_label(root), re.I):
+        key("DPAD_UP", .25)
+    for _ in range(10):
+        root = wait_tree(attempts=1)
+        if re.search(r"Settings", focus_label(root), re.I):
+            key("DPAD_CENTER")
+            mode = "D-pad"
+            break
+        key("DPAD_RIGHT", .25)
+    if not mode:
+        mode = select(r"^Settings$", max_moves=16, tap_fallback=False)
     settings = mode and capture_screen("settings", settings_visible, wait_tree(settings_visible, attempts=2))
     if not mode:
         snapshot("blocked-before-settings", wait=0)
