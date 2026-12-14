@@ -12,10 +12,15 @@ data class UniversalTitle(
     val year: Int? = null,
     /** Archive items have independent IDs; never match them against TMDB. */
     val archiveIdentifier: String? = null,
+    val imdbId: String? = null,
 ) {
     init {
         require(title.isNotBlank())
-        require(if (archiveIdentifier == null) tmdbId > 0 else tmdbId == 0 && archiveIdentifier.matches(Regex("[A-Za-z0-9_.-]{1,100}")))
+        require(when {
+            archiveIdentifier != null -> tmdbId == 0 && imdbId == null && archiveIdentifier.matches(Regex("[A-Za-z0-9_.-]{1,100}"))
+            imdbId != null -> tmdbId == 0 && imdbId.matches(Regex("tt[0-9]{5,12}"))
+            else -> tmdbId > 0
+        })
     }
 }
 

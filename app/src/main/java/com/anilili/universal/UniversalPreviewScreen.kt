@@ -2,13 +2,15 @@ package com.anilili.universal
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -19,97 +21,69 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 import com.anilili.data.AppGraph
 import com.anilili.ui.theme.appCanvas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
-import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
-private val demoTitle = UniversalTitle(10378, UniversalKind.MOVIE, "Big Buck Bunny", 2008)
 private val openFilm = OpenFilmTestSource()
+private val demoTitle = UniversalTitle(10378, UniversalKind.MOVIE, "Big Buck Bunny", 2008)
 
-/** Debug-only route. No anime IDs, history, settings or provider state are mutated. */
+/** Shared native handheld/TV preview. Cinemeta metadata is not a playback provider. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun UniversalPreviewScreen(onBack: () -> Unit) {
     val archive = remember { ArchiveMediaSource(AppGraph.metadataCache) }
-    var archiveMode by remember { mutableStateOf(true) }
-    var archiveResults by remember { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
-    var archiveBusy by remember { mutableStateOf(false) }
-    var archiveMessage by remember { mutableStateOf<String?>(null) }
-    var tokenInput by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
+    val catalog = remember { CinemetaCatalog(AppGraph.metadataCache) }
+    var archiveMode by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(UniversalKind.MOVIE) }
     var query by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf("") }
-    var searchRun by remember { mutableIntStateOf(0) }
+    var generation by remember { mutableIntStateOf(0) }
     var page by remember { mutableIntStateOf(1) }
-    var listing by remember { mutableStateOf<CatalogPage?>(null) }
+    var listing by remember { mutableStateOf<List<CinemaItem>>(emptyList()) }
+    var archiveResults by remember { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
     var selected by remember { mutableStateOf<UniversalTitle?>(null) }
-    var details by remember { mutableStateOf<CatalogEntry?>(null) }
+    var detail by remember { mutableStateOf<CinemaItem?>(null) }
     var season by remember { mutableStateOf<Int?>(null) }
-    var episodes by remember { mutableStateOf<List<CatalogEpisode>>(emptyList()) }
     var playback by remember { mutableStateOf<UniversalRequest?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    val catalog = remember(token) {
-        if (token.isBlank()) null else UniversalCatalog(
-            OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build(),
-            Json { ignoreUnknownKeys = true; coerceInputValues = true },
-            AppGraph.metadataCache, token,
-        )
-    }
+    var busy by remember { mutableStateOf(false) }
+    var detailBusy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var detailError by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
 
-    LaunchedEffect(archiveMode, kind, submitted, page, searchRun) {
-        if (!archiveMode) return@LaunchedEffect
-        archiveBusy = true
-        archiveMessage = null
+    LaunchedEffect(archiveMode, kind, submitted, page, generation) {
+        listing = emptyList()
         archiveResults = emptyList()
+        error = null
+        busy = true
         try {
-            archiveResults = archive.browse(kind, submitted, page)
+            if (archiveMode) archiveResults = archive.browse(kind, submitted, page)
+            else listing = catalog.browse(kind, submitted, page)
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { archiveMessage = "Could not load Internet Archive. Try again." }
-        finally { archiveBusy = false }
+        catch (_: Exception) { error = "Catalog unavailable. Try refreshing." }
+        finally { busy = false }
     }
-    LaunchedEffect(catalog, kind, submitted, page, searchRun) {
-        listing = null
-        message = null
-        val api = catalog ?: return@LaunchedEffect
-        loading = true
-        try {
-            listing = if (submitted.isBlank()) api.popular(kind, page) else api.search(kind, submitted, page)
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { message = "Could not load the catalog. Check the TMDB token or network." }
-        finally { loading = false }
-    }
-    LaunchedEffect(selected, catalog) {
-        details = null
+    LaunchedEffect(selected) {
+        detail = null
         season = null
-        episodes = emptyList()
+        detailError = null
         val title = selected ?: return@LaunchedEffect
-        if (title.archiveIdentifier != null) return@LaunchedEffect
-        val api = catalog ?: return@LaunchedEffect
+        if (title.imdbId == null) return@LaunchedEffect
+        detailBusy = true
         try {
-            details = api.details(title)
+            detail = catalog.details(title)
+            season = detail?.seasons()?.firstOrNull { it > 0 } ?: detail?.seasons()?.firstOrNull()
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { message = "Details unavailable." }
-    }
-    LaunchedEffect(selected, season, catalog) {
-        episodes = emptyList()
-        val title = selected ?: return@LaunchedEffect
-        val number = season ?: return@LaunchedEffect
-        val api = catalog ?: return@LaunchedEffect
-        try {
-            episodes = api.episodes(title, number).episodes
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { message = "Episodes unavailable." }
+        catch (_: Exception) { detailError = "Details unavailable." }
+        finally { detailBusy = false }
     }
     val close: () -> Unit = {
         when {
             playback != null -> playback = null
-            selected != null -> { selected = null; message = null }
+            selected != null -> selected = null
             else -> onBack()
         }
     }
@@ -119,132 +93,147 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
         UniversalPreviewPlayback(request, archive, close)
         return
     }
-    Column(
-        Modifier.fillMaxSize().appCanvas().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(onClick = close) { Text("Back") }
-            Text("Movies & TV series", style = MaterialTheme.typography.headlineSmall)
+    val title = selected
+    if (title != null) {
+        LazyColumn(Modifier.fillMaxSize().appCanvas(), contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { TextButton(onClick = close) { Text("Back") } }
+            item { Text(title.title, style = MaterialTheme.typography.headlineMedium) }
+            if (title.archiveIdentifier != null || title == demoTitle) {
+                item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
+                item { Text("License and stream availability are checked during source resolution.") }
+            } else {
+                item {
+                    Text("Discovery only · No streaming source connected for this title.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (detailBusy) item { CircularProgressIndicator() }
+                detailError?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error) } }
+                detail?.let { info ->
+                    item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            CinemaPoster(info.poster, Modifier.width(100.dp).height(148.dp))
+                            Text(info.description.orEmpty(), modifier = Modifier.weight(1f))
+                        }
+                    }
+                    if (title.kind == UniversalKind.SERIES) {
+                        item { Text("Seasons", style = MaterialTheme.typography.titleMedium) }
+                        items(info.seasons()) { number ->
+                            FilterChip(selected = season == number, onClick = { season = number },
+                                label = { Text(if (number == 0) "Specials" else "Season $number") })
+                        }
+                        item { Text("Episodes", style = MaterialTheme.typography.titleMedium) }
+                        items(info.episodes(season ?: -1), key = { it.episode }) { episode ->
+                            ListItem(headlineContent = { Text("${episode.episode}. ${episode.title ?: "Episode"}") },
+                                supportingContent = { Text("Streaming unavailable") })
+                        }
+                    }
+                }
+            }
         }
-        Text("Internet Archive · Openly licensed films and classic television", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val title = selected
-        if (title == null) {
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize().appCanvas(), state = listState,
+        contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = close) { Text("Back") }
+                Text("Movies & TV series", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = archiveMode, onClick = { archiveMode = true; page = 1; query = ""; submitted = ""; searchRun++ }, label = { Text("Watchable catalog") })
-                FilterChip(selected = !archiveMode, onClick = { archiveMode = false; page = 1; query = ""; submitted = ""; searchRun++ }, label = { Text("TMDB discovery") })
+                FilterChip(selected = !archiveMode, onClick = {
+                    archiveMode = false; page = 1; generation++
+                }, label = { Text("Discover") })
+                FilterChip(selected = archiveMode, onClick = {
+                    archiveMode = true; page = 1; generation++
+                }, label = { Text("Open media") })
             }
-            if (archiveMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = kind == UniversalKind.MOVIE, onClick = { kind = UniversalKind.MOVIE; page = 1 }, label = { Text("Movies") })
-                    FilterChip(selected = kind == UniversalKind.SERIES, onClick = { kind = UniversalKind.SERIES; page = 1 }, label = { Text("Classic TV episodes") })
-                }
-                OutlinedTextField(value = query, onValueChange = { query = it.take(120) },
-                    label = { Text("Search archive") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { submitted = query.trim(); page = 1; searchRun++ }) { Text("Search") }
-                    TextButton(onClick = { query = ""; submitted = ""; page = 1; searchRun++ }) { Text("Refresh") }
-                }
-                if (archiveBusy) CircularProgressIndicator()
-                archiveMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (!archiveBusy && archiveResults.isEmpty() && archiveMessage == null) Text("No matching licensed items found.")
-                archiveResults.forEach { entry ->
-                    ElevatedCard(onClick = { selected = entry.title; message = null }, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(entry.title.title, style = MaterialTheme.typography.titleMedium)
-                            Text(listOfNotNull(entry.title.year?.toString(), entry.creator.takeIf { it.isNotBlank() }).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall)
-                            Text("Internet Archive · ${entry.license}", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(enabled = page > 1 && !archiveBusy, onClick = { page-- }) { Text("Previous") }
-                    Text("Page $page")
-                    TextButton(enabled = archiveResults.isNotEmpty() && page < 100 && !archiveBusy, onClick = { page++ }) { Text("Next") }
-                }
-            } else {
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Watch an open film", style = MaterialTheme.typography.titleMedium)
-                    Text("Big Buck Bunny · Blender Foundation · CC BY 3.0")
-                    Text("https://creativecommons.org/licenses/by/3.0/", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = { playback = UniversalRequest(demoTitle) }) { Text("Watch now") }
-                }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = kind == UniversalKind.MOVIE, onClick = {
+                    kind = UniversalKind.MOVIE; page = 1; generation++
+                }, label = { Text("Movies") })
+                FilterChip(selected = kind == UniversalKind.SERIES, onClick = {
+                    kind = UniversalKind.SERIES; page = 1; generation++
+                }, label = { Text("TV series") })
             }
-            if (catalog == null) {
-                Text("Optional TMDB discovery", style = MaterialTheme.typography.titleMedium)
-                Text("Enter your own authorized TMDB read-access token to test the movie and series catalog. It stays in memory for this screen and is not included in the APK.")
-                OutlinedTextField(
-                    value = tokenInput, onValueChange = { tokenInput = it },
-                    label = { Text("TMDB read-access token") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
-                )
-                Button(enabled = tokenInput.isNotBlank(), onClick = { token = tokenInput.trim(); tokenInput = "" }) { Text("Connect") }
-            } else {
-                Text("Metadata provided by TMDB. AniLumos is not endorsed or certified by TMDB.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { token = ""; listing = null }) { Text("Disconnect TMDB") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = kind == UniversalKind.MOVIE, onClick = { kind = UniversalKind.MOVIE; page = 1 }, label = { Text("Movies") })
-                    FilterChip(selected = kind == UniversalKind.SERIES, onClick = { kind = UniversalKind.SERIES; page = 1 }, label = { Text("TV series") })
-                }
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it.take(200) }, label = { Text("Search titles") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { submitted = query.trim(); page = 1; searchRun++ }) { Text("Search") }
-                    TextButton(onClick = { query = ""; submitted = ""; page = 1; searchRun++ }) { Text("Popular") }
-                }
-                if (loading) CircularProgressIndicator()
-                listing?.let { results ->
-                    if (results.results.isEmpty()) Text("No titles found.")
-                    results.results.forEach { entry ->
-                        entry.identity(kind)?.let { item ->
-                            OutlinedButton(onClick = { selected = item; message = null }, modifier = Modifier.fillMaxWidth()) {
-                                Text(item.title + (item.year?.let { " ($it)" } ?: ""))
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(enabled = page > 1, onClick = { page-- }) { Text("Previous") }
-                        Text("Page $page")
-                        TextButton(enabled = page < results.total_pages.coerceAtMost(500), onClick = { page++ }) { Text("Next") }
+        }
+        item {
+            OutlinedTextField(query, { query = it.take(120) }, label = { Text("Search titles") },
+                singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { submitted = query.trim(); page = 1; generation++ }) { Text("Search") }
+                TextButton(onClick = { query = ""; submitted = ""; page = 1; generation++ }) { Text("Popular") }
+            }
+        }
+        item {
+            Text(if (archiveMode) "Internet Archive · Openly licensed movies and archived TV broadcasts"
+                else "Cinemeta · Metadata only; commercial playback is not connected.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (busy) item { CircularProgressIndicator() }
+        error?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error) } }
+        if (archiveMode) {
+            if (kind == UniversalKind.MOVIE && submitted.isBlank() && page == 1) item {
+                ElevatedCard(onClick = { selected = demoTitle }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("Big Buck Bunny", style = MaterialTheme.typography.titleMedium)
+                        Text("Blender Foundation · CC BY 3.0")
                     }
                 }
             }
+            items(archiveResults, key = { it.title.archiveIdentifier.orEmpty() }) { entry ->
+                ElevatedCard(onClick = { selected = entry.title }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(entry.title.title, style = MaterialTheme.typography.titleMedium)
+                        Text(entry.creator, style = MaterialTheme.typography.bodySmall)
+                        Text(entry.license, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         } else {
-            Text(title.title, style = MaterialTheme.typography.headlineMedium)
-            details?.overview?.let { Text(it) }
-            if (title.archiveIdentifier != null) {
-                Text("Internet Archive · License and MP4 availability are checked when playback starts.")
-                Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") }
-            } else if (title.kind == UniversalKind.MOVIE) {
-                Button(onClick = { playback = UniversalRequest(title) }) { Text("Check playback availability") }
-            } else {
-                Text("Seasons", style = MaterialTheme.typography.titleMedium)
-                details?.seasons.orEmpty().filter { it.season_number >= 0 }.forEach { item ->
-                    FilterChip(
-                        selected = season == item.season_number,
-                        onClick = { season = item.season_number },
-                        label = { Text(item.name ?: "Season ${item.season_number}") },
-                    )
-                }
-                if (season != null) {
-                    Text("Episodes", style = MaterialTheme.typography.titleMedium)
-                    episodes.forEach { episode ->
-                        OutlinedButton(
-                            onClick = { season?.let { playback = UniversalRequest(title, it, episode.episode_number) } },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("${episode.episode_number}. ${episode.name ?: "Episode"}") }
+            items(listing, key = { it.id }) { entry ->
+                val item = entry.identity(kind)
+                if (item != null) ElevatedCard(onClick = { selected = item }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CinemaPoster(entry.poster, Modifier.width(72.dp).height(108.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, style = MaterialTheme.typography.titleMedium)
+                            Text(entry.releaseInfo.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                            Text(entry.genres.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                            Text("Discovery only", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
         }
-        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Spacer(Modifier.height(24.dp))
+        if (!busy && error == null && (if (archiveMode) archiveResults.isEmpty() else listing.isEmpty())) {
+            item { Text("No matching titles.") }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = page > 1 && !busy, onClick = { page-- }) { Text("Previous") }
+                Text("Page $page")
+                TextButton(enabled = page < 100 && !busy && (if (archiveMode) archiveResults.isNotEmpty() else listing.isNotEmpty()),
+                    onClick = { page++ }) { Text("Next") }
+            }
+        }
     }
+}
+
+@Composable
+private fun CinemaPoster(url: String?, modifier: Modifier) {
+    val reviewed = url?.let { runCatching { java.net.URI(it) }.getOrNull() }
+    val safe = reviewed?.isReviewedHttps(setOf("*.strem.io", "*.stremio.com")) == true
+    if (safe) AsyncImage(model = url, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+    else Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceVariant) {}
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
