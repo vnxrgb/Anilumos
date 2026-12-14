@@ -1771,7 +1771,7 @@ fun PlayerSurface(
                 durationMs = durationMs,
                 outroStartMs = outroStartMs,
                 outroEndMs = outroEndMs,
-                tailWindowMs = if (afterglowEnabled && !device.isTv && isFullscreen) 8_000L else NEXT_EPISODE_TAIL_WINDOW_MS,
+                tailWindowMs = if (afterglowEnabled && isFullscreen) 8_000L else NEXT_EPISODE_TAIL_WINDOW_MS,
             )
         }
     }
@@ -2979,7 +2979,7 @@ fun PlayerSurface(
                 DiagnosticsLog.event("PlayerSurface next-episode card dismissed")
             },
             playNowFocusRequester = nextEpisodePlayNowFocus.takeIf { device.isTv },
-            afterglow = !device.isTv && afterglowEnabled && isFullscreen,
+            afterglow = afterglowEnabled && isFullscreen,
             artworkUrl = nextEpisodeItem?.image ?: artworkUrl.takeIf { nextSeasonLabel == null },
             seriesTitle = seriesTitle,
             modifier = Modifier

@@ -863,7 +863,7 @@ private fun MiruroRoot(
     val showPhoneNavigation = showBottomBar || currentRoute == Routes.DETAIL
     val menuLanguage by SettingsStore.menuLanguage.collectAsState()
     val appLayoutMode by SettingsStore.appLayoutMode.collectAsState()
-    val cinema = appLayoutMode == AppLayoutMode.CINEMA
+    val cinema = !deviceProfile.isTv && appLayoutMode == AppLayoutMode.CINEMA
     val navigationTabs = (if (cinema) cinemaPhoneTabs else phoneTabs).filter { !mangaMode || it.route != Routes.DOWNLOADS || com.anilili.manga.mangaOfflineSupported() }
     val railTabs = (if (cinema) cinemaTabs else Tab.entries).filter { !mangaMode || it.route != Routes.DOWNLOADS || com.anilili.manga.mangaOfflineSupported() }
     var chromeVisible by remember { mutableStateOf(true) }
@@ -982,9 +982,9 @@ private fun MiruroRoot(
     }
 
     val context = LocalContext.current
-    LaunchedEffect(deviceProfile.isTv) { if (!deviceProfile.isTv) HiddenSparks.start(context) }
+    LaunchedEffect(deviceProfile.isTv) { HiddenSparks.start(context) }
     LaunchedEffect(backStack?.id) {
-        if (!deviceProfile.isTv) {
+        run {
             when (currentRoute) {
                 Routes.SEARCH -> HiddenSparks.hit("discover", 5, "Another side quest?")
                 Routes.SETTINGS -> HiddenSparks.hit("settings", 5, "Still looking for the secret ending?")
@@ -1079,7 +1079,7 @@ private fun MiruroRoot(
         LocalAppChromeTakeover provides chromeTakeover,
         com.anilili.ui.journal.LocalOpenJournal provides { journalOpenRequest++ },
         com.anilili.ui.journal.LocalJournalReport provides { report -> journalReport = journalEntryId to report },
-        LocalOpticalBackdrop provides if (!deviceProfile.isTv && !inPictureInPicture) opticalBackdrop else null,
+        LocalOpticalBackdrop provides if (!inPictureInPicture && !deviceProfile.useLowCostTvEffects) opticalBackdrop else null,
         LocalAppDeviceProfile provides deviceProfile,
         // Material pads chips, icon buttons, tabs and text buttons out to a 48dp touch target round
         // what it draws. That is for fingers; on a television it only put the focus ring — which
@@ -1160,7 +1160,7 @@ private fun MiruroRoot(
                     (showBottomBar || currentRoute == Routes.DETAIL)
                 // The canvas is painted inside the capsule's blur source, so the glass frosts the
                 // background picture too rather than showing it sharp through a tint.
-                Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if (showPhoneCapsule && !inPictureInPicture && Build.VERSION.SDK_INT >= 31) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
+                Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if ((showPhoneCapsule || showTvTopNavigation) && !inPictureInPicture && Build.VERSION.SDK_INT >= 31 && !deviceProfile.useLowCostTvEffects) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
                     Row(
                         Modifier
                             .fillMaxSize()
@@ -1278,11 +1278,11 @@ private fun MiruroRoot(
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
-            if (!deviceProfile.isTv) {
+            run {
                 com.anilili.ui.easteregg.HiddenSparkText(Modifier.align(Alignment.BottomCenter).zIndex(20f).padding(bottom = navBarInsetForChrome + (if (showPhoneCapsule) PhoneNavigationBarHeight + 12.dp else 20.dp)), enabled = !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !showRandomPick && !chromeTakeover.active)
             }
             com.anilili.ui.journal.JournalOverlay(
-                visible = !deviceProfile.isTv && !inPictureInPicture && currentRoute != null &&
+                visible = !inPictureInPicture && currentRoute != null &&
                     currentRoute != Routes.SETTINGS && currentRoute != Routes.DOWNLOAD &&
                     (!journalContext.fullscreen || mangaMode) && journalProfileOverlay == null && !showRandomPick && (!chromeTakeover.active || mangaMode) &&
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),
@@ -1534,20 +1534,16 @@ private fun AppTvTopNavigation(
         label = "tvTopNavigationAlpha",
     )
 
+    val glass = glassEnabled(GlassSection.NAVIGATION)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(TvTopNavigationHeight)
             .onFocusChanged { holdsFocus = it.isFocused || it.hasFocus }
             .alpha(chromeAlpha)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to ComposeColor(0xF5101016),
-                    .72f to ComposeColor(0xEB101016),
-                    1f to ComposeColor(0xD9101016),
-                ),
-            )
-            .padding(horizontal = 34.dp, vertical = 14.dp),
+            .padding(horizontal = 24.dp, vertical = 7.dp)
+            .opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = true)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
     ) {
         TvTopNavigationLayout(
             modifier = Modifier.fillMaxSize(),

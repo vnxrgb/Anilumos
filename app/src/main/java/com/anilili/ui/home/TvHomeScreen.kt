@@ -302,6 +302,10 @@ internal fun TvHomeContent(
     // Up a rail used to park it flush against the top of the list, which on Home is the top of the
     // screen, under the floating bar: the row the cursor was on lost its upper half. Centring the
     // focused card in the room below the bar puts it in the same place going up as going down.
+    val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
+    Box(modifier.fillMaxSize().appCanvas()) {
+        val ambientArtwork = hero?.let { it.wideHeroArtwork() ?: heroBackdrops[it.id] ?: it.coverImage.best }
+        if (ambientEnabled && ambientArtwork != null) HomeAmbient(ambientArtwork, listState, Modifier.fillMaxSize())
     TvCentredScrollSpec(topInset = TvTopNavigationHeight) {
         LazyColumn(
             state = listState,
@@ -323,8 +327,7 @@ internal fun TvHomeContent(
             // which is the spotlight at the top of the page and the nearest card anywhere else.
             modifier = modifier
                 .tvFocusTarget(primaryActionFocusTarget)
-                .fillMaxSize()
-                .appCanvas(),
+                .fillMaxSize(),
             contentPadding = PaddingValues(bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -404,6 +407,7 @@ internal fun TvHomeContent(
                 }
             }
         }
+    }
     }
 }
 

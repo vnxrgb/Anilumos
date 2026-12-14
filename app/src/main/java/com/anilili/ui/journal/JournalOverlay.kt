@@ -43,6 +43,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.anilili.ui.adaptive.focusHighlight
+import com.anilili.ui.adaptive.TvNativeTextField
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -72,9 +78,11 @@ val LocalOpenJournal = compositionLocalOf<() -> Unit> { {} }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: androidx.compose.ui.unit.Dp = 0.dp, openRequest: Int = 0) {
+fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: androidx.compose.ui.unit.Dp = 0.dp, openRequest: Int = 0, showShortcut: Boolean = true, onClosed: (() -> Unit)? = null) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
+    val tv = com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv
+    val closeFocus = remember { FocusRequester() }
     val haptics = LocalHapticFeedback.current
     val floatingEnabled by JournalStore.floatingEnabled.collectAsState()
     val minimized by JournalStore.minimized.collectAsState()
@@ -202,14 +210,14 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
             if (!anime.isManga || anime.mangaKey == null) library = true
         }
     }
-    fun close() { focus.clearFocus(); if (!library && draft.hasContent()) edit(draft); if (saved) open = false }
+    fun close() { focus.clearFocus(); if (!library && draft.hasContent()) edit(draft); if (saved) { open = false; onClosed?.invoke() } }
     LaunchedEffect(visible) { if (!visible) { open = false; dragging = false; shareOpen = false; deleteIds = emptySet(); renameOpen = false } }
     BackHandler(visible && open) { if (selecting) { selecting = false; selection = emptySet() } else close() }
     val expansion by animateFloatAsState(if (open && visible) 1f else 0f, spring(dampingRatio = .86f, stiffness = 370f), label = "journal expansion")
     if (!visible) return
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
     Box(Modifier.fillMaxSize().zIndex(20f)) {
-    if (expansion > .01f) {
+    if (!tv && expansion > .01f) {
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = (if (light) .26f else .38f) * expansion.coerceIn(0f, 1f)))
             .clickable(enabled = open, onClickLabel = "Close journal") { close() })
     }
@@ -228,7 +236,15 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         val dockX = with(density) { (maxWidth - dockWidth - 12.dp).toPx().coerceAtLeast(0f) }
         val dockY = with(density) { (maxHeight - 48.dp - (if (readerDock) 4.dp else 12.dp)).toPx().coerceAtLeast(0f) }
         val dockShape = RoundedCornerShape(50)
-        if (floatingEnabled && expansion < .98f) {
+        if (tv && floatingEnabled && showShortcut && !open) {
+            val shape = RoundedCornerShape(24.dp)
+            Button(onClick = { begin() }, modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp)
+                .focusHighlight(shape, focusedScale = 1f), shape = shape) {
+                Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp)); Text("Journal")
+            }
+        }
+        if (!tv && showShortcut && floatingEnabled && expansion < .98f) {
             Box(Modifier.offset { IntOffset(((if (dragging) fx else animatedX) * maxX * (1f-dockT) + dockX * dockT).roundToInt(), (fy * maxY * (1f-dockT) + dockY * dockT).roundToInt()) }
                 .size(dockWidth, (54f - 6f * dockT).dp).tourTarget(TourTarget.JOURNAL_FLOATING).graphicsLayer { alpha = (1f - expansion).coerceIn(0f, 1f) }
                 .pointerInput(maxX, maxY, minimized, open) {
@@ -251,10 +267,10 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                 }
             }
         }
-        if (expansion > .01f) {
-            Column(Modifier.align(Alignment.Center).padding(if (imeVisible) 6.dp else 12.dp).widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight(if (imeVisible) 1f else .94f)
+        val editor: @Composable () -> Unit = {
+            Column(Modifier.align(Alignment.Center).padding(if (imeVisible) 6.dp else 12.dp).widthIn(max = if (tv) 900.dp else 520.dp).fillMaxWidth().fillMaxHeight(if (imeVisible) 1f else .94f)
                 .graphicsLayer {
-                    val t = expansion.coerceIn(0f,1f)
+                    val t = if (tv) 1f else expansion.coerceIn(0f,1f)
                     scaleX = .22f + .78f*t; scaleY = scaleX; alpha = t
                     translationX = (fx-.5f)*maxX*(1f-t); translationY = (fy-.5f)*maxY*(1f-t)
                 }.clip(RoundedCornerShape(28.dp)).background(editorSurface).border(.75.dp, rim, RoundedCornerShape(28.dp)).clickable(enabled = open, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}.padding(16.dp),
@@ -262,7 +278,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(personalTitle, style = MaterialTheme.typography.titleLarge, color = colors.onSurface, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     IconButton(onClick = { focus.clearFocus(); nameDraft = journalName; renameOpen = true }) { Icon(Icons.Default.Edit, "Personalize journal name", tint = colors.onSurface) }
-                    TextButton(onClick = { close() }, colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)) { Text("Close") }
+                    TextButton(onClick = { close() }, modifier = if (tv) Modifier.focusRequester(closeFocus).focusHighlight(RoundedCornerShape(24.dp), focusedScale = 1f) else Modifier, colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)) { Text("Close") }
                 }
                 if (!imeVisible) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { focus.clearFocus(); if (!library && draft.hasContent()) edit(draft); library = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = if (library) colors.onSurface else colors.surfaceContainerHigh, contentColor = if (library) colors.surface else colors.onSurface)) { Text("Journal library") }
@@ -270,7 +286,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (library) {
-                        OutlinedTextField(query, { query = it }, label = { Text("Search journal") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = fieldColors, shape = fieldShape)
+                        if (tv) TvNativeTextField(query, { query = it }, "Search journal", Modifier.fillMaxWidth()) else OutlinedTextField(query, { query = it }, label = { Text("Search journal") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = fieldColors, shape = fieldShape)
                         val matches = entries.filter { it.asText().contains(query, ignoreCase = true) }
                         val filtered = when (sorting) {
                             "Title" -> matches.sortedBy { it.animeTitle.lowercase(Locale.ROOT) }
@@ -303,6 +319,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                                 .background(if (checked) colors.secondaryContainer else colors.surfaceContainerLow)
                                 .border(.5.dp, if (checked) colors.primary else rim, RoundedCornerShape(18.dp))
+                                .then(if (tv) Modifier.focusHighlight(RoundedCornerShape(18.dp), focusedScale = 1f) else Modifier)
                                 .combinedClickable(onClick = {
                                     if (selecting) select(entry.id) else { draft = entry.copy(episode = journalEpisodeLabel(entry.episode)); saved = true; library = false }
                                 }, onLongClick = { selecting = true; selection = selection + entry.id })
@@ -323,7 +340,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                                 val first = group.first()
                                 val expanded = key in expandedGroups || query.isNotBlank()
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surfaceContainerLow).border(.5.dp, rim, RoundedCornerShape(22.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(if (tv) Modifier.focusHighlight(RoundedCornerShape(14.dp), focusedScale = 1f) else Modifier).clickable {
                                         expandedGroups = if (key in expandedGroups) expandedGroups - key else expandedGroups + key
                                     }.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         AsyncImage(model = group.firstNotNullOfOrNull { cover(it) }, contentDescription = null, contentScale = ContentScale.Crop,
@@ -341,13 +358,13 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                             }
                         } else filtered.forEach { entryCard(it, false) }
                     } else {
-                        OutlinedTextField(draft.animeTitle, { edit(draft.copy(animeTitle=it.take(180))) }, label={ Text("Anime title") }, singleLine=false, minLines=1, maxLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
-                        OutlinedTextField(draft.episode, { edit(draft.copy(episode=it.take(40))) }, label={ Text(if (anime.isManga) "Chapter (optional)" else "Episode (optional)") }, singleLine=true, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
+                        if (tv) TvNativeTextField(draft.animeTitle, { edit(draft.copy(animeTitle=it.take(180))) }, "Anime title", Modifier.fillMaxWidth()) else OutlinedTextField(draft.animeTitle, { edit(draft.copy(animeTitle=it.take(180))) }, label={ Text("Anime title") }, singleLine=false, minLines=1, maxLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
+                        if (tv) TvNativeTextField(draft.episode, { edit(draft.copy(episode=it.take(40))) }, "Episode (optional)", Modifier.fillMaxWidth()) else OutlinedTextField(draft.episode, { edit(draft.copy(episode=it.take(40))) }, label={ Text(if (anime.isManga) "Chapter (optional)" else "Episode (optional)") }, singleLine=true, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
                         Text("Personal rating: " + if(draft.rating==0) "Unrated" else "${draft.rating}/10")
                         Slider(value=draft.rating.toFloat(), onValueChange={edit(draft.copy(rating=it.roundToInt()))}, valueRange=0f..10f, steps=9, colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary, inactiveTrackColor = colors.surfaceContainerHighest), thumb = { Box(Modifier.size(22.dp).background(colors.onSurface, CircleShape).border(2.dp, colors.primary, CircleShape)) })
-                        OutlinedTextField(draft.notes, { edit(draft.copy(notes=it.take(8000))) }, label={ Text("Your thoughts") }, minLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
-                        OutlinedTextField(draft.review, { edit(draft.copy(review=it.take(8000))) }, label={ Text("Private review") }, minLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
-                        OutlinedTextField(draft.favoriteMoment, { edit(draft.copy(favoriteMoment=it.take(4000))) }, label={ Text("Favorite moments / timestamps") }, minLines=2, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
+                        if (tv) TvNativeTextField(draft.notes, { edit(draft.copy(notes=it.take(8000))) }, "Your thoughts", Modifier.fillMaxWidth()) else OutlinedTextField(draft.notes, { edit(draft.copy(notes=it.take(8000))) }, label={ Text("Your thoughts") }, minLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
+                        if (tv) TvNativeTextField(draft.review, { edit(draft.copy(review=it.take(8000))) }, "Private review", Modifier.fillMaxWidth()) else OutlinedTextField(draft.review, { edit(draft.copy(review=it.take(8000))) }, label={ Text("Private review") }, minLines=3, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
+                        if (tv) TvNativeTextField(draft.favoriteMoment, { edit(draft.copy(favoriteMoment=it.take(4000))) }, "Favorite moments / timestamps", Modifier.fillMaxWidth()) else OutlinedTextField(draft.favoriteMoment, { edit(draft.copy(favoriteMoment=it.take(4000))) }, label={ Text("Favorite moments / timestamps") }, minLines=2, modifier=Modifier.fillMaxWidth().journalBringFocusedIntoView(imeVisible), colors = fieldColors, shape = fieldShape)
                     }
                 }
                 if (!imeVisible) {
@@ -366,6 +383,15 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
                 }
             }
         }
+        if (tv && open) {
+            Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+                Box(Modifier.fillMaxSize()) {
+                    editor()
+                    com.anilili.ui.adaptive.TvSimulatorRemote()
+                }
+                LaunchedEffect(Unit) { withFrameNanos {}; runCatching { closeFocus.requestFocus() } }
+            }
+        } else if (!tv && expansion > .01f) editor()
     }
     }
 }
@@ -375,7 +401,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Use your name or a nickname. Leave blank to restore the default.")
-                    OutlinedTextField(nameDraft, { nameDraft = it.filterNot { ch -> ch.isISOControl() }.take(48) },
+                    if (tv) TvNativeTextField(nameDraft, { nameDraft = it.filterNot { ch -> ch.isISOControl() }.take(48) }, "Name or nickname", Modifier.fillMaxWidth()) else OutlinedTextField(nameDraft, { nameDraft = it.filterNot { ch -> ch.isISOControl() }.take(48) },
                         label = { Text("Name or nickname") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = fieldShape, colors = fieldColors)
                     Text(journalTitle(nameDraft, anime.isManga), style = MaterialTheme.typography.titleMedium)
                 }

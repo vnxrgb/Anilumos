@@ -134,6 +134,9 @@ import com.anilili.ui.components.compactMemberCount
 import com.anilili.ui.components.AnimeListActionsDialog
 import com.anilili.ui.profile.TvJournalScreen
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.anilili.ui.components.glassCard
 import com.anilili.ui.components.BulkDownloadStatus
 import com.anilili.ui.components.EpisodeArtwork
 import com.anilili.ui.components.EpisodeFillerBadge
@@ -271,11 +274,32 @@ internal fun TvDetailContent(
     onPrimaryFocusAcquired: () -> Unit,
     /** The episode the player's Back was left on, when that is how the viewer arrived. */
     focusEpisode: String? = null,
+    onSeasonWatch: (Int) -> Unit = onAnimeClick,
+    openFranchiseInitially: Boolean = false,
 ) {
     // The page opens on its own anime, but the season chips move it: everything here follows the
     // selected season — its artwork, its watch action, its library entry — while `data.info` stays
     // what the page was opened on and is only what the season chain is anchored to.
     val season = data.selectedSeason
+    var franchiseOpen by rememberSaveable(data.info.id) { mutableStateOf(false) }
+    var initialFranchiseHandled by rememberSaveable(data.info.id) { mutableStateOf(false) }
+    LaunchedEffect(openFranchiseInitially, data.watchOrder.size) {
+        if (openFranchiseInitially && !initialFranchiseHandled && data.watchOrder.size > 1) {
+            initialFranchiseHandled = true
+            franchiseOpen = true
+        }
+    }
+    val localWatched by LocalWatchedStore.entries.collectAsState()
+    val remoteStatuses by LibraryStore.remoteStatuses.collectAsState()
+    val completedIds = remember(localWatched, remoteStatuses) {
+        localWatched.filter { it.anilistId !in remoteStatuses }.map { it.anilistId }.toSet() + remoteStatuses.filterValues { it == "COMPLETED" }.keys
+    }
+    if (franchiseOpen && data.watchOrder.size > 1) {
+        FranchiseWatchOrderDialog(data.info, data.watchOrder, completedIds,
+            onDismiss = { franchiseOpen = false },
+            onOpen = { franchiseOpen = false; onAnimeClick(it) },
+            onWatch = { franchiseOpen = false; onSeasonWatch(it) })
+    }
     var journalOpen by remember { mutableStateOf(false) }
     if (journalOpen) {
         TvJournalScreen(animeId = season.id, animeTitle = season.title.preferred, artwork = season.coverImage.best, onBack = { journalOpen = false })
@@ -526,6 +550,7 @@ internal fun TvDetailContent(
                 onToggleOrder = { SettingsStore.setEpisodeOrder(episodeOrder.toggled()) },
                 onDownload = downloads.openBatch.takeIf { downloadScope.isNotEmpty() },
                 onJournal = { journalOpen = true },
+                onFranchise = if (data.watchOrder.size > 1) ({ franchiseOpen = true }) else null,
                 primaryActionFocusRequester = primaryActionFocusRequester,
                 saveActionFocusRequester = saveActionFocusRequester,
                 onPrimaryFocusAcquired = onPrimaryFocusAcquired,
@@ -637,6 +662,7 @@ private fun TvDetailHeader(
      */
     onDownload: (() -> Unit)?,
     onJournal: () -> Unit,
+    onFranchise: (() -> Unit)?,
     primaryActionFocusRequester: FocusRequester,
     saveActionFocusRequester: FocusRequester,
     onPrimaryFocusAcquired: () -> Unit,
@@ -814,8 +840,17 @@ private fun TvDetailHeader(
                     Button(onClick = onJournal, shape = CircleShape,
                         colors = journalFocus.buttonColors(container = Color.Transparent),
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(TvHeaderActionHeight).focusFill(journalFocus, CircleShape)) {
+                        modifier = Modifier.size(TvHeaderActionHeight).glassCard(CircleShape).focusFill(journalFocus, CircleShape)) {
                         Icon(Icons.Default.Edit, contentDescription = "Anime Journal", modifier = Modifier.size(20.dp))
+                    }
+                    onFranchise?.let { open ->
+                        val franchiseFocus = rememberFocusFill()
+                        Button(onClick = open, shape = CircleShape,
+                            colors = franchiseFocus.buttonColors(container = Color.Transparent),
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.size(TvHeaderActionHeight).glassCard(CircleShape).focusFill(franchiseFocus, CircleShape)) {
+                            Icon(Icons.AutoMirrored.Filled.ViewList, "Franchise Watch Order", modifier = Modifier.size(20.dp))
+                        }
                     }
                     onDownload?.let { open ->
                         val downloadFocus = rememberFocusFill()

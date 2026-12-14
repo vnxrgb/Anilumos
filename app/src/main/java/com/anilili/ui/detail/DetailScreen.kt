@@ -378,6 +378,8 @@ private fun DetailScreenBody(
                         primaryActionFocusRequester = primaryActionFocusRequester,
                         onPrimaryFocusAcquired = { backFocusEnabled = true },
                         focusEpisode = focusEpisode,
+                        onSeasonWatch = onSeasonWatch,
+                        openFranchiseInitially = openFranchiseInitially,
                     )
                 }
             }
@@ -2152,7 +2154,7 @@ private fun FranchiseProgressCard(
 
 /** A mobile-only full-screen guide. The existing relation order remains the source of truth. */
 @Composable
-private fun FranchiseWatchOrderDialog(
+internal fun FranchiseWatchOrderDialog(
     info: Media,
     entries: List<WatchOrderEntry>,
     completedIds: Set<Int>,

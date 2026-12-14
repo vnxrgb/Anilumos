@@ -63,9 +63,9 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
             "Brightness and volume gestures" to listOf("gesture", "brightness", "volume", "swipe"),
             "Drag to seek" to listOf("gesture", "seek", "scrub", "drag", "swipe"),
             ("Ambient video glow" to listOf("ambient", "glow", "light", "video", "colour",
-                "color", "blur", "youtube", "cinematic")).takeIf { !isTv },
+                "color", "blur", "youtube", "cinematic")),
             ("Ambient glow strength" to listOf("ambient", "glow", "strength", "intensity", "subtle",
-                "balanced", "vivid", "brightness")).takeIf { !isTv },
+                "balanced", "vivid", "brightness")),
             "Status bar over the player" to listOf("status", "bar", "fullscreen", "notch"),
             "Clock and finishing time" to listOf("clock", "time", "ends", "ending", "finish",
                 "bedtime", "night", "late", "watch"),
@@ -178,7 +178,7 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
                     "gilded", "forest", "deep sea", "midnight", "high contrast",
                 ),
             )
-            if (BuildConfig.FLAVOR == "mobile") add("Ambient Home" to listOf("ambient", "home", "banner", "poster", "glow", "lighting"))
+            add("Ambient Home" to listOf("ambient", "home", "banner", "poster", "glow", "lighting"))
             add("Background" to listOf("theme", "amoled", "black", "oled", "dark", "grey", "gray", "canvas"))
             add(
                 "Background image" to listOf(
@@ -213,14 +213,14 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
             if (isTv) add("Interface size" to listOf("size", "scale", "text", "big", "small", "zoom"))
             if (isTv) add("Overscan" to listOf("overscan", "edges", "cut off", "cropped", "bounds", "margin", "border", "fit"))
             if (BuildConfig.FLAVOR != "mobile") add("Layout" to listOf("layout", "tv", "tablet", "phone", "form factor", "leanback"))
-            add("App layout" to listOf("layout", "legacy", "cinema", "navigation", "icons"))
-            if (!isTv) {
-                add("Floating Anime Journal" to listOf("journal", "notes", "diary", "floating", "minimize", "hide", "restore"))
+            if (!isTv) add("App layout" to listOf("layout", "legacy", "cinema", "navigation", "icons"))
+            run {
+                add((if (isTv) "Journal shortcut" else "Floating Anime Journal") to listOf("journal", "notes", "diary", "floating", "minimize", "hide", "restore"))
                 add("Display name" to listOf("personalization", "nickname", "wrapped", "journal"))
                 add("Group journal by anime" to listOf("journal", "group", "entries"))
                 add("Include name when sharing" to listOf("privacy", "share", "wrapped", "journal"))
-                add("Reset journal button position" to listOf("journal", "drag", "position", "reset"))
-                add("Journal button style" to listOf("journal", "minimized", "restore", "floating", "handle"))
+                if (!isTv) add("Reset journal button position" to listOf("journal", "drag", "position", "reset"))
+                if (!isTv) add("Journal button style" to listOf("journal", "minimized", "restore", "floating", "handle"))
             }
             add(
                 (if (isTv) "Keep the bars on screen" else "Keep the header on screen") to listOf(

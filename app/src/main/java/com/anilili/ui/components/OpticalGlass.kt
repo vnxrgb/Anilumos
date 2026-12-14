@@ -26,19 +26,20 @@ fun Modifier.opticalGlass(
     shape: CornerBasedShape,
     enabled: Boolean = true,
     navigation: Boolean = false,
+    darkChrome: Boolean = false,
 ): Modifier {
     val source = LocalOpticalBackdrop.current
-    val surface = MaterialTheme.colorScheme.surface
+    val surface = if (darkChrome) Color(0xFF16161D) else MaterialTheme.colorScheme.surface
     if (!enabled || source == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         return clip(shape).background(surface, shape)
-            .border(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .12f), shape)
+            .border(0.5.dp, (if (darkChrome) Color.White else MaterialTheme.colorScheme.onSurface).copy(alpha = .12f), shape)
     }
     val light = surface.luminance() > .5f
     // Navigation sits over arbitrary artwork. A theme-colored backing keeps dark
     // captions legible on black artwork (and white captions legible on bright art).
     // Leave other optical chrome unchanged and keep a visible refracted backdrop.
     val tint = if (navigation) surface else if (light) Color.White else Color.Black
-    val tintAlpha = if (navigation) navigationGlassOpacity(light) else if (light) .38f else .40f
+    val tintAlpha = if (darkChrome) .86f else if (navigation) navigationGlassOpacity(light) else if (light) .38f else .40f
     return drawBackdrop(
         backdrop = source,
         shape = { shape },

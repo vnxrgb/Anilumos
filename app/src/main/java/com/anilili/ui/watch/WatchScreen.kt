@@ -738,7 +738,7 @@ private fun WatchContent(
     val afterglowEnabled by SettingsStore.afterglow.collectAsState()
     val afterglowPip = LocalPlayerInPictureInPicture.current
     var afterglowFinished by remember(data.anilistId, data.currentIndex, data.chosenStream?.url) { mutableStateOf(false) }
-    if (afterglowFinished && afterglowEnabled && !device.isTv && !afterglowPip && !data.canAdvance) {
+    if (afterglowFinished && afterglowEnabled && !afterglowPip && !data.canAdvance) {
         AfterglowCompletionDialog(data = data, onDismiss = { afterglowFinished = false },
             onOpenRecommendation = { afterglowFinished = false; onOpenRecommendation(it) },
             onPlayRecommendation = { afterglowFinished = false; onPlayRecommendation(it) },
@@ -1490,7 +1490,7 @@ private fun WatchContent(
                             if (!device.isTv && !afterglowPip) HiddenSparks.episodeEnded(data.anilistId, data.current.displayNumber, afterglowSeriesComplete(data.declaredSeriesStatus, data.declaredEpisodeCount, data.current.number.toDouble(), isMovie), data.declaredEpisodeCount)
                             if (!SleepTimer.consumeEpisodeEnd()) {
                                 if (data.canAdvance && SettingsStore.autoplay.value) onAutoAdvance()
-                                else if (!data.canAdvance && !device.isTv && afterglowEnabled && !afterglowPip &&
+                                else if (!data.canAdvance && afterglowEnabled && !afterglowPip &&
                                     afterglowSeriesComplete(data.declaredSeriesStatus, data.declaredEpisodeCount, data.current.number.toDouble(), isMovie)) {
                                     afterglowFinished = true
                                 }
@@ -1581,7 +1581,7 @@ private fun WatchContent(
                     }
                 }
             }
-            if (streamStalled && !device.isTv && data.chosenStream != null &&
+            if (streamStalled && data.chosenStream != null &&
                 !loadingOverlayVisible) {
                 Row(
                     modifier = Modifier.align(Alignment.BottomCenter)

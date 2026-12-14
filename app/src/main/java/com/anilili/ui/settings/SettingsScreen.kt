@@ -2248,7 +2248,7 @@ fun SettingsScreen(
                         onCheckedChange = SettingsStore::setAutoplay,
                     )
                 }
-                if (!device.isTv) {
+                run {
                     item(key = "Afterglow") {
                         MidnightSettingSwitchRow(title = "Afterglow", description = "Cinematic next-episode cards and suggestions after finishing a story", checked = afterglow, onCheckedChange = SettingsStore::setAfterglow)
                     }
@@ -2930,7 +2930,7 @@ fun SettingsScreen(
                 if (!device.isTv) {
                     item(key = "Theme preview") { ThemePreview() }
                 }
-                if (!device.isTv) {
+                run {
                     item(key = "Ambient Home") {
                         MidnightSettingSwitchRow(
                             title = "Ambient Home",
@@ -3075,7 +3075,7 @@ fun SettingsScreen(
                 }
                 // Phones on Android 12+ only: below it nothing blurs, and a television never draws
                 // glass, so there would be nothing here to switch.
-                if (!device.isTv && backdropBlurAvailable) {
+                if (backdropBlurAvailable || device.isTv) {
                     item(key = "Liquid glass") {
                         MidnightSectionLabel("Liquid glass", Modifier.padding(start = 14.dp))
                     }
@@ -3154,7 +3154,7 @@ fun SettingsScreen(
                     )
                 }
                 }
-                item(key = "App layout") {
+                if (!device.isTv) item(key = "App layout") {
                     MidnightSettingRow(
                         title = "App layout",
                         description = "Choose familiar Legacy or icon-first Cinema navigation",
@@ -3251,7 +3251,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                if (!device.isTv) {
+                run {
                     item(key = "Personalization") {
                         Text("Personalization", style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
@@ -3273,8 +3273,8 @@ fun SettingsScreen(
                     item(key = "Floating Anime Journal") {
                         val journalEnabled by com.anilili.data.journal.JournalStore.floatingEnabled.collectAsState()
                         MidnightSettingSwitchRow(
-                            title = "Floating Anime Journal",
-                            description = "Show the draggable journal button. Long press to minimize; notes remain available in My List.",
+                            title = if (device.isTv) "Journal shortcut" else "Floating Anime Journal",
+                            description = if (device.isTv) "Show a fixed journal shortcut at the bottom right." else "Show the draggable journal button. Long press to minimize; notes remain available in My List.",
                             checked = journalEnabled,
                             onCheckedChange = com.anilili.data.journal.JournalStore::setFloatingEnabled,
                         )
@@ -3289,6 +3289,7 @@ fun SettingsScreen(
                         MidnightSettingSwitchRow(title = "Include name when sharing", description = "Preselect your name in Journal and Wrapped share previews; you can change it before each share",
                             checked = include, onCheckedChange = com.anilili.data.journal.JournalStore::setIncludeNameDefault)
                     }
+                    if (!device.isTv) {
                     item(key = "Reset journal button position") {
                         MidnightSettingRow(title = "Reset journal button position", description = "Return the floating control to its original position",
                             value = "Reset", onClick = com.anilili.data.journal.JournalStore::resetPosition)
@@ -3297,6 +3298,7 @@ fun SettingsScreen(
                         val minimized by com.anilili.data.journal.JournalStore.minimized.collectAsState()
                         MidnightSettingRow(title = "Journal button style", description = "Choose a floating icon or minimized glass handle",
                             value = if (minimized) "Minimized" else "Floating", onClick = { openPicker = SettingsPicker.JOURNAL_BUTTON_STYLE })
+                    }
                     }
                 }
             }
@@ -3526,7 +3528,7 @@ fun SettingsScreen(
             }
 
             settingsSection("about", openSectionId) {
-                if (!device.isTv) item(key = "hidden-brand-version") {
+                item(key = "hidden-brand-version") {
                     Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("AniLumos", style = MaterialTheme.typography.titleLarge, modifier = Modifier.clickable(indication = null, interactionSource = null) { HiddenSparks.secretTap("logo") }.padding(horizontal = 28.dp, vertical = 12.dp))
                         Text("v${UpdateManager.currentVersion}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable(indication = null, interactionSource = null) { HiddenSparks.secretTap("version") }.padding(horizontal = 24.dp, vertical = 10.dp))
