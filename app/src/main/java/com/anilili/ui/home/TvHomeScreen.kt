@@ -5,6 +5,7 @@ package com.anilili.ui.home
 import com.anilili.ui.theme.appCanvasFade
 import com.anilili.ui.theme.appCanvas
 import com.anilili.ui.components.SeriesLogo
+import com.anilili.ui.components.opticalGlass
 import com.anilili.ui.components.ShrinkingTitle
 import com.anilili.data.settings.SettingsStore
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
@@ -60,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -197,16 +200,23 @@ internal fun TvHomeContent(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val heroActionFocus = remember { FocusRequester() }
+    val topFocus = remember { FocusRequester() }
+    var topFocused by remember { mutableStateOf(false) }
+    val canReturnToTop by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+    val showTop = canReturnToTop || topFocused
     // Compose's 2D focus search does not find the hero's buttons from the rail below it, so Up
     // out of the first rail landed on nothing at all and left the screen unable to move: the
     // remote was dead until the viewer left Home. Naming the target and scrolling it back into
     // view sidesteps the search entirely, which is the only thing that has ever worked here.
     val returnToHero: () -> Boolean = {
         scope.launch {
-            listState.animateScrollToItem(0)
-            withFrameNanos { }
-            runCatching { heroActionFocus.requestFocus() }
-                .onFailure { DiagnosticsLog.throwable("TvHome hero unreachable from rail", it) }
+            listState.scrollToItem(0)
+            val target = if (hero != null) heroActionFocus else primaryActionFocusTarget?.requester
+            repeat(8) {
+                withFrameNanos { }
+                if (target != null && runCatching { target.requestFocus() }.getOrDefault(false)) return@launch
+            }
+            DiagnosticsLog.event("TvHome return-to-top focus did not attach")
         }
         true
     }
@@ -368,6 +378,7 @@ internal fun TvHomeContent(
                             onResume = onResume,
                             onOpenDetails = onOpenDetails,
                             blockDown = blockDown,
+                                bottomFocusRequester = topFocus.takeIf { showTop },
                             onFocusUp = onFocusUp,
                         )
                     }
@@ -379,6 +390,7 @@ internal fun TvHomeContent(
                                 onAnimeClick = onAnimeClick,
                                 onPreview = { railPreview = it },
                                 blockDown = blockDown,
+                                bottomFocusRequester = topFocus.takeIf { showTop },
                                 onFocusUp = onFocusUp,
                             )
                         }
@@ -391,6 +403,7 @@ internal fun TvHomeContent(
                                 onAnimeClick = onAnimeClick,
                                 onPreview = { railPreview = it },
                                 blockDown = blockDown,
+                                bottomFocusRequester = topFocus.takeIf { showTop },
                                 onFocusUp = onFocusUp,
                             )
                         }
@@ -405,6 +418,7 @@ internal fun TvHomeContent(
                                 onAnimeClick = onAnimeClick,
                                 onPreview = { railPreview = it },
                                 blockDown = blockDown,
+                                bottomFocusRequester = topFocus.takeIf { showTop },
                                 isLoadingMore = row != HomeRow.TRENDING && section in loadingMore,
                                 onLoadMore = if (row == HomeRow.TRENDING) null else { { onLoadMore(section) } },
                                 onFocusUp = onFocusUp,
@@ -415,18 +429,29 @@ internal fun TvHomeContent(
             }
         }
     }
+        if (showTop) {
+            val shape = RoundedCornerShape(24.dp)
+            val scheme = MaterialTheme.colorScheme
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp)
+                    .focusRequester(topFocus)
+                    .onFocusChanged { topFocused = it.isFocused }
+                    .focusHalo(topFocused, shape, FocusRingGap)
+                    .opticalGlass(shape, navigation = true)
+                    .clickable(role = Role.Button, onClickLabel = "Scroll to top") { returnToHero() }
+                    .height(40.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Default.KeyboardDoubleArrowUp, contentDescription = null,
+                    tint = scheme.onSurface, modifier = Modifier.size(20.dp))
+                Text("Top", color = scheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
     }
 }
 
-/**
- * The spotlight, as one slide the remote drives directly.
- *
- * Left and Right move between the spotlight titles and OK opens the one on screen. It used to
- * carry a Watch now and a More info button instead, which meant the only thing Left and Right
- * could do was move between those two — and because the auto-advance stops as soon as anything in
- * the hero has focus, and Home puts focus here the moment it appears, a viewer never saw past the
- * first of the seven titles.
- */
+/** Featured artwork with separate playback, details and carousel controls. */
 @Composable
 private fun TvHero(
     media: Media,
@@ -658,6 +683,7 @@ private fun TvMediaRail(
     onLoadMore: (() -> Unit)? = null,
     onFocusUp: (() -> Boolean)? = null,
     ranked: Boolean = false,
+    bottomFocusRequester: FocusRequester? = null,
 ) {
     // Keyed on the head of the list rather than on all of it, because [onLoadMore] appends to the
     // tail while the viewer is somewhere inside: keying on every id would rebuild the remembered
@@ -724,7 +750,7 @@ private fun TvMediaRail(
                             .tvFocusTarget(itemFocusTargets[index])
                             .then(
                                 if (blockDown) {
-                                    Modifier.focusProperties { down = FocusRequester.Cancel }
+                                    Modifier.focusProperties { down = bottomFocusRequester ?: FocusRequester.Cancel }
                                 } else {
                                     Modifier
                                 },
@@ -961,6 +987,7 @@ internal fun TvContinueRail(
     onFocusUp: (() -> Boolean)? = null,
     /** Null where the host page heads the rail itself, as My List does with its Expand control. */
     title: String? = "Continue watching",
+    bottomFocusRequester: FocusRequester? = null,
 ) {
     var managedEntry by remember { mutableStateOf<HistoryEntry?>(null) }
     managedEntry?.let { entry ->
@@ -1022,7 +1049,7 @@ internal fun TvContinueRail(
                             .tvFocusTarget(itemFocusTargets[index])
                             .then(
                                 if (blockDown) {
-                                    Modifier.focusProperties { down = FocusRequester.Cancel }
+                                    Modifier.focusProperties { down = bottomFocusRequester ?: FocusRequester.Cancel }
                                 } else {
                                     Modifier
                                 },
