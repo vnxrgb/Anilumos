@@ -22,6 +22,9 @@ val diagnosticBuildSha = providers.environmentVariable("GITHUB_SHA").orNull
     }.getOrDefault("unknown").ifBlank { "unknown" }
 val appVersionCode = 22
 val appVersionName = "2.3.0"
+// Independent TV release numbering; never lower Android versionCode across preview upgrades.
+val tvVersionCode = 23
+val tvVersionName = "1.0.0-beta"
 val tvPhoneSimulator = providers.gradleProperty("tvPhoneSimulator").orNull == "true"
 
 tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {
@@ -170,6 +173,8 @@ android {
         }
         create("tv") {
             dimension = "form"
+            versionCode = tvVersionCode
+            versionName = tvVersionName
         }
     }
 
@@ -250,6 +255,8 @@ android {
 // against the phone build and produce plausible, wrong class names.
 listOf("mobile", "tv").forEach { flavor ->
     val variant = "${flavor}Release"
+    val releaseVersionName = if (flavor == "tv") tvVersionName else appVersionName
+    val releaseVersionCode = if (flavor == "tv") tvVersionCode else appVersionCode
     val archiveTask = tasks.register<Copy>("archive${variant.replaceFirstChar(Char::uppercase)}Mapping") {
         dependsOn("minify${variant.replaceFirstChar(Char::uppercase)}WithR8")
         // Gradle does not treat a rename closure as an input, so a build whose only change was the
@@ -259,13 +266,13 @@ listOf("mobile", "tv").forEach { flavor ->
         // deobfuscated a real crash into plausible, wrong names. Declaring the parts of the
         // filename makes a changed sha rerun the copy.
         inputs.property("buildSha", diagnosticBuildSha)
-        inputs.property("versionName", appVersionName)
-        inputs.property("versionCode", appVersionCode)
+        inputs.property("versionName", releaseVersionName)
+        inputs.property("versionCode", releaseVersionCode)
         from(layout.buildDirectory.file("outputs/mapping/$variant/mapping.txt"))
         into(layout.buildDirectory.dir("outputs/mapping-archive"))
         rename(
             "mapping.txt",
-            "mapping-$flavor-v$appVersionName-$appVersionCode-$diagnosticBuildSha.txt",
+            "mapping-$flavor-v$releaseVersionName-$releaseVersionCode-$diagnosticBuildSha.txt",
         )
     }
     tasks.matching { it.name == "assemble${variant.replaceFirstChar(Char::uppercase)}" }

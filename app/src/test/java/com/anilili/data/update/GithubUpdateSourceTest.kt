@@ -65,6 +65,17 @@ class GithubUpdateSourceTest {
         ))
     }
 
+    @Test fun `independent TV beta does not displace the current mobile release`() {
+        val versions = releases(
+            release("2.3.0"),
+            release("1.0.0-beta", asset = "Anilumos_tv.apk", prerelease = true),
+            release("1.0.1-beta", asset = "Anilumos_tv.apk", prerelease = true),
+        )
+        assertEquals("2.3.0", GithubUpdateSource.selectRelease(versions, true, false)?.version)
+        assertEquals("1.0.1-beta", GithubUpdateSource.selectRelease(versions, true, true)?.version)
+        assertNull(GithubUpdateSource.selectRelease(versions, false, true))
+    }
+
     @Test fun `draft and prerelease never become stable update offers`() {
         val versions = releases(
             release("1.0.2"),

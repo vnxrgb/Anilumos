@@ -16,3 +16,7 @@ See [data and releases](../development/DATA_AND_RELEASES.md), [security incident
 ---
 
 [Back to documentation](../README.md)
+
+## Independent TV beta releases
+
+TV versionName and versionCode are defined separately in app/build.gradle.kts. Use increasing TV version codes and matching GitHub tags. The first public TV beta uses versionName 1.0.0-beta, code 23. The TV release workflow is triggered only by .github/tv-release-trigger.txt on main. It runs mobile regression unit tests and TV tests/lint, then builds and signs only the TV release APK. Publish as a GitHub prerelease with latest disabled; the mobile release remains unchanged. The app selects the exact APK filename for its compiled flavor, verifies checksum, version, package and signing identity, and honors the beta preference. Existing signed preview installations need a one-time manual upgrade because their legacy version name was 2.3.0. Do not uninstall unless Android explicitly requires it; preserve user data.

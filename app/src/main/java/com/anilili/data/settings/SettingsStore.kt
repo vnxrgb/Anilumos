@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.anilili.BuildConfig
 import com.anilili.data.AppGraph
 import com.anilili.data.device.isTelevision
 import com.anilili.diagnostics.CrashReporter
@@ -1008,7 +1009,7 @@ object SettingsStore {
     private val _updateCheckOnLaunch = MutableStateFlow(true)
     val updateCheckOnLaunch = _updateCheckOnLaunch.asStateFlow()
 
-    private val _receiveBetaUpdates = MutableStateFlow(false)
+    private val _receiveBetaUpdates = MutableStateFlow(BuildConfig.FLAVOR == "tv" && BuildConfig.VERSION_NAME.contains("-beta"))
     val receiveBetaUpdates = _receiveBetaUpdates.asStateFlow()
 
     private val _diagnosticDetail = MutableStateFlow(DiagnosticDetail.STANDARD)
@@ -2134,7 +2135,7 @@ object SettingsStore {
         _subtitleSignsWithDialogue.value = prefs[SUBTITLE_SIGNS_WITH_DIALOGUE] ?: true
         _subtitlesByDefault.value = prefs[SUBTITLES_BY_DEFAULT] ?: true
         _updateCheckOnLaunch.value = prefs[UPDATE_CHECK_ON_LAUNCH] ?: true
-        _receiveBetaUpdates.value = prefs[RECEIVE_BETA_UPDATES] ?: false
+        _receiveBetaUpdates.value = prefs[RECEIVE_BETA_UPDATES] ?: (BuildConfig.FLAVOR == "tv" && BuildConfig.VERSION_NAME.contains("-beta"))
         _diagnosticDetail.value = DiagnosticDetail.fromStored(prefs[DIAGNOSTIC_DETAIL]).also {
             DiagnosticsLog.setCaptureMode(it.storedValue)
         }

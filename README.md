@@ -3,9 +3,9 @@
 
   # AniLumos
 
-  An anime, manga, manhwa and manhua app for Android phones and tablets, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback, Smart Downloads and offline reading.
+  An anime, manga, manhwa and manhua app for Android phones and tablets, with a dedicated Android TV / Fire TV edition, based on [AniLife](https://github.com/anilifecommunity/android-and-tv), with a redesigned Glass UI, personalised discovery, cinematic playback, Smart Downloads and offline reading.
 
-  [Download APK](https://github.com/vnxrgb/Anilumos/releases/latest) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
+  [Mobile / tablet APK](https://github.com/vnxrgb/Anilumos/releases/latest) · [TV beta APK](https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
 
 <p align="center">
@@ -80,7 +80,7 @@ AniSkip and the original recommendation and franchise-list foundations already e
 
 AniList, MyAnimeList and Simkl accounts; Discord Rich Presence; downloads and offline playback; watch history and Continue Watching; anime search, browsing, genres, airing schedule and notifications; subtitles, external players, picture-in-picture, gestures and screen lock; profile PINs; and phone/tablet layout foundations.
 
-Stable AniLumos releases are for Android phones and tablets; TV previews are experimental. AniLumos has its own branding, application ID, signed releases, website and Orion Store listing. See [upstream provider sync documentation](docs/development/UPSTREAM_PROVIDER_SYNC.md) for how upstream changes are tracked and reviewed.
+AniLumos has separate mobile/tablet stable and Android TV / Fire TV beta release tracks. AniLumos has its own branding, application ID, signed releases, website and Orion Store listing. See [upstream provider sync documentation](docs/development/UPSTREAM_PROVIDER_SYNC.md) for how upstream changes are tracked and reviewed.
 
 ## Screenshots
 
@@ -139,7 +139,7 @@ Explore AniLumos on Android — from cinematic anime playback to manga discovery
 
 The stable app uses `com.anilumos.app`. Some signed preview builds use the same package and may replace an installed stable build; check the release notes before installing. AniLife keeps its own app data.
 
-Stable releases are intended for Android phones and tablets. Android TV builds are experimental and are not part of this stable mobile release.
+Mobile and TV APKs are published independently. The first public TV beta is v1.0.0-beta (Android TV / Fire TV, Android 6.0+). Existing signed TV preview users should install the TV beta APK over their preview once; the internal build number is higher even though the displayed version name is lower. Enable Receive beta updates in Settings to receive future TV beta releases. Mobile users should install only Anilumos.apk; TV users should install only Anilumos_tv.apk.
 
 ## Technical documentation
 

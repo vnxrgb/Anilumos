@@ -1,6 +1,6 @@
 package com.anilili.data.update
 
-import com.anilili.data.AppGraph
+import com.anilili.BuildConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -36,7 +36,7 @@ internal object GithubUpdateSource {
             val body = response.body?.string() ?: error("Empty AniLumos release response")
             json.parseToJsonElement(body).jsonArray
         }
-        return selectRelease(releases, includeBeta, AppGraph.isTv)
+        return selectRelease(releases, includeBeta, BuildConfig.FLAVOR == "tv")
             ?: error("No compatible AniLumos release APK found")
     }
 
