@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -21,13 +23,16 @@ import androidx.compose.ui.unit.sp
 import com.anilili.BuildConfig
 
 /** Debug-only remote; sends Android key events through the current window rather than tapping targets. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun BoxScope.TvSimulatorRemote() {
     if (!BuildConfig.TV_PHONE_SIMULATOR || BuildConfig.FLAVOR != "tv") return
     val view = LocalView.current
+    val inputMode = LocalInputModeManager.current
     var expanded by remember { mutableStateOf(true) }
     var left by remember { mutableStateOf(false) }
     fun send(code: Int) {
+        inputMode.requestInputMode(InputMode.Keyboard)
         val time = SystemClock.uptimeMillis()
         view.rootView.dispatchKeyEvent(KeyEvent(time, time, KeyEvent.ACTION_DOWN, code, 0))
         view.rootView.dispatchKeyEvent(KeyEvent(time, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
