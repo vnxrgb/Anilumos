@@ -7,3 +7,6 @@ cp docs/store/screenshots/*.jpg website/dist/docs/store/screenshots/
 # Keep relative asset paths valid and serve the landing page at the root.
 sed 's|\.\./docs/|/docs/|g' website/index.html > website/dist/index.html
 rm -rf website/dist/site
+
+# Publish an isolated design preview without replacing the production homepage.
+cp website/redesign.html website/dist/redesign.html
