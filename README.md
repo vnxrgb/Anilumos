@@ -5,16 +5,13 @@
 
   A cinematic anime experience for Android, based on [AniLife](https://github.com/anilifecommunity/android-and-tv). Discover, watch and download anime with Glass UI and Ambient Cinema. Read manga, manhwa and manhua on mobile and tablet, or enjoy a dedicated big-screen edition on Android TV and Fire TV.
 
-  [Official website](https://anilumos.onrender.com) · [Report an issue](https://github.com/vnxrgb/Anilumos/issues)
+  [Compatibility](#compatibility) · [AniLumos TV](#anilumos-tv) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
 
 <p align="center">
-  <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Download mobile stable" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&amp;label=Mobile%20Stable"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta"><img alt="Download Android TV beta" src="https://img.shields.io/badge/TV%20Beta-v1.0.0-8B5CF6?style=for-the-badge"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&amp;label=Downloads"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Mobile stable release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Mobile%20Stable"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta"><img alt="TV beta v1.0.0" src="https://img.shields.io/badge/TV%20Beta-v1.0.0-8B5CF6?style=for-the-badge"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&label=Downloads"></a>
   <a href="https://github.com/vnxrgb/Anilumos/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vnxrgb/Anilumos?style=for-the-badge"></a>
 </p>
 
@@ -22,7 +19,16 @@
   <a href="https://rookieenough.github.io/Orion-Data/app/?id=anilumos"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60"></a>
 </p>
 
-<p align="center"><sub>Select your edition above to download.</sub></p>
+<p align="center">Also available on Orion Store · <a href="https://anilumos.onrender.com">Official website</a></p>
+
+## Compatibility
+
+| Edition | Version | Minimum requirements |
+| --- | --- | --- |
+| **Mobile & tablet** | Stable v2.3.0 | Android 8.0+ |
+| **Android TV & Fire TV** | v1.0.0-beta | Android 6.0+ (API 23), ARM |
+
+The TV minimum is a build requirement, not a guarantee of compatibility with every older TV model. See the [platform compatibility guide](docs/development/COMPATIBILITY.md) for details.
 
 ## AniLumos TV
 
@@ -153,16 +159,7 @@ Mobile and tablet screenshots — from cinematic anime playback to manga discove
 </p>
 <p align="center">Manga reader · Manga browse · Mood discovery</p>
 
-## Compatibility
-
-- **Mobile & tablet:** Android 8.0 or newer.
-- **Android TV & Fire TV:** Compatible ARM-based devices. The configured minimum is Android 6.0 (API 23), not a guarantee of support for every older model.
-
-See the [platform compatibility guide](docs/development/COMPATIBILITY.md) for details.
-
-Install only the APK intended for your device. Both editions use `com.anilumos.app` but have independent release versions and update tracks.
-
-### In-app updates
+## In-app updates
 
 Open **Settings → App → Check for updates** to download and install a compatible update. The updater selects the APK for its own edition, so a TV-only release does not replace the mobile release, and vice versa. Android may ask for permission to install unknown apps.
 
