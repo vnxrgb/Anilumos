@@ -133,6 +133,13 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            // The simulator is a separate install, even when release-signed for preview updates.
+            if (tvPhoneSimulator) {
+                applicationIdSuffix = ".tvsimulator"
+                buildConfigField("boolean", "TV_PHONE_SIMULATOR", "true")
+                manifestPlaceholders["appDisplayName"] = "AniLumos TV Simulator"
+                versionNameSuffix = "-simulator"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
