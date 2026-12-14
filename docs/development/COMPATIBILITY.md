@@ -4,16 +4,16 @@
 
 ## Release channels
 
-| Platform | Minimum SDK configured in v2.2.0 | Status |
+| Platform | Configured minimum SDK | Status |
 | --- | --- | --- |
 | Android phones and tablets | Android 8.0 (API 26) | Stable mobile |
-| Android TV / compatible TV devices | Android 5.1 (API 22) | Experimental; current CI has a known minimum-SDK dependency conflict |
+| Android TV / Fire TV (ARM) | Android 6.0 (API 23) | Public beta |
 
-The TV SDK setting is not a verified compatibility guarantee. See [Gradle configuration](../../app/build.gradle.kts). Individual providers may have additional requirements.
+The TV minimum SDK is a build requirement, not a guarantee of playback or compatibility with every Android 6.0 or Fire OS device. Fire OS 5 (API 22) is below the configured minimum. See [Gradle configuration](../../app/build.gradle.kts). Individual providers may have additional requirements.
 
 ## Installation
 
-Download the universal signed mobile APK, `Anilumos.apk`, from [GitHub Releases](https://github.com/vnxrgb/Anilumos/releases/latest). Test builds are distributed separately. The stable application ID is `com.anilumos.app`; some previews share that identity and may replace the stable installation.
+Choose the APK for your device from [GitHub Releases](https://github.com/vnxrgb/Anilumos/releases): `Anilumos.apk` for mobile and tablet, or `Anilumos_tv.apk` for TV. Both use the application ID `com.anilumos.app` and separate update tracks.
 
 ## Reporting issues
 
