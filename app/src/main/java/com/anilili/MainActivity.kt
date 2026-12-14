@@ -80,6 +80,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
@@ -1085,6 +1086,7 @@ private fun MiruroRoot(
                 if (currentRoute != Routes.HOME) nav.navigateTab(Routes.HOME)
             }
         },
+        com.anilili.manga.LocalOpenUniversalMedia provides (if (BuildConfig.DEBUG && !inPictureInPicture) ({ nav.navigate("universal-preview") { launchSingleTop = true } }) else null),
         LocalAppChromeTakeover provides chromeTakeover,
         LocalTvHomeTopRequest provides tvHomeTopRequest,
         LocalTvNavigationFocus provides tvNavigationFocus,
@@ -1260,6 +1262,7 @@ private fun MiruroRoot(
                             onNotificationsClick = {
                                 nav.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
                             },
+                            onUniversalMediaClick = if (BuildConfig.DEBUG) ({ nav.navigate("universal-preview") { launchSingleTop = true } }) else null,
                             onRandomClick = {
                                 randomVm.ensurePick()
                                 showRandomPick = true
@@ -1495,6 +1498,7 @@ private fun AppTvTopNavigation(
     onNotificationsClick: () -> Unit,
     /** Opens the random pick's card stack — the phone's dice, given a seat in the bar. */
     onRandomClick: () -> Unit,
+    onUniversalMediaClick: (() -> Unit)? = null,
     searchNavFocusRequester: FocusRequester,
     searchFieldFocusTarget: TvFocusTarget,
     homeContentFocusTarget: TvFocusTarget,
@@ -1565,7 +1569,7 @@ private fun AppTvTopNavigation(
         val wide = maxWidth >= 1050.dp
         val compact = maxWidth < 900.dp || LocalDensity.current.fontScale > 1.10f
         val showCurrentLabel = compact && maxWidth >= 480.dp
-        val slot = ((maxWidth - (if (showCurrentLabel) 112.dp else 20.dp)) / 9).coerceIn(28.dp, 46.dp)
+        val slot = ((maxWidth - (if (showCurrentLabel) 112.dp else 20.dp)) / (if (onUniversalMediaClick == null) 9 else 10)).coerceIn(28.dp, 46.dp)
         Row(
             Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = false)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1582,6 +1586,17 @@ private fun AppTvTopNavigation(
                     navigationFocusTarget = navigationTarget.takeIf { selected },
                     onLongClick = onRefreshCurrent?.takeIf { selected },
                     compact = compact, slot = slot)
+            }
+            if (onUniversalMediaClick != null) {
+                val mediaFocus = rememberFocusFill()
+                IconButton(
+                    onClick = onUniversalMediaClick,
+                    colors = mediaFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
+                    modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
+                        .focusFill(mediaFocus, CircleShape, focusedScale = 1.02f),
+                ) {
+                    Icon(Icons.Default.PlayArrow, "Movies and TV series", tint = mediaFocus.content(colors.onSurface))
+                }
             }
             val randomFocus = rememberFocusFill()
             IconButton(onClick = onRandomClick,

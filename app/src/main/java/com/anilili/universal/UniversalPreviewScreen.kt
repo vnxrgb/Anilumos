@@ -111,15 +111,15 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
             TextButton(onClick = close) { Text("Back") }
             Text("Movies & TV series", style = MaterialTheme.typography.headlineSmall)
         }
-        Text("Experimental · No commercial playback sources configured", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Preview · Open films and optional movie/series discovery", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val title = selected
         if (title == null) {
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Open-film playback test", style = MaterialTheme.typography.titleMedium)
+                    Text("Watch an open film", style = MaterialTheme.typography.titleMedium)
                     Text("Big Buck Bunny · Blender Foundation · CC BY 3.0")
                     Text("https://creativecommons.org/licenses/by/3.0/", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = { playback = UniversalRequest(demoTitle) }) { Text("Play test film") }
+                    Button(onClick = { playback = UniversalRequest(demoTitle) }) { Text("Watch now") }
                 }
             }
             if (catalog == null) {

@@ -35,6 +35,7 @@ enum class MangaSection { HOME, BROWSE, LIBRARY, DOWNLOADS }
 val LocalContentMode = staticCompositionLocalOf { ContentMode.ANIME }
 val LocalSelectContentMode = staticCompositionLocalOf<(ContentMode) -> Unit> { {} }
 val LocalContentModeSwitchEnabled = staticCompositionLocalOf { false }
+val LocalOpenUniversalMedia = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {
@@ -44,13 +45,14 @@ fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {
     }
     val selected = LocalContentMode.current
     val select = LocalSelectContentMode.current
+    val openUniversal = LocalOpenUniversalMedia.current
     val view = LocalView.current
     var expanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(22.dp)
     Box(modifier) {
         Row(
             Modifier.tourTarget(TourTarget.CONTENT_SWITCH).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button, onClickLabel = "Switch between Anime and Manga") {
+                .clickable(role = Role.Button, onClickLabel = "Switch media category") {
                     expanded = true
                 },
             verticalAlignment = Alignment.CenterVertically,
@@ -88,6 +90,17 @@ fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 select(mode)
                             }
+                        },
+                    )
+                }
+                if (openUniversal != null) {
+                    DropdownMenuItem(
+                        text = { Text("Movies & TV series", style = MaterialTheme.typography.labelLarge) },
+                        leadingIcon = { Icon(Icons.Default.PlayArrow, null) },
+                        modifier = Modifier.clip(RoundedCornerShape(14.dp)),
+                        onClick = {
+                            expanded = false
+                            openUniversal()
                         },
                     )
                 }
