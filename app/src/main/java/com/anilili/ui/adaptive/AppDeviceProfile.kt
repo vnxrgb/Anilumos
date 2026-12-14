@@ -214,7 +214,11 @@ fun rememberAppDeviceProfile(): AppDeviceProfile {
     val preference by SettingsStore.formFactorPreference.collectAsState()
     // Mobile users must never enter the ten-foot UI, even after migrating a
     // saved television override or running on hardware advertising Leanback.
-    val resolvedPreference = if (BuildConfig.FLAVOR == "mobile") FormFactorPreference.HANDHELD else preference
+    val resolvedPreference = when {
+        BuildConfig.FLAVOR == "mobile" -> FormFactorPreference.HANDHELD
+        BuildConfig.TV_PHONE_SIMULATOR -> FormFactorPreference.TELEVISION
+        else -> preference
+    }
     return remember(uiModeType, configuration.screenWidthDp, lowRam, memoryClassMb, uiScale, signals, resolvedPreference) {
         resolveAppDeviceProfile(
             uiModeType,
@@ -242,7 +246,7 @@ fun rememberIsTelevision(): Boolean {
     val uiModeType = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
     return remember(uiModeType, configuration.screenWidthDp, signals, preference) {
         BuildConfig.FLAVOR != "mobile" &&
-            televisionSignal(uiModeType, configuration.screenWidthDp, signals, preference) != null
+            (BuildConfig.TV_PHONE_SIMULATOR || televisionSignal(uiModeType, configuration.screenWidthDp, signals, preference) != null)
     }
 }
 
