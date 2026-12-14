@@ -43,7 +43,7 @@ fun MiruroTheme(
     } else background
     val spec = ThemeSpec(resolvedBackground, accent, style, contrast, playerAccent, customSeed)
     val seed = remember(isTv) { if (wallpaperAccentAvailable(isTv)) wallpaperSeed(context) else null }
-    val colors = remember(spec, seed) { appColors(spec, seed) }
+    val colors = remember(spec, seed, isTv) { appColors(spec, seed, television = isTv) }
     CompositionLocalProvider(
         LocalAppColors provides colors,
         LocalThemeSpec provides spec,

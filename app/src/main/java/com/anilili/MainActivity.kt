@@ -74,6 +74,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1079,7 +1080,7 @@ private fun MiruroRoot(
         LocalAppChromeTakeover provides chromeTakeover,
         com.anilili.ui.journal.LocalOpenJournal provides { journalOpenRequest++ },
         com.anilili.ui.journal.LocalJournalReport provides { report -> journalReport = journalEntryId to report },
-        LocalOpticalBackdrop provides if (!inPictureInPicture && !deviceProfile.useLowCostTvEffects) opticalBackdrop else null,
+        LocalOpticalBackdrop provides if (!inPictureInPicture && !deviceProfile.isTv) opticalBackdrop else null,
         LocalAppDeviceProfile provides deviceProfile,
         // Material pads chips, icon buttons, tabs and text buttons out to a 48dp touch target round
         // what it draws. That is for fingers; on a television it only put the focus ring — which
@@ -1157,11 +1158,11 @@ private fun MiruroRoot(
                 containerColor = canvasColor(),
             ) { innerPadding ->
                 val showTvTopNavigation = !chromeTakeover.active && deviceProfile.isTv && !cinema &&
-                    (showBottomBar || currentRoute == Routes.DETAIL)
+                    (showBottomBar || currentRoute == Routes.DETAIL || currentRoute == Routes.NOTIFICATIONS)
                 // The canvas is painted inside the capsule's blur source, so the glass frosts the
                 // background picture too rather than showing it sharp through a tint.
                 Box(Modifier.fillMaxSize()) {
-                Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if ((showPhoneCapsule || showTvTopNavigation) && !inPictureInPicture && Build.VERSION.SDK_INT >= 31 && !deviceProfile.useLowCostTvEffects) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
+                Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if (showPhoneCapsule && !deviceProfile.isTv && !inPictureInPicture && Build.VERSION.SDK_INT >= 31) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
                     Row(
                         Modifier
                             .fillMaxSize()
@@ -1512,51 +1513,29 @@ private fun AppTvTopNavigation(
         }
     }
 
-    var holdsFocus by remember { mutableStateOf(false) }
-    var revealed by remember { mutableStateOf(true) }
-    // The same switch that pins the phone's bars. Some viewers want the menu where they can see
-    // it rather than something that comes and goes, and the fade is exactly that on a television.
-    val pinned by SettingsStore.staticAppChrome.collectAsState()
-    // The bar gets out of the way of the screen behind it. It is worth a glance on arrival — it
-    // says where the viewer is and what else there is — and worth nothing at all for the rest of
-    // the visit, so it says its piece and goes. Faded rather than moved or unmounted: an item that
-    // has left the layout cannot be found by a focus search, and Up is how it comes back.
-    // Held up through the What's new tour too: two of its steps point at the dice and Settings in
-    // this bar, and the cursor is in the tour's card, so the bar would otherwise have faded out.
-    val touring = com.anilili.ui.tour.WhatsNewTour.active
-    LaunchedEffect(holdsFocus, currentRoute, pinned, touring) {
-        revealed = true
-        if (holdsFocus || pinned || touring) return@LaunchedEffect
-        delay(TV_TOP_NAVIGATION_LINGER_MS)
-        revealed = false
-    }
-    val chromeAlpha by animateFloatAsState(
-        targetValue = if (revealed) 1f else .94f,
-        animationSpec = tween(durationMillis = 260),
-        label = "tvTopNavigationAlpha",
-    )
-
+    // TV navigation remains visible and opaque throughout browsing; focus never hides the current location.
     val glass = glassEnabled(GlassSection.NAVIGATION)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(TvTopNavigationHeight)
             .padding(horizontal = 24.dp, vertical = 10.dp)
-            .onFocusChanged { holdsFocus = it.isFocused || it.hasFocus }
-            .alpha(chromeAlpha),
+,
         contentAlignment = Alignment.Center,
     ) {
         // Reserve space for every interactive destination before adding labels or a clock.
         // Never drop an entire action group: Settings and profile switching live here.
         val wide = maxWidth >= 1050.dp
         val compact = maxWidth < 900.dp || LocalDensity.current.fontScale > 1.10f
-        val slot = ((maxWidth - 20.dp) / 9).coerceIn(30.dp, 46.dp)
+        val showCurrentLabel = compact && maxWidth >= 480.dp
+        val slot = ((maxWidth - (if (showCurrentLabel) 112.dp else 20.dp)) / 9).coerceIn(28.dp, 46.dp)
         Row(
             Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = false)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 3.dp),
         ) {
+            val colors = MaterialTheme.colorScheme
             tvPrimaryTabs.forEach { tab ->
                 val selected = currentRoute == tab.route || (currentRoute == Routes.DETAIL && tab == Tab.HOME)
                 TvTopNavigationItem(tab, tab.label(menuLanguage), selected,
@@ -1578,9 +1557,10 @@ private fun AppTvTopNavigation(
             IconButton(onClick = onNotificationsClick,
                 colors = notificationFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
                 modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
+                    .background(if (currentRoute == Routes.NOTIFICATIONS) colors.primaryContainer else ComposeColor.Transparent, CircleShape)
                     .focusFill(notificationFocus, CircleShape, focusedScale = 1.02f)) {
                 BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
-                    Icon(Icons.Default.Notifications, "Notifications", tint = notificationFocus.content(MaterialTheme.colorScheme.onSurface))
+                    Icon(Icons.Default.Notifications, "Notifications", tint = notificationFocus.content(if (currentRoute == Routes.NOTIFICATIONS) colors.onPrimaryContainer else colors.onSurface))
                 }
             }
             val settingsFocus = rememberFocusFill()
@@ -1589,13 +1569,22 @@ private fun AppTvTopNavigation(
                 modifier = Modifier.size(slot).tourTarget(TourTarget.ARRANGE_SETTINGS)
                     .focusRequester(focusRequesters.getValue(Tab.SETTINGS))
                     .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
-                    .background(if (currentRoute == Tab.SETTINGS.route) MaterialTheme.colorScheme.onSurface.copy(.20f) else ComposeColor.Transparent, CircleShape)
+                    .background(if (currentRoute == Tab.SETTINGS.route) colors.primaryContainer else ComposeColor.Transparent, CircleShape)
                     .focusFill(settingsFocus, CircleShape, focusedScale = 1.02f)) {
-                Icon(Icons.Default.Settings, Tab.SETTINGS.label(menuLanguage), tint = settingsFocus.content(MaterialTheme.colorScheme.onSurface))
+                Icon(Icons.Default.Settings, Tab.SETTINGS.label(menuLanguage), tint = settingsFocus.content(if (currentRoute == Tab.SETTINGS.route) colors.onPrimaryContainer else colors.onSurface))
             }
             Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
                 com.anilili.ui.profiles.ProfileSwitchButton(
                     modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget))
+            }
+            if (showCurrentLabel) {
+                val currentLabel = when (currentRoute) {
+                    Routes.NOTIFICATIONS -> "Notifications"
+                    Routes.DETAIL -> Tab.HOME.label(menuLanguage)
+                    else -> Tab.entries.firstOrNull { it.route == currentRoute }?.label(menuLanguage)
+                }
+                if (currentLabel != null) Text(currentLabel, color = colors.onSurface, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.widthIn(max = 96.dp).padding(horizontal = 4.dp))
             }
             if (wide && !compact) Text(clockText, color = MaterialTheme.colorScheme.onSurface.copy(.92f), fontSize = 13.sp,
                 maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
@@ -1629,12 +1618,13 @@ private fun TvTopNavigationItem(
     // Focus is the ring the rest of the television uses (see focusHighlight), not a white fill: the
     // tab keeps its own colours and only brightens its label.
     val container = when {
-        selected -> MaterialTheme.colorScheme.onSurface.copy(.20f)
+        selected -> MaterialTheme.colorScheme.primaryContainer
         else -> ComposeColor.Transparent
     }
     val content = when {
-        focused || selected -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurface.copy(.92f)
+        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        focused -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurface
     }
 
     Row(
@@ -1677,7 +1667,7 @@ private fun TvTopNavigationItem(
         horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(5.dp),
     ) {
         Icon(tab.icon, contentDescription = if (compact) label else null, tint = content, modifier = Modifier.size(if (compact) 21.dp else 17.dp))
-        if (!compact) Text(label, color = content, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (!compact) Text(label, color = content, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -2002,10 +1992,12 @@ private fun AppNavHost(
             }
             composable(Routes.NOTIFICATIONS) {
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route NOTIFICATIONS content entered") }
-                NotificationsScreen(
-                    onBack = { nav.popBackStack() },
-                    onAnimeClick = { id -> nav.navigate(Routes.detail(id)) },
-                )
+                TvTopNavigationInset {
+                    NotificationsScreen(
+                        onBack = { nav.popBackStack() },
+                        onAnimeClick = { id -> nav.navigate(Routes.detail(id)) },
+                    )
+                }
             }
             composable(
                 route = Routes.SEARCH_DESTINATION,

@@ -115,7 +115,7 @@ private const val MIN_PRIMARY_TONE = 40.0
  * `surfaceVariant` is pointed at `surfaceContainerHigh`: M3 retired it in favour of the container
  * ladder, and at its stock tone 30 every card that still uses it would turn mid-grey.
  */
-fun appColors(spec: ThemeSpec, wallpaperSeed: Int?): AppColors {
+fun appColors(spec: ThemeSpec, wallpaperSeed: Int?, television: Boolean = false): AppColors {
     val wallpaper = spec.accent == ThemeAccent.WALLPAPER && wallpaperSeed != null
     val monochrome = spec.accent == ThemeAccent.MONOCHROME ||
         (spec.accent == ThemeAccent.WALLPAPER && wallpaperSeed == null)
@@ -154,17 +154,18 @@ fun appColors(spec: ThemeSpec, wallpaperSeed: Int?): AppColors {
         onPrimary = if (primary.luminance() > 0.3f) dynamic.primaryPalette.at(10.0) else Color.White
     }
 
+    val tvLight = television && light
     val amoled = spec.background == ThemeBackground.AMOLED
-    val background = if (amoled) Color.Black else roles.background().color()
-    val surface = if (amoled) Color.Black else roles.surface().color()
-    val containerLowest = if (amoled) Color.Black else roles.surfaceContainerLowest().color()
-    val containerLow = if (amoled) neutral.at(4.0) else roles.surfaceContainerLow().color()
-    val container = if (amoled) neutral.at(6.0) else roles.surfaceContainer().color()
-    val containerHigh = if (amoled) neutral.at(10.0) else roles.surfaceContainerHigh().color()
-    val containerHighest = if (amoled) neutral.at(14.0) else roles.surfaceContainerHighest().color()
+    val background = if (tvLight) neutral.at(97.0) else if (amoled) Color.Black else roles.background().color()
+    val surface = if (tvLight) neutral.at(97.0) else if (amoled) Color.Black else roles.surface().color()
+    val containerLowest = if (tvLight) neutral.at(100.0) else if (amoled) Color.Black else roles.surfaceContainerLowest().color()
+    val containerLow = if (tvLight) neutral.at(94.0) else if (amoled) neutral.at(4.0) else roles.surfaceContainerLow().color()
+    val container = if (tvLight) neutral.at(91.0) else if (amoled) neutral.at(6.0) else roles.surfaceContainer().color()
+    val containerHigh = if (tvLight) neutral.at(87.0) else if (amoled) neutral.at(10.0) else roles.surfaceContainerHigh().color()
+    val containerHighest = if (tvLight) neutral.at(83.0) else if (amoled) neutral.at(14.0) else roles.surfaceContainerHighest().color()
 
-    val outline = neutralVariant.at(if (light) 75.0 - 18.0 * lift else 24.0 + 18.0 * lift)
-    val outlineVariant = neutralVariant.at(if (light) 88.0 - 12.0 * lift else 15.0 + 12.0 * lift)
+    val outline = neutralVariant.at(if (tvLight) 57.0 - 12.0 * lift else if (light) 75.0 - 18.0 * lift else 24.0 + 18.0 * lift)
+    val outlineVariant = neutralVariant.at(if (tvLight) 72.0 - 12.0 * lift else if (light) 88.0 - 12.0 * lift else 15.0 + 12.0 * lift)
 
     val scheme = darkColorScheme(
         primary = primary,
@@ -185,7 +186,7 @@ fun appColors(spec: ThemeSpec, wallpaperSeed: Int?): AppColors {
         surface = surface,
         onSurface = roles.onSurface().color(),
         surfaceVariant = containerHigh,
-        onSurfaceVariant = roles.onSurfaceVariant().color(),
+        onSurfaceVariant = if (tvLight) neutralVariant.at(28.0 - 8.0 * lift) else roles.onSurfaceVariant().color(),
         surfaceTint = primary,
         inverseSurface = roles.inverseSurface().color(),
         inverseOnSurface = roles.inverseOnSurface().color(),
@@ -206,7 +207,7 @@ fun appColors(spec: ThemeSpec, wallpaperSeed: Int?): AppColors {
     )
     return AppColors(
         scheme = scheme,
-        text3 = neutralVariant.at(if (light) 43.0 - 14.0 * lift else 58.0 + 14.0 * lift),
+        text3 = neutralVariant.at(if (tvLight) 36.0 - 12.0 * lift else if (light) 43.0 - 14.0 * lift else 58.0 + 14.0 * lift),
         line = outlineVariant,
         line2 = outline,
         radioRing = neutralVariant.at(if (light) 55.0 - 15.0 * lift else 40.0 + 15.0 * lift),

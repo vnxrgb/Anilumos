@@ -85,7 +85,7 @@ internal fun NativeVideoAmbientSampler(
     onPalette: (VideoAmbientPalette) -> Unit,
 ) {
     val device = com.anilili.ui.adaptive.LocalAppDeviceProfile.current
-    val sampleInterval = if (device.useLowCostTvEffects) 750L else if (device.isTv) 250L else 125L
+    val sampleInterval = if (device.useLowCostTvEffects) 900L else if (device.isTv) 450L else 125L
     val currentCallback by rememberUpdatedState(onPalette)
     val context = LocalContext.current
     // Hardware capability does not change while this composable is mounted.

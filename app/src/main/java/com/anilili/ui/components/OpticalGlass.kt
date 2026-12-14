@@ -17,6 +17,8 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
+import com.anilili.ui.adaptive.LocalAppDeviceProfile
+import androidx.compose.ui.graphics.Brush
 
 // Only floating chrome samples the page; scrolling content must never sample itself.
 val LocalOpticalBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
@@ -29,6 +31,15 @@ fun Modifier.opticalGlass(
     darkChrome: Boolean = false,
 ): Modifier {
     val source = LocalOpticalBackdrop.current
+    if (LocalAppDeviceProfile.current.isTv) {
+        // Retain the rounded glass material, but avoid recording and refracting the entire TV viewport.
+        val colors = MaterialTheme.colorScheme
+        val base = if (darkChrome) Color(0xFF16161D) else colors.surfaceContainerHigh
+        val edge = if (darkChrome) Color.White else colors.onSurface
+        return clip(shape)
+            .background(Brush.verticalGradient(listOf(base, if (darkChrome) base else colors.surfaceContainer)), shape)
+            .border(1.dp, edge.copy(alpha = if (base.luminance() > .5f) .28f else .20f), shape)
+    }
     val surface = if (darkChrome) Color(0xFF16161D) else MaterialTheme.colorScheme.surface
     if (!enabled || source == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         return clip(shape).background(surface, shape)

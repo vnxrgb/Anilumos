@@ -127,7 +127,7 @@ internal fun TvAccountBackdrop(banner: String?, fallbackCover: String?, modifier
                         scaleX = 1.16f
                         scaleY = 1.16f
                     }
-                    .blur(34.dp),
+                    .then(if (LocalAppDeviceProfile.current.useLowCostTvEffects) Modifier else Modifier.blur(20.dp)),
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)))
         }
@@ -135,9 +135,9 @@ internal fun TvAccountBackdrop(banner: String?, fallbackCover: String?, modifier
             Modifier.fillMaxSize().appCanvasFade { canvas ->
                 Brush.horizontalGradient(
                     0f to canvas,
-                    .36f to canvas.copy(.88f),
-                    .70f to canvas.copy(.34f),
-                    1f to canvas.copy(.08f),
+                    .46f to canvas.copy(.96f),
+                    .80f to canvas.copy(.68f),
+                    1f to canvas.copy(.28f),
                 )
             },
         )
@@ -171,7 +171,7 @@ private fun TvKicker(text: String, modifier: Modifier = Modifier) {
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary),
         )
-        Text(text, color = Color.White.copy(.78f), fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.2.sp)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.2.sp)
     }
 }
 
@@ -188,15 +188,15 @@ private fun TvGlassPill(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
-    val content = Color.White
+    val content = MaterialTheme.colorScheme.onSurface
     Row(
         modifier
             .height(44.dp)
             .onFocusChanged { focused = it.isFocused }
             .focusHighlight(shape)
             .clip(shape)
-            .background(Color.White.copy(if (focused) .18f else .10f))
-            .border(1.dp, if (focused) Color.Transparent else Color.White.copy(.18f), shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, if (focused) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -224,7 +224,7 @@ internal fun TvGlassDropdown(
     var expanded by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
-    val content = Color.White
+    val content = MaterialTheme.colorScheme.onSurface
     Box(modifier) {
         Row(
             Modifier
@@ -233,8 +233,8 @@ internal fun TvGlassDropdown(
                 .onFocusChanged { focused = it.isFocused }
                 .focusHighlight(shape)
                 .clip(shape)
-                .background(Color.White.copy(if (focused) .16f else .08f))
-                .border(1.dp, if (focused) Color.Transparent else Color.White.copy(.16f), shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, if (focused) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, shape)
                 .clickable(role = Role.Button, onClickLabel = label) { expanded = true }
                 .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -251,7 +251,7 @@ internal fun TvGlassDropdown(
             Icon(
                 Icons.Default.ExpandMore,
                 contentDescription = null,
-                tint = if (focused) content else Color.White.copy(.7f),
+                tint = if (focused) content else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -280,10 +280,10 @@ private fun TvMetaLine(service: AccountService?, cells: List<String>, modifier: 
             )
         }
         cells.forEachIndexed { index, cell ->
-            if (index > 0) Box(Modifier.size(3.dp).clip(CircleShape).background(Color.White.copy(.38f)))
+            if (index > 0) Box(Modifier.size(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(.60f)))
             Text(
                 cell,
-                color = Color.White.copy(.78f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -303,12 +303,12 @@ private fun TvStatusLegend(counts: Map<ListStatusSlice, Int>, modifier: Modifier
                 Box(Modifier.size(8.dp).clip(CircleShape).background(slice.color))
                 Text(
                     count.toString(),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(start = 6.dp),
                 )
-                Text(" ${slice.label}", color = Color.White.copy(.7f), fontSize = 13.sp, maxLines = 1)
+                Text(" ${slice.label}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
             }
         }
     }
@@ -334,12 +334,12 @@ private fun TvHeadlineStats(insights: AccountInsights, modifier: Modifier = Modi
                         .padding(horizontal = 20.dp)
                         .width(1.dp)
                         .height(34.dp)
-                        .background(Color.White.copy(.18f)),
+                        .background(MaterialTheme.colorScheme.outlineVariant),
                 )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(value, color = Color.White, fontWeight = FontWeight.Black, fontSize = 26.sp, lineHeight = 28.sp, maxLines = 1)
-                Text(label, color = Color.White.copy(.66f), fontSize = 12.sp, maxLines = 1)
+                Text(value, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Black, fontSize = 26.sp, lineHeight = 28.sp, maxLines = 1)
+                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
             }
         }
     }
@@ -392,7 +392,7 @@ internal fun TvLibraryHero(
                     viewer?.avatar?.large,
                     Modifier
                         .size(76.dp)
-                        .border(2.dp, Color.White.copy(.85f), CircleShape),
+                        .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape),
                     shape = CircleShape,
                 )
                 Column(
@@ -405,7 +405,7 @@ internal fun TvLibraryHero(
                         is UiState.Success -> {
                             Text(
                                 viewer?.name.orEmpty(),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 28.sp,
                                 lineHeight = 30.sp,
@@ -422,13 +422,13 @@ internal fun TvLibraryHero(
                         is UiState.Error -> {
                             Text(
                                 "Your lists could not be loaded",
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 22.sp,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                             Text(
-                                failureAnnotated(state.failure, messageColor = Color.White.copy(.7f)),
+                                failureAnnotated(state.failure, messageColor = MaterialTheme.colorScheme.onSurfaceVariant),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -436,7 +436,7 @@ internal fun TvLibraryHero(
                         }
                         else -> Text(
                             "Syncing your profile…",
-                            color = Color.White.copy(.78f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 18.sp,
                             modifier = Modifier.padding(top = 6.dp),
                         )
@@ -561,14 +561,14 @@ internal fun TvProfilePage(
                                     viewer?.avatar?.large,
                                     Modifier
                                         .size(104.dp)
-                                        .border(3.dp, Color.White.copy(.9f), CircleShape),
+                                        .border(3.dp, MaterialTheme.colorScheme.outline, CircleShape),
                                     shape = CircleShape,
                                 )
                                 Column(Modifier.padding(start = 22.dp)) {
                                     TvKicker("Profile")
                                     Text(
                                         viewer?.name ?: "Your account",
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Black,
                                         fontSize = 34.sp,
                                         lineHeight = 36.sp,

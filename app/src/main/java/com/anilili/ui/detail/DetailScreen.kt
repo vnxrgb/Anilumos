@@ -1061,7 +1061,7 @@ private fun DetailHero(
                 .fillMaxWidth()
                 .height(bannerHeight)
                 .then(
-                    Modifier
+                    if (device.isTv) Modifier else Modifier
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
@@ -1084,7 +1084,13 @@ private fun DetailHero(
             Modifier
                 .fillMaxWidth()
                 .height(bannerHeight)
-                .then(if (device.isTv) Modifier.background(Brush.verticalGradient(0f to Color.Transparent, .40f to Color.Black.copy(.10f), 1f to Color.Transparent)) else Modifier.appCanvasFade { canvas ->
+                .then(if (device.isTv) Modifier.background(Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    .25f to Color.Transparent,
+                    .48f to MaterialTheme.colorScheme.background.copy(alpha = .68f),
+                    .73f to MaterialTheme.colorScheme.background.copy(alpha = .94f),
+                    1f to MaterialTheme.colorScheme.background,
+                )) else Modifier.appCanvasFade { canvas ->
                     run {
                         // Use a gentle text scrim, not an opaque canvas block:
                         // the soft banner spill can continue under the buttons.
