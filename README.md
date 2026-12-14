@@ -5,32 +5,24 @@
 
   A cinematic anime experience for Android, based on [AniLife](https://github.com/anilifecommunity/android-and-tv). Discover, watch and download anime with Glass UI and Ambient Cinema. Read manga, manhwa and manhua on mobile and tablet, or enjoy a dedicated big-screen edition on Android TV and Fire TV.
 
-  [Downloads](#downloads) · [AniLumos TV](#anilumos-tv) · [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
+  [Official website](https://anilumos.onrender.com) · [Report an issue](https://github.com/vnxrgb/Anilumos/issues)
 </div>
 
 <p align="center">
-  <a href="https://github.com/vnxrgb/Anilumos/releases/latest"><img alt="Mobile stable release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Mobile%20Stable"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta"><img alt="TV beta v1.0.0" src="https://img.shields.io/badge/TV%20Beta-v1.0.0-8B5CF6?style=for-the-badge"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&label=Downloads"></a>
   <a href="https://github.com/vnxrgb/Anilumos/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vnxrgb/Anilumos?style=for-the-badge"></a>
 </p>
 
-<p align="center">
-  <a href="https://rookieenough.github.io/Orion-Data/app/?id=anilumos"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60"></a>
-</p>
-
-<p align="center">Also available on Orion Store · <a href="https://anilumos.onrender.com">Official website</a></p>
-
 ## Downloads
 
-Choose the edition designed for your device. Both editions are maintained in this repository, with independent versions and update schedules.
+**Mobile & tablet · Stable**  
+[Download APK](https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk) · Android 8.0 or newer
 
-| Edition | Version | APK | Requirements |
-| --- | --- | --- | --- |
-| **Mobile & tablet** | Stable v2.3.0 | [Download Anilumos.apk](https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk) | Android 8.0+ |
-| **Android TV & Fire TV** | v1.0.0-beta | [TV beta release](https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta) · `Anilumos_tv.apk` | Android 6.0+ / compatible Fire OS, ARM |
+**Android TV & Fire TV · Beta**  
+[Download APK](https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta) · Compatible ARM-based TV devices
 
-The TV beta download becomes available once the [release build](https://github.com/vnxrgb/Anilumos/actions/runs/49356144382) passes signing and validation. Mobile stable remains available independently. Earlier experimental builds are available in the [preview repository](https://github.com/vnxrgb/anilumos-preview/releases).
+<p>
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=anilumos"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="48"></a>
+</p>
 
 ## AniLumos TV
 
@@ -163,15 +155,15 @@ Mobile and tablet screenshots — from cinematic anime playback to manga discove
 
 ## Compatibility
 
-The stable app uses `com.anilumos.app`. Some signed preview builds use the same package and may replace an installed stable build; check the release notes before installing. AniLife keeps its own app data.
+Mobile requires Android 8.0 (API 26) or newer. The TV APK has a configured minimum of Android 6.0 (API 23); compatibility with older TV models and Fire OS versions is not guaranteed. See the [platform compatibility guide](docs/development/COMPATIBILITY.md).
 
-Install only the APK intended for your device. Mobile and TV share an application ID but have separate version names and update tracks.
+Install only the APK intended for your device. Both editions use `com.anilumos.app` but have independent release versions and update tracks.
 
 ### In-app updates
 
 Open **Settings → App → Check for updates** to download and install a compatible update. The updater selects the APK for its own edition, so a TV-only release does not replace the mobile release, and vice versa. Android may ask for permission to install unknown apps.
 
-TV beta users can enable **Receive beta updates** to receive subsequent TV beta releases. If upgrading from an earlier signed TV preview reporting v2.3.0, install the first public beta manually over the existing app. Its Android build number is higher (23), despite the new independent version name. Keep the same signing identity and avoid uninstalling if possible to retain local data.
+Enable **Receive beta updates** to receive TV beta releases. For the transition from earlier TV builds numbered 2.3.0, install the public beta over the existing app once. Future updates are available in Settings.
 
 ## Technical documentation
 
