@@ -128,6 +128,7 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -215,8 +216,7 @@ import com.anilili.ui.adaptive.tvFocusHandoff
 import com.anilili.ui.adaptive.tvFocusTarget
 import com.anilili.ui.adaptive.LocalTvJournalFocus
 import com.anilili.ui.adaptive.LocalTvTopFocus
-import com.anilili.ui.adaptive.LocalTvShortcutsFocus
-import androidx.compose.material.icons.filled.MoreHoriz
+import com.anilili.ui.adaptive.LocalTvNavigationFocus
 import com.anilili.ui.announce.AnnouncementHost
 import com.anilili.ui.components.DefaultNavEnter
 import com.anilili.ui.components.DefaultNavExit
@@ -881,7 +881,7 @@ private fun MiruroRoot(
     val tvHomePrimaryFocusTarget = rememberTvFocusTarget()
     val tvJournalFocus = rememberTvFocusTarget()
     val tvTopFocus = rememberTvFocusTarget()
-    val tvShortcutsFocus = rememberTvFocusTarget()
+    val tvNavigationFocus = rememberTvFocusTarget()
     // Held above the navigation graph, like the focus targets: the bar that raises it is drawn
     // over the NavHost rather than inside it, so the two ends share no parent.
     //
@@ -1088,7 +1088,7 @@ private fun MiruroRoot(
         LocalAppChromeTakeover provides chromeTakeover,
         LocalTvJournalFocus provides tvJournalFocus,
         LocalTvTopFocus provides tvTopFocus,
-        LocalTvShortcutsFocus provides tvShortcutsFocus,
+        LocalTvNavigationFocus provides tvNavigationFocus,
         com.anilili.ui.journal.LocalOpenJournal provides { journalOpenRequest++ },
         com.anilili.ui.journal.LocalJournalReport provides { report -> journalReport = journalEntryId to report },
         LocalOpticalBackdrop provides if (!inPictureInPicture && !deviceProfile.isTv) opticalBackdrop else null,
@@ -1214,6 +1214,21 @@ private fun MiruroRoot(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .onPreviewKeyEvent { event ->
+                                    // A normal Up still moves between rows. Holding Up or pressing
+                                    // Menu returns to the current tab without scrolling to the start.
+                                    // This handler belongs to browsing content, not the player or journal.
+                                    val native = event.nativeKeyEvent
+                                    val returnToBar = native.action == KeyEvent.ACTION_DOWN &&
+                                        (native.keyCode == KeyEvent.KEYCODE_MENU ||
+                                            (native.keyCode == KeyEvent.KEYCODE_DPAD_UP && native.repeatCount >= 3))
+                                    if (!showTvTopNavigation || !returnToBar || !tvNavigationFocus.isAttached ||
+                                        journalProfileOverlay != null || showRandomPick) false
+                                    else {
+                                        runCatching { tvNavigationFocus.requester.requestFocus() }
+                                        tvNavigationFocus.holdsFocus
+                                    }
+                                }
                                  .swipeBetweenTabs(
                                     state = tabSwipe,
                                     enabled = showPhoneCapsule && swipeTabIndex >= 0,
@@ -1537,12 +1552,13 @@ private fun AppTvTopNavigation(
         // Never drop an entire action group: Settings and profile switching live here.
         val journalTarget = LocalTvJournalFocus.current
         val topTarget = LocalTvTopFocus.current
-        val shortcutsTarget = LocalTvShortcutsFocus.current
-        val hasShortcuts = journalTarget?.isAttached == true || (currentRoute == Routes.HOME && topTarget?.isAttached == true)
-        val wide = maxWidth >= 1200.dp
-        val compact = maxWidth < (if (hasShortcuts) 1020.dp else 900.dp) || LocalDensity.current.fontScale > 1.10f
+        val navigationTarget = LocalTvNavigationFocus.current
+        val dockTarget = if (journalTarget?.isAttached == true) journalTarget
+            else topTarget?.takeIf { currentRoute == Routes.HOME && it.isAttached }
+        val wide = maxWidth >= 1050.dp
+        val compact = maxWidth < 900.dp || LocalDensity.current.fontScale > 1.10f
         val showCurrentLabel = compact && maxWidth >= 480.dp
-        val slot = ((maxWidth - (if (showCurrentLabel) 112.dp else 20.dp)) / (if (hasShortcuts) 10 else 9)).coerceIn(28.dp, 46.dp)
+        val slot = ((maxWidth - (if (showCurrentLabel) 112.dp else 20.dp)) / 9).coerceIn(28.dp, 46.dp)
         Row(
             Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = false)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1556,6 +1572,7 @@ private fun AppTvTopNavigation(
                     onClick = { onNavigate(tab.route) },
                     focusRequester = focusRequesters.getValue(tab),
                     contentFocusTarget = contentFocusTarget,
+                    navigationFocusTarget = navigationTarget.takeIf { selected },
                     onLongClick = onRefreshCurrent?.takeIf { selected },
                     compact = compact, slot = slot)
             }
@@ -1570,7 +1587,8 @@ private fun AppTvTopNavigation(
             val notificationFocus = rememberFocusFill()
             IconButton(onClick = onNotificationsClick,
                 colors = notificationFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
-                modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
+                modifier = Modifier.size(slot).tvFocusTarget(navigationTarget.takeIf { currentRoute == Routes.NOTIFICATIONS })
+                    .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
                     .background(if (currentRoute == Routes.NOTIFICATIONS) colors.primaryContainer else ComposeColor.Transparent, CircleShape)
                     .focusFill(notificationFocus, CircleShape, focusedScale = 1.02f)) {
                 BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) } }) {
@@ -1582,6 +1600,7 @@ private fun AppTvTopNavigation(
                 colors = settingsFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
                 modifier = Modifier.size(slot).tourTarget(TourTarget.ARRANGE_SETTINGS)
                     .focusRequester(focusRequesters.getValue(Tab.SETTINGS))
+                    .tvFocusTarget(navigationTarget.takeIf { currentRoute == Tab.SETTINGS.route })
                     .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
                     .background(if (currentRoute == Tab.SETTINGS.route) colors.primaryContainer else ComposeColor.Transparent, CircleShape)
                     .focusFill(settingsFocus, CircleShape, focusedScale = 1.02f)) {
@@ -1589,27 +1608,9 @@ private fun AppTvTopNavigation(
             }
             Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
                 com.anilili.ui.profiles.ProfileSwitchButton(
-                    modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget))
-            }
-            if (hasShortcuts) {
-                val shortcutFocus = rememberFocusFill()
-                val destination = if (journalTarget?.isAttached == true) journalTarget else topTarget
-                Row(
-                    Modifier.tvFocusTarget(shortcutsTarget)
-                        .tvFocusHandoff(Key.DirectionDown, destination)
-                        .focusFill(shortcutFocus, RoundedCornerShape(12.dp), focusedScale = 1f)
-                        .clickable(onClickLabel = "Go to Journal and scroll to top shortcuts") {
-                            if (destination?.isAttached == true) runCatching { destination.requester.requestFocus() }
-                        }
-                        .then(if (compact) Modifier.size(slot) else Modifier.padding(horizontal = 7.dp, vertical = 8.dp)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(Icons.Default.MoreHoriz, contentDescription = if (compact) "Shortcuts" else null,
-                        tint = colors.onSurface, modifier = Modifier.size(if (compact) 21.dp else 17.dp))
-                    if (!compact) Text("Shortcuts", color = colors.onSurface, fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
+                    modifier = Modifier.size(slot)
+                        .tvFocusHandoff(Key.DirectionRight, dockTarget)
+                        .tvFocusHandoff(Key.DirectionDown, contentFocusTarget))
             }
             if (showCurrentLabel) {
                 val currentLabel = when (currentRoute) {
@@ -1635,6 +1636,7 @@ private fun TvTopNavigationItem(
     onClick: () -> Unit,
     focusRequester: FocusRequester,
     contentFocusTarget: TvFocusTarget?,
+    navigationFocusTarget: TvFocusTarget? = null,
     /**
      * Hold OK here to reload the screen on display, or null where a hold means nothing.
      *
@@ -1664,6 +1666,7 @@ private fun TvTopNavigationItem(
     Row(
         modifier = Modifier
             .focusRequester(focusRequester)
+            .tvFocusTarget(navigationFocusTarget)
             .tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
             .onFocusChanged { focused = it.isFocused }
             // Ahead of the clip, which would shave off a ring drawn outside the tab.

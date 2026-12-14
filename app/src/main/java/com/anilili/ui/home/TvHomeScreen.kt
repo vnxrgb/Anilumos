@@ -130,7 +130,7 @@ import com.anilili.ui.adaptive.tvFocusTarget
 import com.anilili.ui.adaptive.tvFocusHandoff
 import com.anilili.ui.adaptive.LocalTvJournalFocus
 import com.anilili.ui.adaptive.LocalTvTopFocus
-import com.anilili.ui.adaptive.LocalTvShortcutsFocus
+import com.anilili.ui.adaptive.LocalTvNavigationFocus
 import com.anilili.ui.components.ContinueWatchingActionsDialog
 import com.anilili.ui.components.DubBadge
 import com.anilili.ui.components.RatingBadge
@@ -441,7 +441,7 @@ internal fun TvHomeContent(
                     .focusRequester(topFocus)
                     .tvFocusTarget(LocalTvTopFocus.current)
                     .tvFocusHandoff(Key.DirectionUp, LocalTvJournalFocus.current)
-                    .tvFocusHandoff(Key.DirectionLeft, LocalTvShortcutsFocus.current)
+                    .tvFocusHandoff(Key.DirectionLeft, LocalTvNavigationFocus.current)
                     .onFocusChanged { topFocused = it.isFocused }
                     .focusHalo(topFocused, shape, FocusRingGap)
                     .opticalGlass(shape, navigation = true)

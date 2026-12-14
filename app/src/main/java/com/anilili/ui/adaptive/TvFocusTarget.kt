@@ -73,7 +73,7 @@ class TvFocusTarget {
 /** Stable cross-screen targets for the TV's floating action dock. */
 val LocalTvJournalFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
 val LocalTvTopFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
-val LocalTvShortcutsFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
+val LocalTvNavigationFocus = staticCompositionLocalOf<TvFocusTarget?> { null }
 
 @Composable
 fun rememberTvFocusTarget(): TvFocusTarget = remember { TvFocusTarget() }

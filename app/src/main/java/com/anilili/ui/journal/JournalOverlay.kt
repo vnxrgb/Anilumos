@@ -52,7 +52,7 @@ import com.anilili.ui.adaptive.tvFocusTarget
 import com.anilili.ui.adaptive.tvFocusHandoff
 import com.anilili.ui.adaptive.LocalTvJournalFocus
 import com.anilili.ui.adaptive.LocalTvTopFocus
-import com.anilili.ui.adaptive.LocalTvShortcutsFocus
+import com.anilili.ui.adaptive.LocalTvNavigationFocus
 import androidx.compose.ui.input.key.Key
 import com.anilili.ui.adaptive.TvNativeTextField
 import com.anilili.ui.adaptive.TvSimulatorRemote
@@ -248,7 +248,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
             Button(onClick = { begin() }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 24.dp)
                 .tvFocusTarget(LocalTvJournalFocus.current)
                 .tvFocusHandoff(Key.DirectionDown, LocalTvTopFocus.current)
-                .tvFocusHandoff(Key.DirectionLeft, LocalTvShortcutsFocus.current)
+                .tvFocusHandoff(Key.DirectionLeft, LocalTvNavigationFocus.current)
                 .focusHighlight(shape, focusedScale = 1f).opticalGlass(shape, navigation = true), shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = colors.onSurface)) {
                 Icon(Icons.Default.Edit, null, modifier = Modifier.size(20.dp))
