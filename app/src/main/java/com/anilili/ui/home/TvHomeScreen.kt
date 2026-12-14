@@ -20,6 +20,8 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +46,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -158,8 +162,7 @@ private const val TV_RAIL_PREFETCH_DISTANCE = 5
  * artwork is already sitting under two gradients, so this lands on top of a picture that is part
  * black to begin with.
  */
-private const val TV_HERO_RESTING_DIM = .40f
-private const val TV_HERO_RESTING_HINT_ALPHA = .35f
+private const val TV_HERO_RESTING_DIM = .12f
 
 /** How long focus rests on a rail card before its missing backdrop is looked up. */
 private const val TV_HERO_BACKDROP_SETTLE_MS = 600L
@@ -176,6 +179,7 @@ internal fun TvHomeContent(
     personal: PersonalRows = PersonalRows(),
     layout: HomeLayout = HomeLayout.default(isTv = true),
     onAnimeClick: (Int) -> Unit,
+    onWatchNow: (Int) -> Unit,
     onResume: (HistoryEntry) -> Unit,
     onOpenDetails: (HistoryEntry) -> Unit,
     loadingMore: Set<HomeSection> = emptySet(),
@@ -342,6 +346,7 @@ internal fun TvHomeContent(
                         pageIndex = spotlightIndex,
                         pageCount = spotlight.size,
                         onAnimeClick = onAnimeClick,
+                        onWatchNow = onWatchNow,
                         onSlide = { step ->
                             // Wraps both ways, so holding one direction walks the spotlight round
                             // rather than stopping dead at either end.
@@ -430,6 +435,7 @@ private fun TvHero(
     pageIndex: Int,
     pageCount: Int,
     onAnimeClick: (Int) -> Unit,
+    onWatchNow: (Int) -> Unit,
     onSlide: (Int) -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     actionFocusRequester: FocusRequester,
@@ -443,248 +449,114 @@ private fun TvHero(
             ?.trim()
             .orEmpty()
     }
-    // The slide is full-bleed, so it gets none of the treatment focusHighlight gives a card:
-    // there is no room to lift it, and a rim around something that already touches three screen
-    // edges traces the edge of the panel rather than the edge of the slide — it read as a box drawn
-    // over the television picture, not as a thing being picked out.
-    //
-    // What large TV apps do with a banner this size is the opposite: leave the focused state plain
-    // and let the *unfocused* one recede. So the picture dims when focus moves down into the rails
-    // and comes back up when it returns, which is a whole-screen cue rather than a 3dp one and
-    // costs a single alpha. The line explaining what OK and Left/Right do fades with it, since
-    // those keys only do that while the slide holds focus.
+    val device = LocalAppDeviceProfile.current
+    val configuration = LocalConfiguration.current
+    val viewportHeight = (configuration.screenHeightDp / device.uiScale.coerceAtLeast(.1f)).dp
+    val short = viewportHeight < 420.dp
     var focused by remember { mutableStateOf(false) }
-    val lowCostTvEffects = LocalAppDeviceProfile.current.useLowCostTvEffects
-    val restingDim = if (focused) 0f else TV_HERO_RESTING_DIM
-    val dim = if (lowCostTvEffects) {
-        restingDim
-    } else {
-        val animatedDim by animateFloatAsState(restingDim, label = "tv-hero-dim")
-        animatedDim
+    val dimTarget = if (focused) 0f else TV_HERO_RESTING_DIM
+    val dim = if (device.useLowCostTvEffects) dimTarget else {
+        val value by animateFloatAsState(dimTarget, label = "tv-hero-dim")
+        value
     }
-    // The focus target below starts under the top bar, and its default indication — the ripple's
-    // focused state layer, a light wash — was drawn on the target's bounds: the slide lit up from
-    // 66dp down and left a dark band across the top where the bar floats. The target keeps its
-    // geometry for the focus search; the wash is drawn on the whole slide instead.
-    val slideInteraction = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            // A minimum, not a fixed height. The hero was exactly this tall with its content
-            // clipped to it, so anything that made the text taller — a two-line title and a
-            // description at a font scale above 1.0 — pushed Watch now and More info through the
-            // bottom edge. All that stayed on screen was the top sliver of each button, which is
-            // why a viewer photographed two empty pills and reported the play button as missing.
-            // Letting the hero grow keeps the actions reachable at any text size.
-            .heightIn(min = (LocalConfiguration.current.screenHeightDp * 0.90f).dp.coerceAtLeast(284.dp))
-            // The dim belongs to the whole slide, artwork included, and the focus target below
-            // starts 66dp down — but a parent's onFocusChanged still reports a focused descendant,
-            // so it can be read here while the target keeps the geometry the focus search needs.
-            .onFocusChanged { focused = it.isFocused || it.hasFocus },
+    val detailsFocus = remember { FocusRequester() }
+    val previousFocus = remember { FocusRequester() }
+    val nextFocus = remember { FocusRequester() }
+
+    BoxWithConstraints(
+        Modifier.fillMaxWidth()
+            .heightIn(min = (viewportHeight * .85f).coerceAtLeast(250.dp))
+            .onFocusChanged {
+                focused = it.hasFocus
+                onFocusChanged(it.hasFocus)
+            }
+            .focusGroup(),
     ) {
+        val side = if (maxWidth < 700.dp) 28.dp else TvPagePadding
+        val copyWidth = (maxWidth * .53f).coerceIn(220.dp, 460.dp)
         Box(Modifier.matchParentSize()
             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(0f to Color.White, .76f to Color.White, .94f to Color.White.copy(alpha = .36f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                drawRect(Brush.verticalGradient(0f to Color.White, .70f to Color.White,
+                    .86f to Color.White.copy(alpha = .70f), 1f to Color.Transparent),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
             }
             .background(Color(0xFF101016))) {
-        if (backdrop != null) {
-            AsyncImage(model = backdrop, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        } else {
-            TvHeroArtwork(
-                media = media,
-                modifier = Modifier.matchParentSize(),
-                posterTopPadding = 62,
-                wideArtwork = backdrop,
-                opaqueCanvas = Color(0xFF101016),
-            )
+            if (backdrop != null) {
+                AsyncImage(model = backdrop, contentDescription = null,
+                    modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center)
+            } else {
+                TvHeroArtwork(media = media, modifier = Modifier.matchParentSize(),
+                    posterTopPadding = 62, wideArtwork = backdrop, opaqueCanvas = Color(0xFF101016))
+            }
+            // Keep the wordmark and controls readable without obscuring the right-hand artwork.
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                0f to Color.Black.copy(.93f), .31f to Color.Black.copy(.75f),
+                .58f to Color.Black.copy(.27f), .92f to Color.Transparent)))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(.65f), .26f to Color.Transparent,
+                .62f to Color.Black.copy(.12f), 1f to Color(0xFF101016))))
+            if (dim > 0f) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
         }
-        // Spotlight text and artwork have a dedicated dark surface in every theme.
-        // Never use appCanvasFade here: its mask replaces black with the custom wallpaper.
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.horizontalGradient(
-                    0f to Color.Black.copy(.96f),
-                    .40f to Color.Black.copy(.80f),
-                    .58f to Color.Black.copy(.32f),
-                    .80f to Color.Transparent,
-                ),
-            ),
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(.78f),
-                    .24f to Color.Black.copy(.16f),
-                    .48f to Color.Transparent,
-                    .85f to Color.Black.copy(.44f),
-                    1f to Color(0xFF101016),
-                ),
-            ),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .width(300.dp)
-                .height(104.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(MaterialTheme.colorScheme.primary.copy(.13f), Color.Transparent),
-                    ),
-                ),
-        )
-        // Over the picture and its gradients, under the text: the featured title is worth reading
-        // whether or not it holds focus, and a slide whose own name had dimmed with it would look
-        // like a loading state rather than like something focus had left.
-        if (dim > 0f) {
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = dim)))
-        }
-
-        }
-        // The slide's focus target, deliberately not the whole hero: the top bar floats over the
-        // hero's first 62dp, and a target that covered it left the bar with nothing above it to
-        // find — Up from the hero stopped moving and the settings gear became unreachable from
-        // Home. Starting below the bar puts the bar back in Up's path.
-        Box(
-            Modifier
-                .matchParentSize()
-                .padding(top = TvTopNavigationHeight)
-                .focusRequester(actionFocusRequester)
-                .onFocusChanged { onFocusChanged(it.isFocused || it.hasFocus) }
-                .onPreviewKeyEvent { event ->
-                    // Claimed before the focus system sees them: there is nothing either side of
-                    // the hero to move to, so Left and Right belong to the slides.
-                    if (event.type != KeyEventType.KeyDown || pageCount <= 1) {
-                        return@onPreviewKeyEvent false
-                    }
-                    when (event.key) {
-                        Key.DirectionLeft -> { onSlide(-1); true }
-                        Key.DirectionRight -> { onSlide(1); true }
-                        else -> false
-                    }
-                }
-                .clickable(
-                    interactionSource = slideInteraction,
-                    indication = null,
-                    onClickLabel = "Open ${media.title.preferred}",
-                    onClick = { onAnimeClick(media.id) },
-                ),
-        )
 
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .width(430.dp)
-                .padding(start = TvPagePadding, top = TvTopNavigationHeight, bottom = 44.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .padding(start = side, end = side, top = TvTopNavigationHeight + 8.dp,
+                    bottom = if (short) 28.dp else 40.dp),
+            verticalArrangement = Arrangement.spacedBy(if (short) 6.dp else 10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Box(
-                    Modifier
-                        .width(3.dp)
-                        .height(18.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-                Text(
-                    // Brand as written; the eyebrow keeps its wide tracking without shouting it.
-                    if (pageCount > 1) "Spotlight · ${pageIndex + 1} of $pageCount" else "${stringResource(R.string.app_name)} Featured",
-                    color = Color.White.copy(.78f),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.2.sp,
-                )
-            }
-            // A fixed box, so the text below does not jump while the logo decodes. Exactly as tall as
-            // the two lines of title it replaces with their padding, so sliding between a logo and a
-            // typed title does not move the rails either; a little narrower than the column, so a
-            // wide wordmark reaches the description's width and a tall one stops short of the art.
             SeriesLogo(
-                url = logo,
-                contentDescription = media.title.preferred,
+                url = logo, contentDescription = media.title.preferred,
                 alignment = Alignment.BottomStart,
-                modifier = Modifier.padding(top = 8.dp).width(340.dp).height(76.dp),
+                modifier = Modifier.widthIn(max = (copyWidth * .87f).coerceAtMost(320.dp))
+                    .fillMaxWidth().height(if (short) 52.dp else 72.dp),
             ) {
-                ShrinkingTitle(
-                    text = media.title.preferred,
-                    style = LocalTextStyle.current.copy(
-                        fontSize = 32.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.Black,
-                    ),
-                    color = Color.White,
-                    maxLines = 2,
-                    minFontSize = 21.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                ShrinkingTitle(text = media.title.preferred,
+                    style = LocalTextStyle.current.copy(fontSize = if (short) 26.sp else 34.sp,
+                        lineHeight = if (short) 29.sp else 37.sp, fontWeight = FontWeight.Black),
+                    color = Color.White, maxLines = 2, minFontSize = 20.sp)
             }
-            TvHeroMetadata(media)
+            Box(Modifier.width(copyWidth)) { TvHeroMetadata(media) }
             if (description.isNotBlank()) {
-                Text(
-                    description,
-                    color = Color.White.copy(.78f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(352.dp).padding(top = 6.dp),
-                )
+                Text(description, color = Color.White.copy(.84f),
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.width(copyWidth))
             }
-            // What the play button used to say is still worth knowing; it is a fact about the
-            // title now rather than a control, so it reads as a line instead of a pill.
-            Row(
-                modifier = Modifier
-                    .padding(top = 14.dp)
-                    // Faded rather than removed: the row is part of the hero's fixed height, and a
-                    // line that came and went with focus would move the artwork under it.
-                    .alpha(1f - dim / TV_HERO_RESTING_DIM * (1f - TV_HERO_RESTING_HINT_ALPHA)),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Icon(
-                    Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(17.dp),
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                TvHeroAction(
+                    label = resume?.let { "Continue Episode ${it.episodeLabel}" } ?: "Watch now",
+                    icon = Icons.Default.PlayArrow, primary = true,
+                    onClick = { onWatchNow(media.id) },
+                    modifier = Modifier.focusRequester(actionFocusRequester)
+                        .focusProperties { right = detailsFocus }
+                        .onPreviewKeyEvent { event ->
+                            if (pageCount > 1 && event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                                onSlide(-1); true
+                            } else false
+                        },
                 )
-                Text(
-                    text = resume?.let { "Continue Episode ${it.episodeLabel}" } ?: "Open to watch",
-                    color = Color.White.copy(.88f),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                )
+                TvHeroAction(label = "More info", icon = Icons.Outlined.Info, primary = false,
+                    onClick = { onAnimeClick(media.id) },
+                    modifier = Modifier.focusRequester(detailsFocus).focusProperties {
+                        left = actionFocusRequester
+                        if (pageCount > 1) right = previousFocus
+                    })
+                Spacer(Modifier.weight(1f))
                 if (pageCount > 1) {
-                    Text(
-                        "· Left and Right to browse",
-                        color = Color.White.copy(.82f),
-                        fontSize = 12.sp,
-                    )
-                }
-            }
-        }
-
-        if (pageCount > 1) {
-            Row(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = TvPagePadding, bottom = 30.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(pageCount) { index ->
-                    Box(
-                        Modifier
-                            .height(4.dp)
-                            .width(if (index == pageIndex) 20.dp else 5.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (index == pageIndex) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.White.copy(.32f)
-                                },
-                            ),
-                    )
+                    TvHeroPagerArrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous featured anime",
+                        Modifier.focusRequester(previousFocus).focusProperties { left = detailsFocus; right = nextFocus }) { onSlide(-1) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        repeat(pageCount) { index ->
+                            Box(Modifier.height(3.dp).width(if (index == pageIndex) 14.dp else 4.dp)
+                                .clip(CircleShape).background(Color.White.copy(if (index == pageIndex) .95f else .36f)))
+                        }
+                    }
+                    TvHeroPagerArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next featured anime",
+                        Modifier.focusRequester(nextFocus).focusProperties { left = previousFocus }) { onSlide(1) }
                 }
             }
         }
@@ -692,18 +564,50 @@ private fun TvHero(
 }
 
 @Composable
+private fun TvHeroAction(
+    label: String, icon: ImageVector, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    val foreground = if (primary) Color(0xFF17181B) else Color.White
+    Row(modifier.onFocusChanged { focused = it.isFocused }
+        .focusHalo(focused, shape, FocusRingGap)
+        .clip(shape)
+        .background(if (primary) Color.White.copy(if (focused) 1f else .92f) else Color.White.copy(if (focused) .25f else .14f))
+        .border(1.dp, Color.White.copy(if (focused) .88f else .25f), shape)
+        .clickable(role = Role.Button, onClick = onClick)
+        .height(42.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
+        Text(label, color = foreground, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun TvHeroPagerArrow(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier.onFocusChanged { focused = it.isFocused }
+        .focusHalo(focused, CircleShape, FocusRingGap)
+        .clip(CircleShape).background(Color.White.copy(if (focused) .25f else .10f))
+        .clickable(role = Role.Button, onClickLabel = label, onClick = onClick).size(34.dp),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
 private fun TvHeroMetadata(media: Media) {
     val cells = buildList {
         media.averageScore?.takeIf { it > 0 }?.let { add("score" to "$it%") }
-        media.format?.let { add("text" to tvFormatLabel(it)) }
         (media.seasonYear ?: media.startDate?.year)?.let { add("text" to it.toString()) }
-        media.duration?.takeIf { it > 0 }?.let { add("text" to "${it}m") }
-        media.genres.take(2).forEach { add("text" to it) }
+        media.format?.let { add("text" to tvFormatLabel(it)) }
+        media.genres.firstOrNull()?.let { add("text" to it) }
     }
     Row(
-        modifier = Modifier.padding(top = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         cells.forEachIndexed { index, (kind, label) ->
             if (index > 0) {

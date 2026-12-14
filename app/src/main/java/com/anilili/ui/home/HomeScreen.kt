@@ -285,6 +285,7 @@ fun HomeScreen(
                     layout = layout,
                     history = history,
                     onAnimeClick = onAnimeClick,
+                    onWatchNow = onWatchNow,
                     onResume = onResume,
                     onOpenDetails = onOpenDetails,
                     loadingMore = loadingMore,

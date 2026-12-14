@@ -82,7 +82,7 @@ PROFILE = r"who.s watching|^your name$|pick a picture|lock your profile|^skip fo
 def home_visible(root):
     return not contains(root, TOUR) and not contains(root, PROFILE) and (
         contains(root, r"^Top\s*10\s+Trending(?: Anime)?$|Spotlight\s*·|Featured")
-        or (contains(root, r"^Watch now$") and contains(root, r"^Details$"))
+        or (contains(root, r"^Watch now$|^Continue Episode") and contains(root, r"^More info$|^Details$"))
     )
 
 def settings_visible(root):
