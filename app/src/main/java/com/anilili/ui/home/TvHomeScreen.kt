@@ -479,17 +479,13 @@ private fun TvHero(
     ) {
         if (backdrop != null) {
             AsyncImage(model = backdrop, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        } else CompositionLocalProvider(com.anilili.ui.theme.LocalAppBackdrop provides null) {
+        } else {
             TvHeroArtwork(
-            media = media,
-            // matchParentSize, not fillMaxSize: the hero's height now follows its text, and a
-            // child that fills the incoming constraints instead of the settled size left the
-            // artwork short of the bottom with a hard edge across the picture.
-            modifier = Modifier.matchParentSize(),
-            // The top bar floats over the hero, so a cover-only poster starts below it rather
-            // than sliding its artwork under the clock and settings icons.
-            posterTopPadding = 62,
-            wideArtwork = backdrop,
+                media = media,
+                modifier = Modifier.matchParentSize(),
+                posterTopPadding = 62,
+                wideArtwork = backdrop,
+                opaqueCanvas = Color(0xFF101016),
             )
         }
         // Spotlight text and artwork have a dedicated dark surface in every theme.
