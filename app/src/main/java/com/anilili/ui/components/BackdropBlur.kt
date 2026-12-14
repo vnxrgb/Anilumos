@@ -34,7 +34,7 @@ val backdropBlurAvailable: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODE
 @Composable
 fun glassEnabled(section: GlassSection): Boolean {
     val on by SettingsStore.glass.getValue(section).collectAsState()
-    return on && backdropBlurAvailable && !LocalAppDeviceProfile.current.isTv
+    return on && backdropBlurAvailable && !LocalAppDeviceProfile.current.useLowCostTvEffects
 }
 
 /**

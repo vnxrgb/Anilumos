@@ -167,7 +167,7 @@ object WhatsNewTour {
     val journalButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.JOURNAL_FLOATING
     val franchiseCardDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_CARD
     val franchiseGuideDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_GUIDE
-    private const val TV_TOUR_ID = "tv-stable-parity-2026-12-v1"
+    private const val TV_TOUR_ID = "tv-anime-parity-2026-12-v2"
     private const val SEEN_FILE = "whats-new-seen"
 
     var active by mutableStateOf(false)
@@ -271,7 +271,7 @@ fun WhatsNewTourOverlay(onNavigate: (String) -> Unit = {}) {
     if (!WhatsNewTour.active) return
     val device = LocalAppDeviceProfile.current
     val density = LocalDensity.current
-    val steps = remember(device.isTv) { if (device.isTv) tourSteps(true) else mobileReleaseSteps() }
+    val steps = remember(device.isTv) { if (device.isTv) tvReleaseSteps() else mobileReleaseSteps() }
     val index = WhatsNewTour.step.coerceIn(0, steps.lastIndex)
     val step = steps[index]
     val accent = LocalMidnightAccent.current
@@ -351,7 +351,7 @@ fun WhatsNewTourOverlay(onNavigate: (String) -> Unit = {}) {
         val margin = with(density) { 16.dp.toPx() }
         val screenW = constraints.maxWidth.toFloat()
         val screenH = constraints.maxHeight.toFloat()
-        val cardWidth = if (device.isTv) 460.dp else (maxWidth - 32.dp).coerceAtMost(440.dp)
+        val cardWidth = (maxWidth - 32.dp).coerceAtMost(if (device.isTv) 460.dp else 440.dp)
         val cardWidthPx = with(density) { cardWidth.toPx() }
         var cardHeight by remember { mutableIntStateOf(0) }
         val target = found
@@ -423,7 +423,7 @@ private fun TourCard(
             fontWeight = FontWeight.Bold,
             color = accent,
         )
-        if (!isTv) {
+        run {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(count) { position ->
                     Box(
@@ -498,87 +498,21 @@ fun WhatsNewReleaseDialog(onOpen: (String) -> Unit) {
     val activeId by Profiles.activeId.collectAsState()
     val profileOverlay by ProfilesUi.overlay.collectAsState()
     if (profileOverlay != null || profiles.none { it.id == activeId && it.accountStepDone }) return
-    val entries = remember(isTv) { listOf(
-        Triple("New themes & glass", "Settings › Appearance", "Choose your preferred colour theme in Appearance."),
-        Triple("AniLumos Wrapped", "My List › Wrapped", "Explore your viewing statistics and personality. Share your recap where supported."),
-        Triple("Mood Discovery", "Home › Discover", "Open the dice or Discover and select a mood to find matching anime."),
-        Triple("Smart Resume", "Home › Continue Watching", "Pick up an unfinished episode where you left off."),
-        Triple("Personalized Calendar", "Schedule", "Choose Following only to see releases relevant to your list."),
-        Triple("Anime Collections", "My List › Collections", "Organize anime into queues and collections."),
-        Triple("Episode Notes", "Anime details / episode player", "Keep personal notes on episodes."),
-        Triple("Download Queue", "Downloads", "Manage active, paused and failed episode downloads."),
-        Triple("Stream Health Assistant", "Episode player", "Look for recovery options when a stream has trouble."),
-        Triple("Ambient Cinema", "Settings › Player", "Video-reactive lighting in fitted picture margins on supported devices."),
-        Triple("AniLumos Connect", if (isTv) "My List › Sign in" else "Settings › Accounts & sync › Link a TV", if (isTv) "Use the TV sign-in card to pair with your phone." else "Scan the TV pairing code and confirm the connection.")
-    ) }
-    val index = WhatsNewTour.step.coerceIn(0, entries.lastIndex)
-    val (title, location, body) = entries[index]
-    val destination = when (index) {
-        0 -> "appearance"
-        1, 5 -> "more"
-        2 -> "discover"
-        3 -> "home"
-        4 -> "schedule"
-        7 -> "downloads"
-        10 -> if (isTv) "more" else "accounts"
-        else -> null
-    }
-    com.anilili.ui.dialogs.MidnightDialogHost(
-        onDismiss = WhatsNewTour::finish,
-        header = { showClose ->
-            com.anilili.ui.dialogs.MidnightMediaHeader(
-                kicker = "WHAT'S NEW · ${index + 1} OF ${entries.size}",
-                title = title,
-                metadata = location,
-                onDismiss = (WhatsNewTour::finish).takeIf { showClose },
-            )
-        },
-        footer = {
-            com.anilili.ui.dialogs.MidnightDialogFooter(
-                extraQuietText = "Back".takeIf { index > 0 },
-                onExtraQuiet = { WhatsNewTour.previous() },
-                quietText = "Skip",
-                onQuiet = WhatsNewTour::finish,
-            )
-            val focus = rememberFocusFill()
-            Button(
-                onClick = { WhatsNewTour.next(entries.size) },
-                modifier = Modifier.fillMaxWidth().focusFill(focus, RoundedCornerShape(50)),
-                colors = focus.buttonColors(ButtonDefaults.buttonColors()),
-                shape = RoundedCornerShape(50),
-            ) { Text(if (index == entries.lastIndex) "Done" else "Next") }
-        },
-    ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .then(Modifier.releaseGuideGlass())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(entries.size) { position ->
-                    Box(Modifier.weight(1f).size(4.dp).background(
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = if (position <= index) .85f else .15f),
-                        RoundedCornerShape(50),
-                    ))
-                }
-            }
-            Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            Text("WHERE TO FIND IT", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(location, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            if (destination != null) {
-                val focus = rememberFocusFill()
-                TextButton(onClick = {
-                    onOpen(destination)
-                }, modifier = Modifier.focusFill(focus, RoundedCornerShape(50)),
-                    colors = focus.buttonColors(ButtonDefaults.textButtonColors())) {
-                    Text("Open feature")
-                }
-            }
-        }
-    }
+    WhatsNewTourOverlay(onOpen)
 }
+
+private fun tvReleaseSteps() = listOf(
+    TourStep(null, "Welcome to AniLumos TV", "Discover anime in the cinematic spotlight. Use the remote to move through the floating menu and ranked carousels.", destination = "home"),
+    TourStep(TourTarget.DICE, "Discover by mood", "Open Discover to find anime by mood or genre.", destination = "home"),
+    TourStep(null, "Franchise Watch Order", "Open the franchise guide from anime details to explore seasons, movies and curated orders."),
+    TourStep(TourTarget.NAV_LIST, "Your library", "Resume episodes and explore your collections and Wrapped in My List.", destination = "more"),
+    TourStep(TourTarget.NAV_DOWNLOADS, "Offline viewing", "Download episodes to watch without a connection.", destination = "downloads"),
+    TourStep(null, "Ambient Cinema", "Turn on video-reactive lighting from Settings → Player on supported devices."),
+    TourStep(null, "Afterglow", "Celebrate a finished series with recommendations and journal notes."),
+    TourStep(null, "Anime Journal", "Open the fixed Journal shortcut to write, organize and share private notes.", destination = "home"),
+    TourStep(null, "Make it yours", "Customize themes, glass effects and interface size in Settings.", destination = "appearance"),
+    TourStep(null, "Connect your accounts", "Pair a phone from My List or connect a supported account in Settings.", destination = "accounts"),
+)
 
 @Composable
 private fun Modifier.releaseGuideGlass(): Modifier =

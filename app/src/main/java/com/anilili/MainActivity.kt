@@ -1160,6 +1160,7 @@ private fun MiruroRoot(
                     (showBottomBar || currentRoute == Routes.DETAIL)
                 // The canvas is painted inside the capsule's blur source, so the glass frosts the
                 // background picture too rather than showing it sharp through a tint.
+                Box(Modifier.fillMaxSize()) {
                 Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if ((showPhoneCapsule || showTvTopNavigation) && !inPictureInPicture && Build.VERSION.SDK_INT >= 31 && !deviceProfile.useLowCostTvEffects) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
                     Row(
                         Modifier
@@ -1212,6 +1213,7 @@ private fun MiruroRoot(
                                 ),
                         )
                     }
+                }
                     if (showTvTopNavigation) {
                         AppTvTopNavigation(
                             currentRoute = currentRoute,

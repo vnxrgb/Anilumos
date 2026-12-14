@@ -4,6 +4,8 @@ on:
     branches: [feature/tv-compat-current]
     paths:
       - '.github/workflows/tv-phone-simulator.yml'
+      - 'app/src/main/java/com/anilili/ui/**'
+      - 'app/src/main/java/com/anilili/MainActivity.kt'
   workflow_dispatch:
 permissions:
   contents: read

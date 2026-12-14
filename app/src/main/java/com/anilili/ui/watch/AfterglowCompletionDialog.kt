@@ -123,7 +123,7 @@ internal fun AfterglowCompletionDialog(
                         }) { Text("Save rating") }
                     }
                     if (editing) {
-                        OutlinedTextField(value = note, onValueChange = { note = it.take(2000) }, label = { Text("My episode notes") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
+                        if (com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv) com.anilili.ui.adaptive.TvNativeTextField(note, { note = it.take(2000) }, "My episode notes", Modifier.fillMaxWidth()) else OutlinedTextField(value = note, onValueChange = { note = it.take(2000) }, label = { Text("My episode notes") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
                         TextButton(onClick = {
                             val saved = JournalStore.saveEpisodeNote(data.anilistId, data.seriesTitle, data.current.number.toString(), note.trim())
                             noteStatus = if (saved) "Saved to Anime Journal" else "Could not save note"
