@@ -22,6 +22,7 @@ val diagnosticBuildSha = providers.environmentVariable("GITHUB_SHA").orNull
     }.getOrDefault("unknown").ifBlank { "unknown" }
 val appVersionCode = 21
 val appVersionName = "2.2.0"
+val tvPhoneSimulator = providers.gradleProperty("tvPhoneSimulator").orNull == "true"
 
 tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {
     componentName = "Anilumos"
@@ -92,6 +93,8 @@ android {
             .takeIf(String::isNotBlank)
             ?.let { "discord-$it" }
             ?: "anilumos-discord-unconfigured"
+        buildConfigField("boolean", "TV_PHONE_SIMULATOR", "false")
+        manifestPlaceholders["appDisplayName"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -122,7 +125,11 @@ android {
             // install of this has no history and no watchlist, which reads as a bug in whatever
             // feature is being tested until you remember it is a different app. Test anything
             // that depends on real library data with a release build.
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = if (tvPhoneSimulator) ".tvsimulator" else ".debug"
+            if (tvPhoneSimulator) {
+                buildConfigField("boolean", "TV_PHONE_SIMULATOR", "true")
+                manifestPlaceholders["appDisplayName"] = "AniLumos TV Simulator"
+            }
             versionNameSuffix = "-debug"
         }
         release {
