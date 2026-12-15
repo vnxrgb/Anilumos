@@ -267,20 +267,25 @@ internal suspend fun <T> reanimeDomainFallback(
     preferred: String?,
     maximumRank: Int,
     rank: (T) -> Int,
+    totalTimeoutMs: Long = 20_000L,
     resolve: suspend (String) -> T,
 ): Pair<String, T>? {
     var best: Pair<String, T>? = null
     var bestRank = 0
-    for (base in reanimeDomainOrder(preferred)) {
-        val candidate = withTimeoutOrNull(12_000L) {
-            runProviderCatching { resolve(base) }.getOrNull()
-        } ?: continue
-        val candidateRank = rank(candidate)
-        if (candidateRank > bestRank) {
-            best = base to candidate
-            bestRank = candidateRank
+    // The caller has its own shorter-than-three-domain deadline. Keep the completed
+    // candidate outside our total budget so an unfinished mirror cannot discard it.
+    withTimeoutOrNull(totalTimeoutMs) {
+        for (base in reanimeDomainOrder(preferred)) {
+            val candidate = withTimeoutOrNull(12_000L) {
+                runProviderCatching { resolve(base) }.getOrNull()
+            } ?: continue
+            val candidateRank = rank(candidate)
+            if (candidateRank > bestRank) {
+                best = base to candidate
+                bestRank = candidateRank
+            }
+            if (candidateRank >= maximumRank) break
         }
-        if (candidateRank >= maximumRank) return best
     }
     return best
 }
@@ -1332,6 +1337,7 @@ class AnivexaClient(
     private suspend fun reanimeAvailability(media: Media): EpisodeAvailability = withAniKotoRateLimitGuard("ReAnime") {
         val (base, result) = reanimeDomainFallback(reanimePreferredDomain, maximumRank = 1,
             rank = { value -> if (value.sub.isNotEmpty() || value.dub.isNotEmpty()) 1 else 0 },
+            totalTimeoutMs = 12_000L,
         ) { origin -> reanimeAvailabilityAt(origin, media) }
             ?: error("ReAnime has no available episodes on configured domains")
         reanimePreferredDomain = base
@@ -1824,7 +1830,9 @@ class AnivexaClient(
     }
 
     private suspend fun reanimeAt(base: String, media: Media, audio: String, episode: Int): SourcesResult {
-        val flix = runProviderCatching { getJson("$base/api/flix/${media.id}/$episode") as? JsonObject }.getOrNull()
+        val flix = withTimeoutOrNull(3_000L) {
+            runProviderCatching { getJson("$base/api/flix/${media.id}/$episode") as? JsonObject }.getOrNull()
+        }
         val links = (flix?.get("servers") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val accepted = if (audio == "dub") setOf("dub", "s-dub") else setOf("sub", "s-sub")
         val embeds = links.mapNotNull { link ->
@@ -1845,11 +1853,17 @@ class AnivexaClient(
         if (embeds.isEmpty()) error("ReAnime episode $episode has no ${audio.uppercase()} servers")
 
         val primary = embeds.first()
-        val embedHtml = runProviderCatching { getText(primary.url, mapOf("Referer" to "$base/")) }.getOrDefault("")
+        val embedHtml = withTimeoutOrNull(2_000L) {
+            runProviderCatching { getText(primary.url, mapOf("Referer" to "$base/")) }.getOrDefault("")
+        }.orEmpty()
         val subtitles = ReanimeFlixcloudParser.subtitles(embedHtml, audio)
         val skip = ReanimeFlixcloudParser.skip(embedHtml)
-        val nativeHls = runProviderCatching { FlixcloudBridge.resolve(primary.url, "$base/") }
-            .getOrNull()
+        // Native resolution is optional. Bound this stage independently so the
+        // domain deadline does not cancel a valid embed candidate.
+        val nativeHls = withTimeoutOrNull(6_000L) {
+            runProviderCatching { FlixcloudBridge.resolve(primary.url, "$base/", timeoutMs = 5_000L) }.getOrNull()
+        }
+        DiagnosticsLog.event("ReAnime candidate base=$base native=${nativeHls != null} embeds=${embeds.size} subtitles=${subtitles.size}")
 
         val streams = mutableListOf<StreamItem>()
         if (nativeHls != null) {

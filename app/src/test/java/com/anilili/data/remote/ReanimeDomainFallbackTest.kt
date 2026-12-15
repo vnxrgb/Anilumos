@@ -2,6 +2,7 @@ package com.anilili.data.remote
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -40,6 +41,16 @@ class ReanimeDomainFallbackTest {
             if (it == REANIME_SITE_DOMAINS[1]) 2 else 1
         })
         assertNull(reanimeDomainFallback(null, 3, { it }) { 0 })
+    }
+
+    @Test fun `total deadline retains a completed lower rank candidate`() = runBlocking {
+        val result = reanimeDomainFallback(null, 3, { it }, totalTimeoutMs = 300L) { base ->
+            if (base == REANIME_SITE_DOMAINS.first()) 1 else {
+                delay(5_000L)
+                3
+            }
+        }
+        assertEquals(REANIME_SITE_DOMAINS.first() to 1, result)
     }
 
     @Test(expected = CancellationException::class)
