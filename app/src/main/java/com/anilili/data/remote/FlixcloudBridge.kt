@@ -40,10 +40,11 @@ object FlixcloudBridge {
     private val main = Handler(Looper.getMainLooper())
     private val counter = AtomicLong(0)
     private val mutex = Mutex()
-    private val pending = ConcurrentHashMap<String, CompletableDeferred<FlixcloudResolvedStream?>>()
+    private val pending = ConcurrentHashMap<String, CompletableDeferred<FlixcloudProbeResult>>()
 
     @Volatile private var webView: WebView? = null
     @Volatile private var activeId: String? = null
+    @Volatile private var activeTarget: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     fun attach(wv: WebView) {
@@ -103,6 +104,19 @@ object FlixcloudBridge {
                 return null
             }
 
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?,
+            ) {
+                if (view === webView && request?.isForMainFrame == true &&
+                    request.url.toString() == activeTarget) {
+                    val status = errorResponse?.statusCode ?: return
+                    DiagnosticsLog.event("$TAG main-frame HTTP error status=$status host=${request.url.host}")
+                    complete(activeId, null, "http_error", httpStatus = status, failed = true)
+                }
+            }
+
             @android.annotation.TargetApi(android.os.Build.VERSION_CODES.M)
             override fun onReceivedError(
                 view: WebView?,
@@ -111,6 +125,9 @@ object FlixcloudBridge {
             ) {
                 if (request?.isForMainFrame == true) {
                     DiagnosticsLog.event("$TAG main-frame error code=${error?.errorCode} description=${error?.description}")
+                    if (view === webView && request.url.toString() == activeTarget) {
+                        complete(activeId, null, "network_error", failed = true)
+                    }
                 }
             }
 
@@ -118,7 +135,7 @@ object FlixcloudBridge {
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 DiagnosticsLog.event("$TAG render process gone didCrash=${detail?.didCrash()}")
                 com.anilili.diagnostics.ResolverDiagnostics.rendererGone("flixcloud", detail?.didCrash())
-                complete(activeId, null, "render_gone")
+                complete(activeId, null, "render_gone", failed = true)
                 if (webView === view) {
                     webView = null
                     com.anilili.diagnostics.ResolverDiagnostics.viewChanged("flixcloud", false)
@@ -134,8 +151,9 @@ object FlixcloudBridge {
         webView = null
         com.anilili.diagnostics.ResolverDiagnostics.viewChanged("flixcloud", false)
         activeId = null
+        activeTarget = null
         pending.entries.toList().forEach { (id, deferred) ->
-            if (pending.remove(id, deferred)) deferred.complete(null)
+            if (pending.remove(id, deferred)) deferred.complete(FlixcloudProbeResult(failed = true))
         }
         wv.removeJavascriptInterface("AndroidFlixcloud")
     }
@@ -147,26 +165,36 @@ object FlixcloudBridge {
         // sticks give up sooner and fall back to the embed rather than keep a second player
         // parked alongside playback.
         timeoutMs: Long = if (AppGraph.isTv) 5_000 else 12_000,
-    ): FlixcloudResolvedStream? {
+    ): FlixcloudResolvedStream? = probe(embedUrl, referer, timeoutMs).stream
+
+    internal suspend fun probe(
+        embedUrl: String,
+        referer: String?,
+        timeoutMs: Long = if (AppGraph.isTv) 5_000 else 12_000,
+    ): FlixcloudProbeResult {
         val lease = demand.acquire()
         try {
             return mutex.withLock {
                 val id = counter.incrementAndGet().toString()
-                val deferred = CompletableDeferred<FlixcloudResolvedStream?>()
+                val deferred = CompletableDeferred<FlixcloudProbeResult>()
                 pending[id] = deferred
                 activeId = id
                 val target = captureUrl(embedUrl)
+                activeTarget = target
                 try {
                     loadWhenAttached(id, target, referer, SystemClock.elapsedRealtime() + timeoutMs)
                     val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
                     if (!deferred.isCompleted) {
                         DiagnosticsLog.event("$TAG timeout host=${target.hostOrNone()}")
                     }
-                    result?.takeIf { isHlsUrl(it.url) }
+                    result ?: FlixcloudProbeResult()
                 } finally {
                     pending.remove(id)
-                    if (activeId == id) activeId = null
-                    main.post { webView?.loadUrl("about:blank") }
+                    if (activeId == id) {
+                        activeId = null
+                        activeTarget = null
+                    }
+                    main.post { if (activeId == null) webView?.loadUrl("about:blank") }
                 }
             }
         } finally {
@@ -186,7 +214,7 @@ object FlixcloudBridge {
                     return
                 }
                 if (SystemClock.elapsedRealtime() >= deadlineMs) {
-                    complete(id, null, "not_attached_timeout")
+                    complete(id, null, "not_attached_timeout", failed = true)
                     return
                 }
                 main.postDelayed(this, 50)
@@ -201,9 +229,17 @@ object FlixcloudBridge {
         }
     }
 
-    private fun complete(id: String?, url: String?, source: String, playlistKey: String? = null) {
+    private fun complete(
+        id: String?, url: String?, source: String, playlistKey: String? = null,
+        httpStatus: Int? = null, failed: Boolean = false,
+    ) {
         val actualId = id ?: return
-        pending.remove(actualId)?.complete(url?.let { FlixcloudResolvedStream(it, playlistKey) })
+        val deferred = pending.remove(actualId) ?: return
+        deferred.complete(FlixcloudProbeResult(
+            stream = url?.takeIf(::isHlsUrl)?.let { FlixcloudResolvedStream(it, playlistKey) },
+            httpStatus = httpStatus,
+            failed = failed,
+        ))
         if (url != null) {
             DiagnosticsLog.event(
                 "$TAG resolved source=$source host=${url.hostOrNone()} playlistKey=${playlistKey != null}",
@@ -335,6 +371,12 @@ object FlixcloudBridge {
 }
 
 data class FlixcloudResolvedStream(val url: String, val playlistKey: String?)
+
+internal data class FlixcloudProbeResult(
+    val stream: FlixcloudResolvedStream? = null,
+    val httpStatus: Int? = null,
+    val failed: Boolean = false,
+)
 
 /**
  * Runs before Flixcloud's own scripts. Faking a successful `play()` keeps player initialization

@@ -298,6 +298,7 @@ internal fun anikotoResultRank(hasHls: Boolean, hasSubtitles: Boolean, audio: St
         else -> 1
     }
 
+private class ReanimeAccessDenied(status: Int) : IOException("HTTP $status: ReAnime player request denied")
 private class AniKotoRateLimited(site: String) : IOException("HTTP 429: $site request paused")
 private class AniKotoRequestScope(val site: String) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AniKotoRequestScope>
@@ -315,7 +316,7 @@ private suspend fun <T> withAniKotoRateLimitGuard(site: String = "AniKoto", bloc
 
 /** Provider fallbacks may ignore ordinary failures, but never consume cancellation or scoped throttling. */
 private inline fun <T> runProviderCatching(block: () -> T): Result<T> = runCatching(block).onFailure {
-    if (it is CancellationException || it is AniKotoRateLimited) throw it
+    if (it is CancellationException || it is AniKotoRateLimited || it is ReanimeAccessDenied) throw it
 }
 
 /**
@@ -1852,39 +1853,46 @@ class AnivexaClient(
 
         if (embeds.isEmpty()) error("ReAnime episode $episode has no ${audio.uppercase()} servers")
 
-        val primary = embeds.first()
-        val embedHtml = withTimeoutOrNull(2_000L) {
-            runProviderCatching { getText(primary.url, mapOf("Referer" to "$base/")) }.getOrDefault("")
-        }.orEmpty()
-        val subtitles = ReanimeFlixcloudParser.subtitles(embedHtml, audio)
-        val skip = ReanimeFlixcloudParser.skip(embedHtml)
-        // Native resolution is optional. Bound this stage independently so the
-        // domain deadline does not cancel a valid embed candidate.
-        val nativeHls = withTimeoutOrNull(6_000L) {
-            runProviderCatching { FlixcloudBridge.resolve(primary.url, "$base/", timeoutMs = 5_000L) }.getOrNull()
+        // A listed server is not necessarily a playable server. Check the existing
+        // provider-supplied candidates, not guessed hosts or replacement URLs.
+        var best: SourcesResult? = null
+        var bestRank = 0
+        withTimeoutOrNull(8_000L) {
+            for (primary in embeds.take(3)) {
+                val probe = withTimeoutOrNull(5_500L) {
+                    FlixcloudBridge.probe(primary.url, "$base/", timeoutMs = 5_000L)
+                } ?: FlixcloudProbeResult()
+                val status = probe.httpStatus
+                if (status == 401 || status == 403 || status == 429) {
+                    throw ReanimeAccessDenied(status)
+                }
+                if (probe.failed || (status != null && status >= 400)) {
+                    DiagnosticsLog.event("ReAnime server unavailable base=$base server=${primary.name} status=${status ?: "network"}")
+                    continue
+                }
+                val html = withTimeoutOrNull(1_500L) {
+                    runProviderCatching { getText(primary.url, mapOf("Referer" to "$base/")) }.getOrNull()
+                } ?: continue
+                val subtitles = ReanimeFlixcloudParser.subtitles(html, audio)
+                val skip = ReanimeFlixcloudParser.skip(html)
+                val native = probe.stream
+                val streams = mutableListOf<StreamItem>()
+                if (native != null) {
+                    streams += stream(
+                        native.url, "hls", "${primary.name} native", "${origin(primary.url)}/", active = true,
+                    ).copy(playlistKey = native.playlistKey)
+                }
+                streams += stream(primary.url, "embed", "${primary.name} embed", "$base/", active = streams.isEmpty())
+                val rank = reanimeResultRank(native != null, subtitles.isNotEmpty(), true, audio)
+                if (rank > bestRank) {
+                    best = SourcesResult(streams.distinctBy { it.url }, subtitles, skip, null)
+                    bestRank = rank
+                }
+                DiagnosticsLog.event("ReAnime candidate base=$base server=${primary.name} native=${native != null} subtitles=${subtitles.size}")
+                if (rank == 3) break
+            }
         }
-        DiagnosticsLog.event("ReAnime candidate base=$base native=${nativeHls != null} embeds=${embeds.size} subtitles=${subtitles.size}")
-
-        val streams = mutableListOf<StreamItem>()
-        if (nativeHls != null) {
-            streams += stream(
-                nativeHls.url,
-                "hls",
-                "${primary.name} native",
-                "${origin(primary.url)}/",
-                active = true,
-            ).copy(playlistKey = nativeHls.playlistKey)
-        }
-        embeds.take(4).forEachIndexed { index, embed ->
-            streams += stream(
-                embed.url,
-                "embed",
-                "${embed.name} embed",
-                "$base/",
-                active = streams.isEmpty() && index == 0,
-            )
-        }
-        return SourcesResult(streams.distinctBy { it.url }, subtitles, skip, null)
+        return best ?: error("ReAnime episode $episode has no responsive ${audio.uppercase()} player on this origin")
     }
 
     private data class ReanimeEmbed(val url: String, val name: String)
