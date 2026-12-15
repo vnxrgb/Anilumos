@@ -26,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +44,7 @@ import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import com.anilili.ui.adaptive.rememberFocusFill
 
 @Composable
-fun LoadingBox(modifier: Modifier = Modifier, message: String? = null, loading: Boolean = true) {
+fun LoadingBox(modifier: Modifier = Modifier, message: String? = null, loading: Boolean = true, onReturned: () -> Unit = {}) {
     Box(
         modifier
             .fillMaxSize()
@@ -56,7 +58,7 @@ fun LoadingBox(modifier: Modifier = Modifier, message: String? = null, loading: 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            LumosOrbitIndicator(tileSize = 88.dp, loading = loading)
+            LumosOrbitIndicator(tileSize = 88.dp, loading = loading, onReturned = onReturned)
             if (message != null) {
                 Text(
                     text = message,
@@ -71,8 +73,8 @@ fun LoadingBox(modifier: Modifier = Modifier, message: String? = null, loading: 
 }
 
 /**
- * Keeps only the loader artwork alive for a short exit over already-composed content.
- * Data and navigation never wait on the animation. A new load cancels the previous exit.
+ * A visible loader finishes its dot return before fading away. Content composes underneath;
+ * new loading and navigation cancel the old exit. Fast loads that never show a loader skip it.
  */
 @Composable
 internal fun LumosLoadingHandoff(
@@ -84,14 +86,17 @@ internal fun LumosLoadingHandoff(
     val motion = rememberLumosMotionEnabled()
     var visible by remember { mutableStateOf(loading) }
     val opacity = remember { Animatable(if (loading) 1f else 0f) }
+    var returned by remember { mutableStateOf(false) }
     LaunchedEffect(loading, motion) {
         if (loading) {
-            opacity.snapTo(1f)
+            returned = false
             visible = true
+            opacity.snapTo(1f)
         } else if (visible) {
             if (motion) {
-                // Return starts immediately; the content underneath is already live.
-                opacity.animateTo(0f, tween(LumosMotionTiming.ARTWORK, easing = FastOutSlowInEasing))
+                // Keep the complete logo visible until the orbit coroutine signals completion.
+                snapshotFlow { returned }.first { it }
+                opacity.animateTo(0f, tween(LumosMotionTiming.RELEASE, easing = FastOutSlowInEasing))
             } else opacity.snapTo(0f)
             visible = false
         }
@@ -100,8 +105,9 @@ internal fun LumosLoadingHandoff(
         content()
         if (loading || visible && motion) {
             LoadingBox(
-                modifier = loaderModifier.graphicsLayer { alpha = if (loading) 1f else opacity.value },
+                modifier = loaderModifier.graphicsLayer { alpha = if (loading) 1f else opacity.value }.appCanvas(),
                 loading = loading,
+                onReturned = { returned = true },
             )
         }
     }
