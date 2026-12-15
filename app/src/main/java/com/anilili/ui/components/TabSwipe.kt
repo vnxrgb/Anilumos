@@ -94,6 +94,14 @@ fun rememberTabSwipeState(): TabSwipeState {
 val DefaultNavEnter: EnterTransition = fadeIn(tween(260, easing = FastOutSlowInEasing))
 val DefaultNavExit: ExitTransition = fadeOut(tween(220, easing = FastOutSlowInEasing))
 
+// The home hero and detail header intentionally use different crops. Keep the
+// underlying screen fully visible while the top screen fades; never stretch the
+// portrait into the landscape banner or fade both screens toward an empty canvas.
+val SpotlightNavEnter: EnterTransition = fadeIn(tween(340, easing = FastOutSlowInEasing))
+val SpotlightNavExit: ExitTransition = ExitTransition.None
+val SpotlightBackEnter: EnterTransition = EnterTransition.None
+val SpotlightBackExit: ExitTransition = fadeOut(tween(340, easing = FastOutSlowInEasing))
+
 // Directional motion for normal pushes and pops; gestures keep their own full-width handoff.
 val ForwardNavEnter = fadeIn(tween(280, easing = FastOutSlowInEasing)) +
     slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 18 } +
