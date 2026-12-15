@@ -145,6 +145,7 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
                 .takeIf { !isTv },
             "Sync episode progress" to listOf("sync", "progress", "episode", "anilist", "mal"),
             "Sync watchlist with Planning" to listOf("sync", "watchlist", "planning", "list"),
+            "Simkl" to listOf("simkl", "tracker", "tracking", "account", "login", "sync", "device code"),
             "Discord" to listOf("discord", "account", "login", "presence", "status", "rich"),
             "Show what you're watching" to
                 listOf("discord", "presence", "status", "rich", "profile", "share"),
