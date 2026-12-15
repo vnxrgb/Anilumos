@@ -57,7 +57,13 @@ class MangaReadingStore(context: Context, profileId: String?) {
         write(title, value, old?.chapterId, old?.page ?: 0, old?.chapterNumber, old?.pageCount ?: 0)
     }
 
+    fun hiddenFromContinue(title: MangaTitle): Boolean = prefs.getBoolean("hidden_continue:" + key(title), false)
+    fun hideFromContinue(title: MangaTitle) {
+        prefs.edit().putBoolean("hidden_continue:" + key(title), true).apply()
+    }
+
     fun progress(title: MangaTitle, chapterId: String, page: Int, chapterNumber: String? = null, pageCount: Int = 0) {
+        prefs.edit().remove("hidden_continue:" + key(title)).apply()
         write(title, saved(title)?.bookmarked ?: false, chapterId, page.coerceAtLeast(0), chapterNumber, pageCount)
     }
 
