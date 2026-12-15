@@ -59,4 +59,116 @@ class AdditionalNativeProvidersTest {
         val episodes = """<li data-index="0"><a href="/watch/example-1/"><span class="epl-num">1</span></a></li>"""
         assertEquals(mapOf(1 to "$base/watch/example-1/"), noSubEpisodeLinks(episodes, base, "sub"))
     }
+
+    // Exercise the production adapter from catalogue to source, with synthetic HTTPS responses.
+    // No provider fallback, external network, copyrighted media or live-site assumptions.
+    private val fixtureMedia = com.anilili.data.model.Media(
+        id = 42, idMal = 84, episodes = 2,
+        title = com.anilili.data.model.MediaTitle(english = "Example"),
+    )
+
+    private fun fixtureProvider(
+        route: (okhttp3.Request) -> String?,
+    ): AdditionalNativeProviders {
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = route(request) ?: error("Unexpected fixture request: " + request.url.encodedPath)
+            okhttp3.Response.Builder()
+                .request(request)
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body(okhttp3.ResponseBody.create(null, body))
+                .build()
+        }.build()
+        return AdditionalNativeProviders(client, Json { ignoreUnknownKeys = true })
+    }
+
+    private fun verifyFixture(
+        name: String,
+        provider: AdditionalNativeProviders,
+        expectedUrl: String,
+        audio: String = "sub",
+    ) {
+        val catalogue = provider.availability(name, fixtureMedia)
+        assertEquals(setOf(1), if (audio == "dub") catalogue.dub else catalogue.sub)
+        val result = provider.sources(name, fixtureMedia, audio, 1)
+        assertEquals(listOf(expectedUrl), result.streams.map { it.url })
+    }
+
+    @Test fun dunyaCatalogueToSourceFixture() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/en/anime/84" -> """{"episodes":[{"episodeNumber":1,"streamId":"fixture"}]}"""
+                "/en/play/84/1" -> """{"stream":{"source":"https://example.test/one.m3u8","subtitles":[{"src":"https://example.test/en.vtt","srclang":"en"}]}}"""
+                else -> null
+            }
+        }
+        verifyFixture("animedunya", provider, "https://example.test/one.m3u8")
+        assertEquals("en", provider.sources("animedunya", fixtureMedia, "sub", 1).subtitles.single().language)
+    }
+
+    @Test fun noSubCatalogueToSourceFixture() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/" -> """<a href="/anime/example/">Example</a>"""
+                "/anime/example/" -> """<li data-index="0"><a href="/watch/example-1/"><span class="epl-num">1</span></a></li>"""
+                "/watch/example-1/" -> """<iframe src="https://vidmoly.example.test/embed/fixture"></iframe>"""
+                else -> null
+            }
+        }
+        verifyFixture("animenosub", provider, "https://vidmoly.example.test/embed/fixture")
+    }
+
+    @Test fun pahenimeCatalogueToSourceFixture() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/api/catalog/find" -> """{"data":[{"anilist_id":42,"id":"fixture"}]}"""
+                "/api/anime/fixture" -> """{"series":{"anilist_id":42},"episodes":[{"id":"fixture-1","episode_number":1}]}"""
+                else -> null
+            }
+        }
+        verifyFixture("pahenime", provider, "https://pahenime.com/player?id=fixture-1")
+    }
+
+    @Test fun hqCatalogueToSourceFixture() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/" -> """"search_actions":"fixture""""
+                "/wp-admin/admin-ajax.php" -> when (req.url.queryParameter("action")) {
+                    "instant_search" -> """{"success":true,"data":{"html":"<a href='/anime-show/example-english-subbed/'>Example</a>"}}"""
+                    "get_episodes" -> """{"success":true,"data":{"max_episodes_page":1,"episodes":[{"meta_number":1,"url":"/watch/example-1/"}]}}"""
+                    else -> null
+                }
+                "/anime-show/example-english-subbed/" -> """<body class="postid-7"></body>"""
+                "/watch/example-1/" -> """<iframe src="https://example.test/embed/fixture"></iframe>"""
+                else -> null
+            }
+        }
+        verifyFixture("anihq", provider, "https://example.test/embed/fixture")
+    }
+
+    @Test fun saltCatalogueToSourceFixture() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/" -> """<a href="/series/example/">Example</a>"""
+                "/series/example/" -> """<a href="/episode/example-1x1/">One</a>"""
+                "/episode/example-1x1/" -> """<iframe src="https://example.test/embed/fixture"></iframe>"""
+                else -> null
+            }
+        }
+        verifyFixture("animesalt", provider, "https://example.test/embed/fixture")
+    }
+
+    @Test fun mmaniCatalogueToSourceFixture() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/ajax.php" -> """<a href="/up/7"><img src="https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx42-fixture.jpg"></a>"""
+                "/up/7" -> """<a href="/up/7/watch/?slug=01">One</a>"""
+                "/up/7/watch/" -> """<iframe src="https://example.test/embed/fixture"></iframe>"""
+                else -> null
+            }
+        }
+        verifyFixture("mmani", provider, "https://example.test/embed/fixture")
+    }
+
 }
