@@ -369,7 +369,9 @@ class DetailViewModel : ViewModel() {
      * without it every tap races another two-provider merge for a listing already in hand.
      */
     suspend fun providerCatalog(seasonId: Int): EpisodesResult = catalogMutex.withLock {
-        catalogs.getOrPut(seasonId) { repo.episodes(seasonId) }
+        catalogs[seasonId]?.takeUnless { it.isEmpty } ?: repo.episodes(seasonId).also {
+            if (!it.isEmpty && it.cutOff.isEmpty()) catalogs[seasonId] = it
+        }
     }
 
     /** Swaps the Episodes tab to another season of the same series without leaving this page. */
