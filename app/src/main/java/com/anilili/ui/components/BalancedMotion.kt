@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -35,13 +36,17 @@ import kotlinx.coroutines.delay
 
 /** Draw-only entrance: no changes to layout, input, focus, or list measurement. */
 @Composable
-internal fun Modifier.balancedReveal(key: Any?, delayMillis: Int = 0, travelDp: Float = 6f): Modifier {
+internal fun Modifier.balancedReveal(key: Any?, delayMillis: Int = 0, travelDp: Float = 6f, once: Boolean = false): Modifier {
     val device = LocalAppDeviceProfile.current
     val motion = rememberLumosMotionEnabled() && !device.useLowCostTvEffects
-    val progress = remember(key, motion) { Animatable(if (motion) 0f else 1f) }
+    var revealed by rememberSaveable(key) { mutableStateOf(false) }
+    val progress = remember(key, motion) { Animatable(if (motion && !(once && revealed)) 0f else 1f) }
     LaunchedEffect(progress) {
-        if (motion) progress.animateTo(1f, tween(220, delayMillis = delayMillis.coerceIn(0, 100),
-            easing = FastOutSlowInEasing))
+        if (motion && progress.value < 1f) {
+            revealed = true
+            progress.animateTo(1f, tween(220, delayMillis = delayMillis.coerceIn(0, 100),
+                easing = FastOutSlowInEasing))
+        }
     }
     return graphicsLayer {
         alpha = .72f + .28f * progress.value
