@@ -181,6 +181,7 @@ object FlixcloudBridge {
                 activeId = id
                 val target = captureUrl(embedUrl)
                 activeTarget = target
+                DiagnosticsLog.event("$TAG player URL changed=${target != embedUrl}")
                 try {
                     loadWhenAttached(id, target, referer, SystemClock.elapsedRealtime() + timeoutMs)
                     val result = withTimeoutOrNull(timeoutMs) { deferred.await() }

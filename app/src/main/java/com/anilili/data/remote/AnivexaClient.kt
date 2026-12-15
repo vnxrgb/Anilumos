@@ -250,6 +250,31 @@ internal val REANIME_SITE_DOMAINS = listOf(
     "https://reanime.bz",
 )
 
+/** Catalogue artwork can corroborate identity, but only from AniList's own image host. */
+internal fun reanimeCoverAniListId(raw: String?): Int? {
+    val uri = raw?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    if (uri.scheme != "https" || !(host == "anilist.co" || host.endsWith(".anilist.co"))) return null
+    return Regex("""(?:^|/)bx(\d+)-[^/]+$""").find(uri.path.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+}
+
+/** Explicit conflicting identities cannot win merely through fuzzy title similarity. */
+internal fun reanimeIdentityScore(
+    requestedAniList: Int,
+    requestedMal: Int?,
+    candidateAniList: Int?,
+    candidateMal: Int?,
+    coverAniList: Int?,
+    titleScore: Double,
+): Double? {
+    val ids = listOfNotNull(candidateAniList, coverAniList).filter { it > 0 }
+    if (ids.any { it != requestedAniList }) return null
+    if (requestedMal != null && candidateMal != null && candidateMal > 0 && candidateMal != requestedMal) return null
+    if (requestedAniList in ids) return 3.0
+    if (requestedMal != null && requestedMal == candidateMal) return 2.0
+    return titleScore.takeIf { it >= 0.85 }
+}
+
 internal fun reanimeDomainOrder(preferred: String?): List<String> =
     if (preferred in REANIME_SITE_DOMAINS) listOfNotNull(preferred) + REANIME_SITE_DOMAINS.filterNot { it == preferred }
     else REANIME_SITE_DOMAINS
@@ -1352,16 +1377,25 @@ class AnivexaClient(
             }.getOrNull()
             (root?.get("results") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         }.distinctBy { it.string("anime_id") }
-        val chosen = results.maxByOrNull { item ->
+        val chosen = results.mapNotNull { item ->
             val title = item["title"] as? JsonObject
-            titles(media).maxOfOrNull { expected ->
+            val titleScore = titles(media).maxOfOrNull { expected ->
                 maxOf(
                     NativeProviderParsers.titleSelectionScore(expected, title?.string("english").orEmpty()),
                     NativeProviderParsers.titleSelectionScore(expected, title?.string("romaji").orEmpty()),
                     NativeProviderParsers.titleSelectionScore(expected, title?.string("native").orEmpty()),
                 )
             } ?: 0.0
-        } ?: error("ReAnime match not found")
+            val cover = item["cover_image"] as? JsonObject
+            val coverId = listOf("extra_large", "large", "medium").firstNotNullOfOrNull {
+                reanimeCoverAniListId(cover?.string(it))
+            }
+            val candidateId = item.string("anilist_id")?.toIntOrNull()
+            val candidateMalId = item.string("mal_id")?.toIntOrNull()
+            val score = reanimeIdentityScore(media.id, media.idMal, candidateId, candidateMalId, coverId, titleScore)
+                ?: return@mapNotNull null
+            item to score
+        }.maxByOrNull { it.second }?.first ?: error("ReAnime catalogue identity not confirmed")
         val sub = chosen.number("subbed")?.toInt() ?: 0
         val dub = chosen.number("dubbed")?.toInt() ?: 0
         val availability = EpisodeAvailability.counts(sub, dub)
