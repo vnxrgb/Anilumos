@@ -2498,6 +2498,8 @@ class MiruroRepository(
     suspend fun miruroEpisodes(anilistId: Int, force: Boolean = false): EpisodesResult {
         // Miruro is AniList-keyed and has never heard of One Pace; its one server is native.
         if (isOnePaceMediaId(anilistId)) return EpisodesResult(emptyList())
+        val pin = SettingsStore.diagnosticProvider.value
+        if (pin != null && ProviderCatalog.sourceOf(pin) != ProviderCatalog.Source.MIRURO) return EpisodesResult(emptyList())
         val secondaryOnly = SettingsStore.hiyoriOnly.value
         val disabled = SettingsStore.disabledProviders.value
         val selectable = ProviderCatalog.selectableProviders(hideAdult = hideAdult)
@@ -2537,6 +2539,8 @@ class MiruroRepository(
                     enabled
                 }
             } else enabled
+        }.let { result ->
+            if (pin == null) result else result.copy(providers = result.providers.filter { it.name == pin })
         }.also { result ->
             result.providers.forEach { row ->
                 ProviderDiagnostics.record(anilistId, row.name, ProviderStage.CATALOGUE,
@@ -2564,7 +2568,9 @@ class MiruroRepository(
     suspend fun anivexaEpisodes(anilistId: Int, force: Boolean = false): EpisodesResult {
         // One Pace's episodes come from its own catalogue alone; see [AnivexaClient.onePaceEpisodes].
         if (SettingsStore.hiyoriOnly.value) return EpisodesResult(emptyList())
-        if (isOnePaceMediaId(anilistId)) return anivexa.onePaceEpisodes()
+        val pin = SettingsStore.diagnosticProvider.value
+        if (pin != null && ProviderCatalog.sourceOf(pin) != ProviderCatalog.Source.ANIVEXA) return EpisodesResult(emptyList())
+        if (isOnePaceMediaId(anilistId)) return if (pin == null) anivexa.onePaceEpisodes() else EpisodesResult(emptyList())
         @Suppress("NAME_SHADOWING") val force = force || ProviderBenchmark.forceCatalogRefreshEnabled()
         // Fetched here (outside the episodes cache lock — the striped mutexes are not reentrant) so
         // the Anivexa catalog reuses the shared AniList Media instead of re-requesting it itself.
@@ -2580,7 +2586,7 @@ class MiruroRepository(
                 SettingsStore.disabledProviders.value,
             ),
             seed?.countryOfOrigin,
-        )
+        ).filter { pin == null || it == pin }
         // Nothing left to ask. Returning empty keeps the fetch below from failing its own emptiness
         // check and storing a coverage-floor decision about a question nobody asked.
         if (asked.isEmpty()) return EpisodesResult(emptyList())
@@ -2630,7 +2636,7 @@ class MiruroRepository(
             if (episode.number % 1.0 != 0.0) episode
             else classifications[episode.number.toInt()]?.let { episode.withClassification(it.classification, it.source) } ?: episode
         }
-        return EpisodesResult(providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
+        return copy(providers = providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
     }
 
     /**
@@ -2652,14 +2658,16 @@ class MiruroRepository(
         onPartial: ((EpisodesResult) -> Unit)? = null,
     ): EpisodesResult {
         if (SettingsStore.hiyoriOnly.value) return EpisodesResult(emptyList())
-        if (isOnePaceMediaId(anilistId)) return anivexa.onePaceEpisodes()
+        val pin = SettingsStore.diagnosticProvider.value
+        if (pin != null && ProviderCatalog.sourceOf(pin) != ProviderCatalog.Source.ANIVEXA) return EpisodesResult(emptyList())
+        if (isOnePaceMediaId(anilistId)) return if (pin == null) anivexa.onePaceEpisodes() else EpisodesResult(emptyList())
         val providers = ProviderCatalog.enabledProviders(
             (
                 ProviderCatalog.fastAnivexaProviders +
-                    extraProviders.filter { it in ProviderCatalog.anivexaProviders }
+                    (extraProviders + listOfNotNull(pin)).filter { it in ProviderCatalog.anivexaProviders }
                 ).distinct(),
             SettingsStore.disabledProviders.value,
-        )
+        ).filter { pin == null || it == pin }
         if (providers.isEmpty()) return EpisodesResult(emptyList())
         val seed = runCatching { animeInfo(anilistId) }.getOrNull()
         return cache.getOrFetch(
@@ -2673,6 +2681,7 @@ class MiruroRepository(
                 anilistId = anilistId,
                 seedMedia = seed,
                 providers = providers,
+                refresh = force,
                 providerTimeoutMs = FAST_CATALOG_PROVIDER_TIMEOUT_MS,
                 onProvider = onPartial?.let { deliver ->
                     { row ->
@@ -2717,6 +2726,9 @@ class MiruroRepository(
         anilistId: Int,
         allowInteractiveChallenges: Boolean = true,
     ): SourcesResult {
+        val pin = SettingsStore.diagnosticProvider.value
+        check(pin == null || provider.equals(pin, true)) { "Other providers disabled during test" }
+        check(provider.lowercase() !in SettingsStore.disabledProviders.value) { "Provider disabled" }
         return try {
             val result = when (ProviderCatalog.sourceOf(provider)) {
                 ProviderCatalog.Source.ANIVEXA -> {
@@ -2737,6 +2749,7 @@ class MiruroRepository(
     }
 
     suspend fun recoverAniKoto(anilistId: Int, number: Double, category: Category, excludedUrls: Set<String>, requireSubtitles: Boolean): SourcesResult? {
+        if (SettingsStore.hiyoriOnly.value || SettingsStore.diagnosticProvider.value?.let { it != "anikoto" } == true) return null
         if (number < 1 || number % 1.0 != 0.0) return null
         return anivexa.recoverAniKoto(anilistId, if (category == Category.DUB) "dub" else "sub", number.toInt(), excludedUrls, requireSubtitles)
     }
@@ -2802,7 +2815,9 @@ class MiruroRepository(
         // provider into a 1-10 minute cooldown, so the next run silently times whichever server
         // was not already blacklisted. Pinning restricts the attempt list to exactly one provider
         // and ignores cooldowns, so an outcome always names the server it came from.
-        val pinned = ProviderBenchmark.pinnedProviderOrNull()
+        val testerPin = SettingsStore.diagnosticProvider.value
+        val debugPin = ProviderBenchmark.pinnedProviderOrNull()
+        val pinned = testerPin ?: debugPin
         // No server chosen by anyone: race the ones this device has measured quickest. A server
         // the viewer picked — in the route, in Settings, or by hand in the picker — is still asked
         // first and alone, exactly as before.
@@ -2825,7 +2840,7 @@ class MiruroRepository(
                     val ranked = userRanked.filter { it in names }
                     val remaining = names.filterNot { it in ranked }
                     val defaults = ProviderCatalog.defaultPriority.filter { it in remaining }
-                    ranked + ProviderSpeed.rank(defaults + remaining.filterNot { it in defaults })
+                    ranked + ProviderPlaybackHealth.rank(ProviderSpeed.rank(defaults + remaining.filterNot { it in defaults }))
                 }
             }
             .let { names ->
@@ -2836,6 +2851,7 @@ class MiruroRepository(
                 }
             }
         val candidates = ordered.flatMap { name ->
+            if (name.lowercase() in SettingsStore.disabledProviders.value) return@flatMap emptyList()
             val provider = episodes.provider(name) ?: return@flatMap emptyList()
             // A multi-audio server lists the episode only under sub even though the file carries
             // an English track too. Searching it under sub keeps it in the running for a dub
@@ -2866,7 +2882,7 @@ class MiruroRepository(
                 ProviderSourceCandidate(name, episode.pipeId, variant)
             }
         }
-        val coolingSources = if (pinned != null) {
+        val coolingSources = if (debugPin != null && testerPin == null) {
             emptySet()
         } else {
             coolingSourcesToHonor(
@@ -2877,7 +2893,7 @@ class MiruroRepository(
                 ),
                 preferred = preferred,
                 preferredVariant = sourceVariant,
-                honorCooldownForPreferred = honorCooldownForPreferred,
+                honorCooldownForPreferred = honorCooldownForPreferred || testerPin != null,
             )
         }
         if (coolingSources.isNotEmpty()) {
@@ -2974,7 +2990,7 @@ class MiruroRepository(
             )
         }
         val load: suspend (ProviderSourceCandidate) -> SourcesResult = { candidate: ProviderSourceCandidate ->
-            takePreheatedSources(anilistId, number, candidate.provider, candidate.variant)
+            (if (testerPin == null) takePreheatedSources(anilistId, number, candidate.provider, candidate.variant) else null)
                 ?: sources(
                     candidate.pipeId,
                     candidate.provider,
@@ -2988,8 +3004,8 @@ class MiruroRepository(
         // on this episode, and a pinned provider sitting in that set produced a resolve with one
         // candidate and zero attempts — a silent no-measurement that looked identical to a server
         // the catalogue does not carry.
-        val excludedForResolve = if (pinned != null) emptySet() else excludedProviders
-        val excludedSourcesForResolve = if (pinned != null) emptySet() else excludedSources + coolingSources
+        val excludedForResolve = if (debugPin != null && testerPin == null) emptySet() else excludedProviders
+        val excludedSourcesForResolve = if (debugPin != null && testerPin == null) emptySet() else excludedSources + coolingSources
         val resolution = if (autoRace) {
             resolveProviderCandidatesHedged(
                 candidates = candidates,

@@ -27,6 +27,8 @@ internal fun ProviderDiagnosticsRow() {
     val snapshot by ProviderDiagnostics.state.collectAsState()
     val disabled by SettingsStore.disabledProviders.collectAsState()
     val hideAdult by SettingsStore.hideAdultContent.collectAsState()
+    val pinned by SettingsStore.diagnosticProvider.collectAsState()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     MidnightSettingRow(
         title = "Provider diagnostics",
         description = "Inspect the last opened title's catalogue, source and playback evidence",
@@ -45,9 +47,17 @@ internal fun ProviderDiagnosticsRow() {
                 MidnightHelper(snapshot.anilistId?.let { "AniList $it · current app session" }
                     ?: "Open an anime first, then return here.")
                 MidnightHelper("Each stage shows its most recent observation, not a full playback certification. A resolved URL is not proof that video plays. Disabled servers are not tested.")
+                MidnightHelper("Single-provider test: " + (pinned?.let(ProviderCatalog::label) ?: "Off") + ". Tap a provider to pin it; reopen the anime. Cooldowns and disabled servers are respected.")
+                MidnightSettingRow(title = "Turn off single-provider test", enabled = pinned != null,
+                    onClick = { SettingsStore.setDiagnosticProvider(null) })
+                MidnightSettingRow(title = "Copy compatibility report", enabled = snapshot.rows.isNotEmpty(),
+                    onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(ProviderDiagnostics.report(snapshot))) })
                 ProviderCatalog.selectableProviders(hideAdult).forEach { provider ->
                     val row = snapshot.rows[provider]
-                    MidnightSectionLabel(ProviderCatalog.label(provider))
+                    MidnightSettingRow(title = ProviderCatalog.label(provider),
+                        description = if (pinned == provider) "Pinned for testing" else "Tap to test only this provider",
+                        enabled = provider !in disabled,
+                        onClick = { SettingsStore.setDiagnosticProvider(if (pinned == provider) null else provider) })
                     if (provider in disabled) {
                         MidnightHelper("Disabled in settings")
                     } else {

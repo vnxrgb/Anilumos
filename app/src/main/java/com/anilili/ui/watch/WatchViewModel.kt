@@ -1855,6 +1855,7 @@ class WatchViewModel : ViewModel() {
     private var progressStreamUrl: String? = null
     private var progressReportsForStream = 0
     private var evidenceStartMs: Long? = null
+    private var evidenceStartClockMs: Long = 0L
     private var evidenceRecorded = false
 
     fun onProgress(streamUrl: String, positionMs: Long, durationMs: Long) {
@@ -1884,10 +1885,13 @@ class WatchViewModel : ViewModel() {
         // Do not log the URL, credentials, or viewing title.
         if (expected != null && !data.isResolving && !evidenceRecorded && durationMs > 0) {
             val start = evidenceStartMs
-            if (start == null || positionMs < start) {
+            val clock = android.os.SystemClock.elapsedRealtime()
+            if (start == null || positionMs < start || positionMs - start > (clock - evidenceStartClockMs) * 3 + 2000) {
                 evidenceStartMs = positionMs
-            } else if (positionMs - start >= 3_000L) {
+                evidenceStartClockMs = clock
+            } else if (positionMs - start >= 3_000L && clock - evidenceStartClockMs >= 2_000L) {
                 evidenceRecorded = true
+                com.anilili.data.ProviderPlaybackHealth.observe(data.provider, true)
                 com.anilili.data.ProviderDiagnostics.record(data.anilistId, data.provider,
                     com.anilili.data.ProviderStage.PLAYBACK,
                     "Episode ${data.current.displayNumber} · ${data.sourceVariant.label}: progress observed")
@@ -2654,6 +2658,7 @@ class WatchViewModel : ViewModel() {
             return
         }
         val streamHost = runCatching { Uri.parse(streamUrl).host }.getOrNull()
+        com.anilili.data.ProviderPlaybackHealth.observe(data.provider, false)
         com.anilili.data.ProviderDiagnostics.record(data.anilistId, data.provider,
             com.anilili.data.ProviderStage.PLAYBACK, "Episode ${data.current.displayNumber}: ${failure.code}")
         DiagnosticsLog.event(

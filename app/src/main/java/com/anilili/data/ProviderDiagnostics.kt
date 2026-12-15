@@ -21,6 +21,16 @@ object ProviderDiagnostics {
     private val _state = MutableStateFlow(ProviderDiagnosticSnapshot())
     val state = _state.asStateFlow()
 
+    fun report(snapshot: ProviderDiagnosticSnapshot = state.value): String = buildString {
+        appendLine("AniLumos provider compatibility report")
+        appendLine("AniList: " + (snapshot.anilistId ?: "not observed"))
+        appendLine("Latest observations only; source resolution does not certify playback.")
+        appendLine("Provider | Catalogue | Source | Playback")
+        snapshot.rows.toSortedMap().forEach { (name, row) ->
+            appendLine(listOf(name, row.catalogue, row.source, row.playback).joinToString(" | ") { it ?: "Not observed" })
+        }
+    }
+
     @Synchronized
     fun begin(id: Int) {
         if (_state.value.anilistId != id) _state.value = ProviderDiagnosticSnapshot(id)

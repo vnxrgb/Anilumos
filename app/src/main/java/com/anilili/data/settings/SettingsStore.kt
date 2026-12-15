@@ -1307,6 +1307,13 @@ object SettingsStore {
     val hiyoriOnly = _hiyoriOnly.asStateFlow()
     fun setHiyoriOnly(value: Boolean) { _hiyoriOnly.value = value }
 
+    // Explicit, temporary tester choice; never turns a disabled server back on.
+    private val _diagnosticProvider = MutableStateFlow<String?>(null)
+    val diagnosticProvider = _diagnosticProvider.asStateFlow()
+    fun setDiagnosticProvider(provider: String?) {
+        _diagnosticProvider.value = provider?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    }
+
     /**
      * MyAnimeList tags the viewer does not want shown as custom lists.
      *
