@@ -6,9 +6,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,14 +77,7 @@ fun AnimeCard(
 ) {
     val device = LocalAppDeviceProfile.current
     val poster = rememberPosterElements()
-    val posterMotion = LocalPosterMotion.current
-    val posterBounds = remember(media.id) { arrayOfNulls<Rect>(1) }
-    val openPoster: () -> Unit = {
-        if (!current) {
-            posterMotion?.start(media.id, media.coverImage.large ?: media.coverImage.extraLarge, posterBounds[0])
-            onClick()
-        }
-    }
+    val openPoster: () -> Unit = { if (!current) onClick() }
     val context = LocalContext.current
     val coverUrl = media.coverImage.large ?: media.coverImage.extraLarge
     val animateCover = !device.isTv && rememberLumosMotionEnabled()
@@ -97,8 +87,8 @@ fun AnimeCard(
     val pressSource = remember { MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed && !device.isTv) .975f else 1f,
-        animationSpec = tween(if (pressed) 100 else 180), label = "posterPress",
+        targetValue = if (pressed && animateCover) .975f else 1f,
+        animationSpec = tween(if (pressed) LumosMotionTiming.PRESS else LumosMotionTiming.RELEASE, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "posterPress",
     )
     val titleStyle = if (device.isTv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge
     // Two lines everywhere. One line turned most of the catalogue into a prefix — "Bleach the
@@ -163,7 +153,6 @@ fun AnimeCard(
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .aspectRatio(2f / 3f)
-                .then(if (posterMotion != null) Modifier.onGloballyPositioned { posterBounds[0] = it.boundsInWindow() } else Modifier)
                 .glassCard(RoundedCornerShape(18.dp)),
         ) {
             // Decorative: the title text below is part of the same merged semantics node.
