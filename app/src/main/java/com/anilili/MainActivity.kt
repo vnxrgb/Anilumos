@@ -1996,10 +1996,11 @@ private fun AppNavHost(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    com.anilili.ui.components.PosterMotionHost(modifier = modifier) {
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         enterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
         exitTransition = { tabSwipe?.exit(DefaultNavExit) ?: DefaultNavExit },
         popEnterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
@@ -2287,6 +2288,7 @@ private fun AppNavHost(
                 )
             }
         }
+    }
 }
 
 private fun NavController.navigateTab(route: String) {
