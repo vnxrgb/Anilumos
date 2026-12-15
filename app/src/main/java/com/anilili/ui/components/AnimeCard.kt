@@ -6,6 +6,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +79,12 @@ fun AnimeCard(
 ) {
     val device = LocalAppDeviceProfile.current
     val poster = rememberPosterElements()
+    val posterMotion = LocalPosterMotion.current
+    var posterBounds by remember(media.id) { mutableStateOf<Rect?>(null) }
+    val openPoster: () -> Unit = {
+        posterMotion?.start(media.id, media.coverImage.large ?: media.coverImage.extraLarge, posterBounds)
+        onClick()
+    }
     val context = LocalContext.current
     val coverUrl = media.coverImage.large ?: media.coverImage.extraLarge
     val animateCover = !device.isTv && rememberLumosMotionEnabled()
@@ -135,14 +144,14 @@ fun AnimeCard(
                 },
             )
             // combinedClickable's long press is pointer-only; the remote gets its own.
-            .dpadClickable(onClick = onClick, onLongClick = { actionsVisible = true })
+            .dpadClickable(onClick = openPoster, onLongClick = { actionsVisible = true })
             .combinedClickable(
                 interactionSource = pressSource,
                 indication = LocalIndication.current,
                 onClickLabel = "Open details for ${media.title.preferred}",
                 onLongClickLabel = "Move ${media.title.preferred} on your anime list",
                 role = Role.Button,
-                onClick = onClick,
+                onClick = openPoster,
                 onLongClick = { actionsVisible = true },
             ),
     ) {
@@ -151,6 +160,7 @@ fun AnimeCard(
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .aspectRatio(2f / 3f)
+                .then(if (posterMotion != null) Modifier.onGloballyPositioned { posterBounds = it.boundsInWindow() } else Modifier)
                 .glassCard(RoundedCornerShape(18.dp)),
         ) {
             // Decorative: the title text below is part of the same merged semantics node.
