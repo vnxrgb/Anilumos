@@ -91,7 +91,7 @@ internal fun LumosLoadingHandoff(
         } else if (visible) {
             if (motion) {
                 // Return starts immediately; the content underneath is already live.
-                opacity.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+                opacity.animateTo(0f, tween(LumosMotionTiming.ARTWORK, easing = FastOutSlowInEasing))
             } else opacity.snapTo(0f)
             visible = false
         }
