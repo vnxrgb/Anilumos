@@ -1529,7 +1529,7 @@ class MiruroRepository(
                     status = "watching".takeIf { current.status == "completed" })
             }
         }
-        if (service.syncSession() == session) LibraryStore.refreshRemoteLibrary(force = true)
+        if (service.syncSession() == session) com.anilili.data.library.LibraryStore.refreshRemoteLibrary(force = true)
     }
 
     suspend fun setAnimeListProgress(anilistId: Int, progress: Int) {
