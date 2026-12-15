@@ -1528,38 +1528,41 @@ class MiruroRepository(
     }
 
     /**
-     * Take one title off whichever anime-list service is signed in — the entry itself, not a status.
+     * Take one title off every connected anime-list service — the entry itself, not a status.
      *
      * The status moves above can only ever relabel a row; nothing in the app could delete one, so a
      * title added by mistake (or a stray import) was permanent from here and had to be removed on the
      * website. Progress, score and dates go with the entry on both services and neither offers an
      * undo, which is why every caller confirms first.
      *
-     * Returns false when the account had no entry to begin with. Both services need a read before
+     * Returns false when none of the connected accounts had an entry. A partial failure throws so the user can retry. Both services need a read before
      * they can delete — AniList's mutation is keyed by entry id, MAL 404s on an anime the viewer
      * never added — so that read is also what separates "removed" from "was never there", and the UI
      * says so rather than claiming a removal that did not happen.
      */
     suspend fun deleteAnimeListEntry(anilistId: Int): Boolean {
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
-        val deleted = when (service) {
-            AccountService.ANILIST -> aniList.deleteMediaListEntry(anilistId)
-            AccountService.MAL -> {
-                val malId = animeInfo(anilistId)?.idMal?.takeIf { it > 0 }
-                    ?: error("This anime could not be matched to MyAnimeList")
-                if (mal.listStatus(malId) == null) {
-                    false
-                } else {
-                    mal.deleteListEntry(malId)
-                    true
+        require(anilistId > 0) { "A catalogue ID is required to delete a list entry" }
+        var anyDeleted = false
+        writeLinkedAnimeLists { service ->
+            val deleted = when (service) {
+                AccountService.ANILIST -> aniList.deleteMediaListEntry(anilistId)
+                AccountService.MAL -> {
+                    val malId = animeInfo(anilistId)?.idMal?.takeIf { it > 0 }
+                        ?: error("This anime could not be matched to MyAnimeList")
+                    if (mal.listStatus(malId) == null) {
+                        false
+                    } else {
+                        mal.deleteListEntry(malId)
+                        true
+                    }
                 }
             }
+            anyDeleted = anyDeleted || deleted
+            DiagnosticsLog.event("${service.label} entry removed id=$anilistId deleted=$deleted")
         }
-        DiagnosticsLog.event("${service.label} entry removed id=$anilistId deleted=$deleted")
-        // Simkl mirrors the removal whether or not this account had the entry: the viewer asked for
-        // the title to be off their list, and Simkl may well have it from an earlier episode.
+        // Only finish the shared cleanup after every linked anime list has confirmed removal.
         com.anilili.data.remote.SimklTracker.removed(anilistId)
-        return deleted
+        return anyDeleted
     }
 
     /**
