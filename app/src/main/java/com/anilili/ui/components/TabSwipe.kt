@@ -9,8 +9,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -97,22 +95,18 @@ val DefaultNavExit: ExitTransition = fadeOut(tween(220, easing = FastOutSlowInEa
 // The home hero and detail header intentionally use different crops. Keep the
 // underlying screen fully visible while the top screen fades; never stretch the
 // portrait into the landscape banner or fade both screens toward an empty canvas.
-val SpotlightNavEnter: EnterTransition = fadeIn(tween(340, easing = FastOutSlowInEasing))
+val SpotlightNavEnter: EnterTransition = fadeIn(tween(LumosMotionTiming.HERO_NAVIGATION, easing = FastOutSlowInEasing))
 val SpotlightNavExit: ExitTransition = ExitTransition.None
 val SpotlightBackEnter: EnterTransition = EnterTransition.None
-val SpotlightBackExit: ExitTransition = fadeOut(tween(340, easing = FastOutSlowInEasing))
+val SpotlightBackExit: ExitTransition = fadeOut(tween(LumosMotionTiming.HERO_NAVIGATION, easing = FastOutSlowInEasing))
 
 // Directional motion for normal pushes and pops; gestures keep their own full-width handoff.
-val ForwardNavEnter = fadeIn(tween(280, easing = FastOutSlowInEasing)) +
-    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 18 } +
-    scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f)
-val ForwardNavExit = fadeOut(tween(220, easing = FastOutSlowInEasing)) +
-    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -it / 25 }
-val BackNavEnter = fadeIn(tween(280, easing = FastOutSlowInEasing)) +
-    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 25 }
-val BackNavExit = fadeOut(tween(240, easing = FastOutSlowInEasing)) +
-    slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 18 } +
-    scaleOut(tween(320, easing = FastOutSlowInEasing), targetScale = .985f)
+val ForwardNavEnter = fadeIn(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) +
+    slideInHorizontally(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) { it / 24 }
+val ForwardNavExit: ExitTransition = ExitTransition.None
+val BackNavEnter: EnterTransition = EnterTransition.None
+val BackNavExit = fadeOut(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) +
+    slideOutHorizontally(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) { it / 24 }
 
 /**
  * Lets a horizontal swipe turn the phone's tab pages, the way Instagram's do.
