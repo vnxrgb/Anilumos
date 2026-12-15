@@ -1512,6 +1512,26 @@ class MiruroRepository(
      * already on the account, for the same reason the score is: neither service should be handed an
      * entry on a list the viewer never chose.
      */
+    /** A hand-unmarked episode lowers the remote consecutive count, never creates an entry. */
+    internal suspend fun correctUnwatchedProgress(anilistId: Int, maxProgress: Int, service: AccountService, session: String) {
+        require(maxProgress >= 0)
+        if (service.syncSession() != session) return
+        when (service) {
+            AccountService.ANILIST -> aniList.correctUnwatchedProgress(anilistId, maxProgress) {
+                service.syncSession() == session
+            }
+            AccountService.MAL -> {
+                val malId = animeInfo(anilistId)?.idMal?.takeIf { it > 0 }
+                    ?: error("This anime could not be matched to MyAnimeList")
+                val current = mal.listStatus(malId) ?: return
+                if (service.syncSession() != session || current.numEpisodesWatched <= maxProgress) return
+                mal.updateListStatus(malId, progress = maxProgress,
+                    status = "watching".takeIf { current.status == "completed" })
+            }
+        }
+        if (service.syncSession() == session) LibraryStore.refreshRemoteLibrary(force = true)
+    }
+
     suspend fun setAnimeListProgress(anilistId: Int, progress: Int) {
         require(progress >= 0) { "Unsupported episode count: $progress" }
         writeLinkedAnimeLists { service ->

@@ -47,7 +47,8 @@ class ListProgressSyncWorker(
         val storedTotal = inputData.getInt(KEY_TOTAL_EPISODES, UNKNOWN_TOTAL)
         val totalEpisodes = storedTotal.takeIf { it > 0 }
         val savedAction = inputData.getInt(KEY_SAVED, -1)
-        if (anilistId <= 0 || (savedAction !in 0..1 && progress <= 0)) {
+        val correction = inputData.getBoolean(KEY_CORRECTION, false)
+        if (anilistId <= 0 || (savedAction !in 0..1 && (progress < 0 || (!correction && progress == 0)))) {
             DiagnosticsLog.event("List progress work rejected invalid id=$anilistId progress=$progress")
             return Result.failure()
         }
@@ -67,6 +68,10 @@ class ListProgressSyncWorker(
                     AccountService.MAL -> AppGraph.repository.malSyncSavedAnime(anilistId, savedAction == 1)
                     AccountService.ANILIST -> AppGraph.repository.syncSavedAnime(anilistId, savedAction == 1)
                 }
+                return Result.success()
+            }
+            if (correction) {
+                AppGraph.repository.correctUnwatchedProgress(anilistId, progress, service, session)
                 return Result.success()
             }
             when (service) {
@@ -157,6 +162,7 @@ class ListProgressSyncWorker(
         private const val KEY_SESSION = "session"
         private const val KEY_SAVED = "saved"
         private const val KEY_PROGRESS = "progress"
+        private const val KEY_CORRECTION = "explicit_unwatched_correction"
         private const val KEY_TOTAL_EPISODES = "total_episodes"
         private const val UNKNOWN_TOTAL = -1
         private const val MAX_ATTEMPTS = 6
@@ -200,6 +206,14 @@ class ListProgressSyncWorker(
             }
         }
 
+        fun enqueueCorrection(context: Context, anilistId: Int, maxProgress: Int) {
+            require(maxProgress >= 0)
+            AccountService.linked.forEach { service ->
+                val session = service.syncSession() ?: return@forEach
+                enqueueFor(context, anilistId, maxProgress, null, service, session, correction = true)
+            }
+        }
+
         /** Explicit bookmark changes only, never bulk-copy a pre-existing remote library. */
         internal fun enqueueSecondarySaved(context: Context, anilistId: Int, saved: Boolean, primary: AccountService) {
             AccountService.linked.filter { it != primary }.forEach { service ->
@@ -208,7 +222,7 @@ class ListProgressSyncWorker(
             }
         }
 
-        private fun enqueueFor(context: Context, anilistId: Int, progress: Int, totalEpisodes: Int?, service: AccountService, session: String, saved: Boolean? = null) {
+        private fun enqueueFor(context: Context, anilistId: Int, progress: Int, totalEpisodes: Int?, service: AccountService, session: String, saved: Boolean? = null, correction: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<ListProgressSyncWorker>()
                 .setInputData(
                     workDataOf(
@@ -217,6 +231,7 @@ class ListProgressSyncWorker(
                         KEY_SESSION to session,
                         KEY_SAVED to (saved?.let { if (it) 1 else 0 } ?: -1),
                         KEY_PROGRESS to progress,
+                        KEY_CORRECTION to correction,
                         KEY_TOTAL_EPISODES to (totalEpisodes ?: UNKNOWN_TOTAL),
                     ),
                 )

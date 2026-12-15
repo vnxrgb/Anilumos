@@ -51,8 +51,8 @@ fun watchedToggleAvailable(anilistId: Int): Boolean =
  * The per-episode eye toggle shared by the mobile and TV episode lists.
  *
  * The local mark always lands; the account hears about it only when progress sync applies, and
- * only forward — the sync chain refuses regressions by design, so un-marking never lowers the
- * remote episode count.
+ * explicit unwatched corrections travel through the same per-account queue, separately from
+ * monotonic playback updates. Trackers represent a consecutive episode count, not holes.
  *
  * What gets sent is the highest episode now marked, not the one just pressed: ticking episode 3
  * after 12 is already watched describes a viewer filling in a gap, and reporting 3 as their
@@ -76,6 +76,9 @@ fun toggleEpisodeWatched(
         if (finishesSeries(maxOf(furthest, episodeNumber).toInt(), totalEpisodes)) {
             LocalWatchedStore.markFinished(anilistId, title, cover, totalEpisodes)
         }
+    }
+    if (currentlyWatched && LibraryStore.canSyncProgress(anilistId) && episodeNumber >= 1 && episodeNumber % 1.0 == 0.0) {
+        LibraryStore.enqueueUnwatchedSync(anilistId, episodeNumber.toInt() - 1)
     }
     if (!currentlyWatched && LibraryStore.canSyncProgress(anilistId)) {
         val furthest = LibraryStore.historyFor(anilistId)?.watchedEpisodes?.maxOrNull()
