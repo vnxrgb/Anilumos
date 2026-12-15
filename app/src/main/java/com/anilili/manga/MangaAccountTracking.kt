@@ -37,9 +37,10 @@ internal fun completedMangaChapter(number: String?): Int? = number?.trim()?.toDo
 internal class MangaAccountTracking(private val service: AccountService, private val profile: String?) {
     private val mal = MalClient(AppGraph.httpClient, Json { ignoreUnknownKeys = true })
     private val aniToken = AuthManager.current()
+    private val session = service.syncSession()
     private var accountId: Int? = null
     private fun checkSession() {
-        check(AccountService.active == service && Profiles.activeId.value == profile) { "Account changed" }
+        check(service in AccountService.linked && session != null && session == service.syncSession() && Profiles.activeId.value == profile) { "Account changed" }
         if (service == AccountService.ANILIST) check(aniToken != null && aniToken == AuthManager.current()) { "Account changed" }
     }
     private suspend fun viewerId(): Int {
