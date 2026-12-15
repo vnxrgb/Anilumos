@@ -167,7 +167,7 @@ import com.anilili.ui.components.AppChromeListBottomGap
 import com.anilili.ui.components.CardCornerAction
 import com.anilili.ui.components.ContinueWatchingActionsDialog
 import com.anilili.ui.components.ErrorBox
-import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.balancedReveal
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.PullRefreshContainer
@@ -247,6 +247,8 @@ fun HomeScreen(
     }
 
     if (device.isTv) {
+        LumosLoadingHandoff(loading = state is UiState.Loading && !slowStartup,
+            loaderModifier = modifier.padding(top = TvTopNavigationHeight)) {
         when (val s = state) {
             is UiState.Loading -> {
                 if (slowStartup) {
@@ -264,7 +266,7 @@ fun HomeScreen(
                         modifier = modifier.padding(top = TvTopNavigationHeight),
                     )
                 } else {
-                    LoadingBox(modifier.padding(top = TvTopNavigationHeight))
+                    Unit // The handoff owns the loader.
                 }
             }
             is UiState.Error -> ErrorBox(
@@ -295,6 +297,7 @@ fun HomeScreen(
                     primaryActionFocusTarget = tvPrimaryFocusTarget,
                 )
             }
+        }
         }
         return
     }
@@ -344,6 +347,8 @@ fun HomeScreen(
             }
         },
     ) { padding ->
+        LumosLoadingHandoff(loading = state is UiState.Loading && !slowStartup,
+            loaderModifier = Modifier.padding(padding)) {
         when (val s = state) {
             is UiState.Loading -> {
                 if (slowStartup) {
@@ -361,7 +366,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(padding),
                     )
                 } else {
-                    LoadingBox(Modifier.padding(padding))
+                    Unit // The handoff owns the loader.
                 }
             }
             is UiState.Error -> ErrorBox(s.failure, vm::load, Modifier.padding(padding))
@@ -394,6 +399,7 @@ fun HomeScreen(
                     contentPadding = padding,
                 )
             }
+        }
         }
     }
 }
