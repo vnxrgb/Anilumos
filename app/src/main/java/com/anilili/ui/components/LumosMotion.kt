@@ -57,6 +57,12 @@ internal fun lumosOrbitPosition(emerge: Float, turn: Float): Offset {
     return Offset(90f + Radius * cos(angle).toFloat(), 90f + Radius * sin(angle).toFloat())
 }
 
+/** The sole dot always starts at its current orbit position and ends at the brand's own dot. */
+internal fun lumosReturnPosition(emerge: Float, turn: Float, progress: Float): Offset {
+    val orbit = lumosOrbitPosition(emerge, turn)
+    return orbit + (RestDot - orbit) * progress.coerceIn(0f, 1f)
+}
+
 internal fun lumosPhase(p: Float, start: Float, end: Float): Float =
     FastOutSlowInEasing.transform(((p - start) / (end - start)).coerceIn(0f, 1f))
 
@@ -202,8 +208,7 @@ fun LumosOrbitIndicator(modifier: Modifier = Modifier, tileSize: Dp = 88.dp, loa
                     )
                 }
             }
-            val orbit = lumosOrbitPosition(e, t)
-            goldenDot(orbit + (RestDot - orbit) * r, glow = (if (e >= 1f) 1f else e) * (1f - r))
+            goldenDot(lumosReturnPosition(e, t, r), glow = (if (e >= 1f) 1f else e) * (1f - r))
         }
     }
 }
