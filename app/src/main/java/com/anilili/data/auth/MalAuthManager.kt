@@ -68,6 +68,7 @@ object MalAuthManager {
     }
 
     val isLoggedIn: Boolean get() = _tokens.value != null
+    internal fun syncSession(): String? = if (isLoggedIn) tokenStore.sessionId() else null
     val isConfigured: Boolean get() = CLIENT_ID.isNotBlank() && REDIRECT_URI.isNotBlank()
 
     fun authorizeUrl(): String {
@@ -141,7 +142,9 @@ object MalAuthManager {
             .add("redirect_uri", REDIRECT_URI)
             .add("code_verifier", verifier)
             .build()
-        store(requestTokens(body))
+        val replacement = requestTokens(body)
+        tokenStore.rotateSession()
+        store(replacement)
         DiagnosticsLog.event("MAL login: token exchange succeeded")
     }
 
@@ -170,12 +173,12 @@ object MalAuthManager {
                     .add("refresh_token", latest.refreshToken)
                     .build()
                 runCatching { requestTokens(body) }
-                    .onSuccess { store(it) }
+                    .onSuccess { if (_tokens.value == latest) store(it) }
                     .onFailure { error ->
                         DiagnosticsLog.throwable("MAL token refresh failed", error)
                         // Only drop the session when the old access token is truly dead;
                         // a transient network failure keeps the session for a later retry.
-                        if (System.currentTimeMillis() >= latest.expiresAtMs) logout()
+                        if (_tokens.value == latest && System.currentTimeMillis() >= latest.expiresAtMs) logout()
                     }
                 _tokens.value?.accessToken
             }
