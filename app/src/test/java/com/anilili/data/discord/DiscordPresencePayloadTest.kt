@@ -54,20 +54,30 @@ class DiscordPresencePayloadTest {
     fun `the card names the series and the episode`() {
         val activity = payload(watching()).activity()
 
-        assertEquals("Anilili", activity.getString("name"))
+        assertEquals("Frieren: Beyond Journey's End on Anilili", activity.getString("name"))
         assertEquals(3, activity.getInt("type"))
         assertEquals("Frieren: Beyond Journey's End", activity.getString("details"))
         assertEquals("Ep: 7/28", activity.getString("state"))
     }
 
-    /** The member list reads "Watching <series>", as on desktop, not "Watching Anilili". */
+    /** Ask the member list to read the dynamic activity name, including the app suffix. */
     @Test
     fun `the member list shows the series`() {
-        assertEquals(2, payload(watching()).activity().getInt("status_display_type"))
+        assertEquals(DiscordStatusDisplayType.NAME, payload(watching()).activity().getInt("status_display_type"))
 
         // No series line to point at: the app's name is left in place.
         val untitled = payload(watching(seriesTitle = "K")).activity()
         assertFalse(untitled.has("status_display_type"))
+        assertEquals("Anilili", untitled.getString("name"))
+    }
+
+    @Test
+    fun `long activity names retain app branding within Discord text limit`() {
+        val name = presenceActivityName("A".repeat(200), "AniLumos")
+        assertTrue(name.length <= 128)
+        assertTrue(name.endsWith("… on AniLumos"))
+        assertEquals("AniLumos", presenceActivityName("   ", "AniLumos"))
+        assertEquals("Overgeared on AniLumos", presenceActivityName(" Overgeared ", "AniLumos"))
     }
 
     /**
