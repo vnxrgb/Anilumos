@@ -401,6 +401,7 @@ internal fun TvLibraryHero(
                         .padding(start = 18.dp),
                 ) {
                     TvKicker("My List")
+                    ConnectedListAccounts(onConnect, onDisconnect)
                     when (state) {
                         is UiState.Success -> {
                             Text(
@@ -494,13 +495,15 @@ internal fun TvProfilePage(
     onOpenDetails: (HistoryEntry) -> Unit,
     onSync: () -> Unit,
     onLogout: () -> Unit,
+    onConnect: (AccountService) -> Unit,
+    onDisconnect: (AccountService) -> Unit,
     onClose: () -> Unit,
 ) {
     val device = LocalAppDeviceProfile.current
     val profile = (state as? UiState.Success)?.data
     val viewer = profile?.viewer
     val service = profile?.service ?: AccountService.active
-    val serviceLabel = service?.label ?: "your account"
+    val serviceLabel = if (AccountService.linked.size > 1) "both accounts" else service?.label ?: "your account"
     val insights = remember(profile) { profile?.let(::accountInsights) }
     val uriHandler = LocalUriHandler.current
     var confirmingLogout by remember { mutableStateOf(false) }
