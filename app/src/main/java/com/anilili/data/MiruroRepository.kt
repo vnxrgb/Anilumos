@@ -1392,10 +1392,33 @@ class MiruroRepository(
         aniList.syncMediaListProgress(mediaId, progress, totalEpisodes)
     suspend fun syncSavedAnime(mediaId: Int, saved: Boolean) = aniList.syncSavedAnime(mediaId, saved)
 
-    /** Move one title on whichever anime-list service is currently signed in. */
+    /**
+     * Try each connected destination even when the other is unavailable. Never report a
+     * partial write as success. Read-only profile data still comes from the primary service.
+     */
+    private suspend fun writeLinkedAnimeLists(action: suspend (AccountService) -> Unit) {
+        val sessions = AccountService.linked.mapNotNull { service -> service.syncSession()?.let { service to it } }
+        if (sessions.isEmpty()) AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        val failed = mutableListOf<String>()
+        for ((service, session) in sessions) {
+            try {
+                check(service.syncSession() == session) { "Account changed" }
+                action(service)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (sessions.size == 1) throw e
+                DiagnosticsLog.throwable("${service.label} list update failed", e)
+                failed += service.label
+            }
+        }
+        check(failed.isEmpty()) { "List update incomplete: ${failed.joinToString(", ")} could not be updated" }
+    }
+
+    /** Move one title on every connected anime-list service. */
     suspend fun updateAnimeListStatus(anilistId: Int, status: String) {
         require(status in LIST_STATUSES) { "Unsupported anime list status: $status" }
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.updateMediaListStatus(anilistId, status)
             AccountService.MAL -> {
@@ -1420,6 +1443,7 @@ class MiruroRepository(
             }
         }
         DiagnosticsLog.event("${service.label} status moved id=$anilistId status=$status")
+        }
         com.anilili.data.remote.SimklTracker.status(anilistId, status)
     }
 
@@ -1437,7 +1461,7 @@ class MiruroRepository(
      */
     suspend fun updateAnimeListScore(anilistId: Int, score: Int) {
         require(score in 0..10) { "Unsupported anime list score: $score" }
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.updateMediaListScore(anilistId, score)
             AccountService.MAL -> {
@@ -1447,6 +1471,7 @@ class MiruroRepository(
             }
         }
         DiagnosticsLog.event("${service.label} score set id=$anilistId score=$score")
+        }
     }
 
     /**
@@ -1485,7 +1510,7 @@ class MiruroRepository(
      */
     suspend fun setAnimeListProgress(anilistId: Int, progress: Int) {
         require(progress >= 0) { "Unsupported episode count: $progress" }
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.setMediaListProgress(anilistId, progress)
             AccountService.MAL -> {
@@ -1495,6 +1520,7 @@ class MiruroRepository(
             }
         }
         DiagnosticsLog.event("${service.label} episode count set id=$anilistId progress=$progress")
+        }
     }
 
     /**
@@ -1542,11 +1568,11 @@ class MiruroRepository(
      * (airing or announced titles that don't know their count yet) marks with status alone.
      */
     suspend fun setAnimeWatched(anilistId: Int, watched: Boolean, totalEpisodes: Int?) {
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
         if (!watched) {
             updateAnimeListStatus(anilistId, "CURRENT")
             return
         }
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.setWatched(anilistId, totalEpisodes)
             AccountService.MAL -> {
@@ -1572,6 +1598,7 @@ class MiruroRepository(
         DiagnosticsLog.event(
             "${service.label} marked watched id=$anilistId episodes=${totalEpisodes ?: "unknown"}",
         )
+        }
         com.anilili.data.remote.SimklTracker.status(anilistId, "COMPLETED")
     }
 
