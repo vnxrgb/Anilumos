@@ -19,6 +19,7 @@ import com.anilili.ui.theme.appCanvasFade
 import com.anilili.ui.theme.appCanvas
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -906,7 +907,8 @@ private fun HeroPager(
         LaunchedEffect(heroIds, pagerState.settledPage, pagerIsDragged) {
             if (items.size <= 1 || pagerIsDragged) return@LaunchedEffect
             delay(HERO_AUTO_ADVANCE_MS)
-            pagerState.animateScrollToPage(nextHeroPage(pagerState.settledPage, items.size))
+            pagerState.animateScrollToPage(nextHeroPage(pagerState.settledPage, items.size),
+                animationSpec = tween(420, easing = FastOutSlowInEasing))
         }
     }
     // The series' logos in place of the typed titles, as on the title page and the desktop app's
@@ -1003,7 +1005,7 @@ private fun HeroPager(
                                     .clickable(
                                         onClickLabel = "Show featured anime ${i + 1} of ${items.size}",
                                         role = Role.Button,
-                                    ) { indicatorScope.launch { pagerState.animateScrollToPage(i) } },
+                                    ) { indicatorScope.launch { pagerState.animateScrollToPage(i, animationSpec = tween(420, easing = FastOutSlowInEasing)) } },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
