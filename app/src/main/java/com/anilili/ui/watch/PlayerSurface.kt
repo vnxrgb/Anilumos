@@ -2078,16 +2078,7 @@ fun PlayerSurface(
                 it.resizeMode = playerResizeMode(contentScale)
                 it.applyContentAspectRatio(contentAspectRatio)
                 if (device.isTv) it.clearFocus()
-                if (translationVisible) {
-            SubtitleTranslationDialog(allSubtitles, onAttach = attachSubtitle, onClose = { translationVisible = false })
-        }
-        val controlsVisible = if (device.isTv) tvControlsVisible else phoneControlsVisible
-        val translatedSelected = remember(controller, tracksRevision) {
-            controller?.selectedTextLabel()?.startsWith("Google Translate · ") == true
-        }
-        if (translatedSelected && !translationVisible && !inPictureInPicture) {
-            com.anilili.ui.components.TranslationAttribution(Modifier.align(Alignment.TopCenter).padding(top = if (controlsVisible) 58.dp else 4.dp))
-        }
+                val controlsVisible = if (device.isTv) tvControlsVisible else phoneControlsVisible
                 it.applyCaptionStyle(captionStyle, controlsVisible, device.isTv)
                 it.bindUnifiedSettingsButton { settingsExpanded = true }
                 DiagnosticsLog.event(
@@ -2916,7 +2907,16 @@ fun PlayerSurface(
             )
         }
 
+        if (translationVisible) {
+            SubtitleTranslationDialog(allSubtitles, onAttach = attachSubtitle, onClose = { translationVisible = false })
+        }
         val controlsVisible = if (device.isTv) tvControlsVisible else phoneControlsVisible
+        val translatedSelected = remember(controller, tracksRevision) {
+            controller?.selectedTextLabel()?.startsWith("Google Translate · ") == true
+        }
+        if (translatedSelected && !translationVisible && !inPictureInPicture) {
+            com.anilili.ui.components.TranslationAttribution(Modifier.align(Alignment.TopCenter).padding(top = if (controlsVisible) 58.dp else 4.dp))
+        }
         // Every panel is composed above, so anything composed here is painted over it rather than
         // under it — the episode drawer wore a "+85s" across its rows. The control row already
         // stands down for the subtitle browser for the same reason; the skip action stands down for

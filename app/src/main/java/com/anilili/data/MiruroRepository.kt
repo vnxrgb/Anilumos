@@ -2547,7 +2547,7 @@ class MiruroRepository(
     private fun EpisodesResult.withoutDisabledProviders(): EpisodesResult {
         val disabled = SettingsStore.disabledProviders.value
         if (disabled.isEmpty()) return this
-        return EpisodesResult(providers.filterNot { it.name.lowercase() in disabled })
+        return copy(providers = providers.filterNot { it.name.lowercase() in disabled })
     }
 
     /** Extra sources — Anivexa-API (can be slower; loaded in the background by the detail screen). */
@@ -2619,7 +2619,7 @@ class MiruroRepository(
             if (episode.number % 1.0 != 0.0) episode
             else classifications[episode.number.toInt()]?.let { episode.withClassification(it.classification, it.source) } ?: episode
         }
-        return EpisodesResult(providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
+        return copy(providers = providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
     }
 
     /**
@@ -2678,12 +2678,12 @@ class MiruroRepository(
     suspend fun episodes(anilistId: Int): EpisodesResult = coroutineScope {
         val miruro = async {
             runCatching { miruroEpisodes(anilistId) }
-                .onFailure { DiagnosticsLog.throwable("Miruro episodes failed id=$anilistId", it) }
+                .onFailure { it.rethrowIfCancellation(); DiagnosticsLog.throwable("Miruro episodes failed id=$anilistId", it) }
                 .getOrDefault(EpisodesResult(emptyList()))
         }
         val anivexa = async {
             runCatching { anivexaEpisodes(anilistId) }
-                .onFailure { DiagnosticsLog.throwable("Anivexa episodes failed id=$anilistId", it) }
+                .onFailure { it.rethrowIfCancellation(); DiagnosticsLog.throwable("Anivexa episodes failed id=$anilistId", it) }
                 .getOrDefault(EpisodesResult(emptyList()))
         }
         mergeProviders(miruro.await(), anivexa.await())
@@ -2695,6 +2695,7 @@ class MiruroRepository(
         return EpisodesResult(
             (a.providers.filterNot { it.name in replaced } + b.providers)
                 .sortedBy { ProviderCatalog.sortKey(it.name) },
+            cutOff = (a.cutOff + b.cutOff).distinct(),
         )
     }
 

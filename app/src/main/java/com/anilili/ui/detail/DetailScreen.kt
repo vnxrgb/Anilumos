@@ -482,7 +482,7 @@ private fun DetailScreenBody(
                         openFranchiseInitially = openFranchiseInitially,
                         focusEpisode = focusEpisode,
                         onSelectSeason = vm::selectSeason,
-                        loadProviderCatalog = vm::providerCatalog,
+                        loadProviderCatalog = vm::downloadProviderCatalog,
                         backFocusRequester = backFocusRequester,
                         primaryActionFocusRequester = primaryActionFocusRequester,
                         onPrimaryFocusAcquired = { backFocusEnabled = true },
@@ -509,7 +509,7 @@ private fun DetailContent(
     onSeasonWatch: (Int) -> Unit,
     onSelectSeason: (Int) -> Unit,
     /** The providers' episode listing for a season, fetched only when a download needs it. */
-    loadProviderCatalog: suspend (Int) -> EpisodesResult,
+    loadProviderCatalog: suspend (Int, com.anilili.data.model.Category, List<Double>, String) -> EpisodesResult,
     backFocusRequester: FocusRequester,
     primaryActionFocusRequester: FocusRequester,
     onPrimaryFocusAcquired: () -> Unit,

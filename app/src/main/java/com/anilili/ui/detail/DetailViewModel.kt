@@ -374,6 +374,38 @@ class DetailViewModel : ViewModel() {
         }
     }
 
+    /** Use the same fast catalogue path as playback, keeping a successful backend if another times out. */
+    suspend fun downloadProviderCatalog(seasonId: Int, category: Category, numbers: List<Double>, preferred: String): EpisodesResult = catalogMutex.withLock {
+        val cached = catalogs[seasonId]
+        if (cached != null && cached.coversDownloadEpisodes(category, numbers)) return@withLock cached
+        val fast = kotlinx.coroutines.coroutineScope {
+            val miruro = async {
+                withTimeoutOrNull(15_000L) {
+                    runCatching { repo.miruroEpisodes(seasonId) }.onFailure(Throwable::rethrowIfCancellation).getOrNull()
+                } ?: EpisodesResult(emptyList())
+            }
+            val native = async {
+                val partial = java.util.concurrent.atomic.AtomicReference(EpisodesResult(emptyList()))
+                withTimeoutOrNull(15_000L) {
+                    runCatching {
+                        repo.fastAnivexaEpisodes(seasonId, setOf(preferred), onPartial = { partial.set(it) })
+                    }.onFailure(Throwable::rethrowIfCancellation).getOrNull()
+                } ?: partial.get()
+            }
+            repo.mergeProviders(miruro.await(), native.await())
+        }
+        // Give the complete catalogue a bounded chance to add more candidates, but never
+        // discard working partial results merely because a slower provider didn't finish.
+        val full = withTimeoutOrNull(22_000L) {
+            runCatching { repo.episodes(seasonId) }.onFailure(Throwable::rethrowIfCancellation).getOrNull()
+        }
+        val combined = if (full == null) fast else repo.mergeProviders(fast, full)
+        if (full != null && !combined.isEmpty && full.cutOff.isEmpty() && combined.coversDownloadEpisodes(category, numbers)) {
+            catalogs[seasonId] = combined
+        }
+        combined
+    }
+
     /** Swaps the Episodes tab to another season of the same series without leaving this page. */
     fun selectSeason(seasonId: Int) {
         val current = (_state.value as? UiState.Success)?.data ?: return
@@ -953,3 +985,6 @@ internal fun providerEpisodeCatalog(
             )
         }
 }
+
+internal fun EpisodesResult.coversDownloadEpisodes(category: Category, numbers: List<Double>): Boolean =
+    numbers.isNotEmpty() && numbers.all { number -> providers.any { provider -> provider.episodes(category).any { it.number == number } } }

@@ -646,9 +646,9 @@ object LibraryStore {
         val (finishedElsewhere, stored) = _history.value
             .filterNot { it.fromRemote }
             .partition { row ->
-                row.anilistId in movedOffWatching ||
+                row.explicitlyUnwatched.isEmpty() && (row.anilistId in movedOffWatching ||
                     (row.anilistId in completedLength &&
-                        isFinishedSeriesLeftover(row, "COMPLETED", completedLength[row.anilistId]))
+                        isFinishedSeriesLeftover(row, "COMPLETED", completedLength[row.anilistId])))
             }
         if (finishedElsewhere.isNotEmpty()) {
             DiagnosticsLog.event(
