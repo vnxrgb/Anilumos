@@ -210,26 +210,38 @@ class DiscordPresencePayloadTest {
     }
 
     @Test
-    fun `the button opens the configured Anilife Discord invite`() {
-        val activity = payload(watching()).activity()
-
-        if (WATCH_BUTTON_URL != null) {
-            assertEquals("Get Anilife", activity.getJSONArray("buttons").getString(0))
-            assertEquals(
-                WATCH_BUTTON_URL,
-                activity.getJSONObject("metadata").getJSONArray("button_urls").getString(0),
-            )
-        } else {
-            assertFalse(activity.has("buttons"))
-            assertFalse(activity.has("metadata"))
-        }
+    fun `anime buttons open the exact AniList title and official AniLumos website`() {
+        val activity = payload(watching(anilistId = 154587)).activity()
+        val buttons = activity.getJSONArray("buttons")
+        val urls = activity.getJSONObject("metadata").getJSONArray("button_urls")
+        assertEquals(2, buttons.length())
+        assertEquals(2, urls.length())
+        assertEquals("View on AniList", buttons.getString(0))
+        assertEquals("https://anilist.co/anime/154587", urls.getString(0))
+        assertEquals("Get AniLumos", buttons.getString(1))
+        assertEquals("https://anilumos.onrender.com", urls.getString(1))
     }
 
     @Test
-    fun `the watch button does not depend on an AniList id`() {
-        val activity = payload(watching(anilistId = 0)).activity()
+    fun `manga buttons point to the manga catalogue instead of anime`() {
+        val activity = payload(watching(anilistId = 85143).copy(readingSession = "reader")).activity()
+        val urls = activity.getJSONObject("metadata").getJSONArray("button_urls")
+        assertEquals(2, activity.getJSONArray("buttons").length())
+        assertEquals("https://anilist.co/manga/85143", urls.getString(0))
+        assertEquals(ANILUMOS_WEBSITE, urls.getString(1))
+    }
 
-        assertEquals(WATCH_BUTTON_URL != null, activity.has("buttons"))
+    @Test
+    fun `unmapped titles only show Get AniLumos`() {
+        for (id in listOf(0, -1)) {
+            val activity = payload(watching(anilistId = id)).activity()
+            val buttons = activity.getJSONArray("buttons")
+            val urls = activity.getJSONObject("metadata").getJSONArray("button_urls")
+            assertEquals(1, buttons.length())
+            assertEquals(1, urls.length())
+            assertEquals("Get AniLumos", buttons.getString(0))
+            assertEquals(ANILUMOS_WEBSITE, urls.getString(0))
+        }
     }
 
     @Test
