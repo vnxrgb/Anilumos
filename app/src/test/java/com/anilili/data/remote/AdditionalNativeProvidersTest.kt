@@ -171,4 +171,34 @@ class AdditionalNativeProvidersTest {
         verifyFixture("mmani", provider, "https://example.test/embed/fixture")
     }
 
+
+    @Test fun spanishCatalogueToSourceFixtures() {
+        val cases = listOf(
+            Triple("jkanime", "/example/", "/example/1/"),
+            Triple("tioanime", "/anime/example", "/ver/example-1"),
+            Triple("monoschinos", "/anime/example-sub-espanol", "/ver/example-episodio-1"),
+            Triple("animeflv", "/anime/example/", "/2026/01/01/example-episodio-1/"),
+        )
+        for ((name, series, episode) in cases) {
+            val provider = fixtureProvider { req ->
+                when (req.url.encodedPath) {
+                    series -> if (name == "animeflv")
+                        """<script class="animeflv-episodes-data">[{"number":1,"permalink":"$episode"}]</script>"""
+                    else """<a href="$episode">Episode 1</a>"""
+                    episode -> """<iframe src="https://example.test/embed/fixture"></iframe>"""
+                    else -> """<a href="$series">Example</a>"""
+                }
+            }
+            verifyFixture(name, provider, "https://example.test/embed/fixture")
+            assertTrue(provider.availability(name, fixtureMedia).dub.isEmpty())
+        }
+    }
+
+    @Test fun spanishWrongSeasonAndExternalLinksAreRejected() {
+        val base = "https://example.test"
+        val series = "$base/anime/example"
+        val page = """<a href="/ver/example-1">One</a><a href="/ver/example-season-2-2">Wrong season</a><a href="https://elsewhere.test/ver/example-3">Wrong host</a>"""
+        assertEquals(mapOf(1 to "$base/ver/example-1"), spanishEpisodeLinks(page, series, "tioanime", Json))
+        assertEquals(emptyList<String>(), spanishSeries("""<a href="/anime/example-season-2">Example</a>""", base, "tioanime", setOf("example")))
+    }
 }

@@ -78,7 +78,7 @@ class LanguageGatedAttemptOrderTest {
 
     @Test
     fun `plural language lookup preserves the existing preferred server`() {
-        assertEquals(listOf("animeav1"), ProviderCatalog.providersForLanguage("spanish"))
+        assertEquals(listOf("animeav1", "jkanime", "tioanime", "monoschinos", "animeflv"), ProviderCatalog.providersForLanguage("spanish"))
         assertEquals(emptyList<String>(), ProviderCatalog.providersForLanguage("English"))
         assertEquals(emptyList<String>(), ProviderCatalog.providersForLanguage(null))
     }

@@ -37,12 +37,13 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
     private val animeSalt = "https://animesalt.cx"
     private val mmani = "https://mmani.com"
 
-    private fun read(url: String, body: JsonObject? = null, headers: Map<String, String> = emptyMap()): String {
+    private fun read(url: String, body: JsonObject? = null, headers: Map<String, String> = emptyMap(), form: okhttp3.FormBody? = null): String {
         require(nativeHttps(url)) { "Invalid provider URL" }
         val request = Request.Builder().url(url)
             .header("Accept", if (body == null) "text/html,application/json" else "application/json")
         headers.forEach { (name, value) -> request.header(name, value) }
         if (body != null) request.post(body.toString().toRequestBody("application/json".toMediaType()))
+        if (form != null) request.post(form)
         return http.newCall(request.build()).execute().use { response ->
             check(response.isSuccessful) { "Provider HTTP ${response.code}" }
             val source = response.body?.source() ?: error("Provider returned an empty response body")
@@ -61,6 +62,7 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
         "anihq" -> EpisodeAvailability(hqEpisodes(media, "sub").keys, hqEpisodes(media, "dub").keys)
         "animesalt" -> EpisodeAvailability(saltEpisodes(media).keys, emptySet())
         "mmani" -> EpisodeAvailability(mmaniEpisodes(media).keys, emptySet())
+        "jkanime", "tioanime", "monoschinos", "animeflv" -> EpisodeAvailability(spanishEpisodes(provider, media).keys, emptySet())
         else -> error("Unknown additional native provider")
     }
 
@@ -99,6 +101,11 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
             val page = mmaniEpisodes(media)[episode] ?: error("Episode not listed")
             publishedPlayer(read(page), page, "MMani", audio)
         }
+        "jkanime", "tioanime", "monoschinos", "animeflv" -> {
+            require(audio == "sub")
+            val page = spanishEpisodes(provider, media)[episode] ?: error("Episode not listed")
+            publishedPlayer(read(page), page, provider, audio)
+        }
         else -> error("Unknown additional native provider")
     }
 
@@ -108,6 +115,80 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
         return SourcesResult(frames.mapIndexed { index, url ->
             nativeSource(url, "embed", label, audio, page, index == 0)
         }, emptyList(), null, null)
+    }
+
+
+    // Only ordinary catalogue requests and explicitly published player frames.
+    private fun spanishEpisodes(provider: String, media: Media): Map<Int, String> {
+        val base = spanishOrigin(provider)
+        val names = titles(media).map(::spanishTitle).filter { it.isNotBlank() }.toSet()
+        for (query in titles(media)) {
+            val q = encodeNative(query)
+            val search = when (provider) {
+                "jkanime" -> "$base/buscar/$q"
+                "tioanime" -> "$base/directorio?q=$q"
+                "monoschinos" -> "$base/buscar?q=$q"
+                "animeflv" -> "$base/?s=$q"
+                else -> error("Unknown Spanish provider")
+            }
+            val candidates = spanishSeries(read(search), base, provider, names)
+            if (candidates.size != 1) continue
+            val series = candidates.single()
+            val page = read(series)
+            val listed = spanishEpisodeLinks(page, series, provider, json).toMutableMap()
+            if (provider == "jkanime" && listed.isEmpty()) {
+                val prefix = Regex("""(?:https://[A-Za-z0-9.-]+)?/ajax/episodes/\d+/""")
+                    .find(page)?.value?.let { sameSite(series, it) }
+                val token = Regex("""<meta\b([^>]*)>""", RegexOption.IGNORE_CASE).findAll(page)
+                    .map { it.groupValues[1] }
+                    .firstOrNull { NativeProviderParsers.attr(it, "name") == "csrf-token" }
+                    ?.let { NativeProviderParsers.attr(it, "content") }
+                // Standard published form only; fail closed if a normal request is refused.
+                if (prefix != null && !token.isNullOrBlank()) {
+                    val form = okhttp3.FormBody.Builder().add("_token", token).build()
+                    var last = 1
+                    var index = 1
+                    while (index <= last) {
+                        val result = json.parseToJsonElement(read(prefix + index, headers = mapOf(
+                            "Referer" to series, "X-Requested-With" to "XMLHttpRequest",
+                        ), form = form)) as? JsonObject ?: break
+                        last = (result.text("last_page")?.toIntOrNull() ?: 1).coerceIn(1, 10)
+                        for (row in (result["data"] as? JsonArray).orEmpty()) {
+                            val item = row as? JsonObject ?: continue
+                            val number = item.text("number")?.toIntOrNull()?.takeIf { it > 0 } ?: continue
+                            val url = item.text("url")?.let { sameSite(series, it) }
+                                ?: series.trimEnd('/') + "/$number/"
+                            if (spanishEpisodeNumber(url, series, provider) == number) listed[number] = url
+                        }
+                        index++
+                    }
+                }
+            }
+            if (provider == "monoschinos" && listed.isEmpty()) {
+                val endpoint = Regex("""<[^>]+\bdata-ajax\s*=\s*["'][^"']+["'][^>]*>""", RegexOption.IGNORE_CASE)
+                    .findAll(page).map { it.value }
+                    .firstOrNull { NativeProviderParsers.attr(it, "class").split(' ').contains("caplist") }
+                    ?.let { NativeProviderParsers.attr(it, "data-ajax") }
+                    ?.let { sameSite(series, it) }
+                if (endpoint != null) {
+                    val info = json.parseToJsonElement(read(endpoint)) as? JsonObject
+                    val next = info?.text("paginate_url")?.let { sameSite(series, it) }
+                    val perPage = info?.text("perpage")?.toIntOrNull()?.takeIf { it > 0 }
+                    val count = (info?.get("eps") as? JsonArray)?.size ?: 0
+                    if (next != null && perPage != null) {
+                        val pages = ((count.toLong() + perPage - 1) / perPage).coerceIn(0, 10).toInt()
+                        for (index in 1..pages) {
+                            val sep = if (next.contains('?')) "&" else "?"
+                            val result = json.parseToJsonElement(read(next + sep + "p=$index")) as? JsonObject ?: break
+                            listed.putAll(spanishJsonEpisodes((result["caps"] as? JsonArray).orEmpty(), series, provider))
+                        }
+                    }
+                }
+            }
+            val limit = media.episodes
+            if (listed.isNotEmpty()) return listed.filterKeys { limit == null || it <= limit }
+        }
+        return emptyMap()
     }
 
     private fun hqEpisodes(media: Media, audio: String): Map<Int, String> {
@@ -431,3 +512,66 @@ internal fun mmaniEpisodeLinks(html: String, series: String): Map<Int, String> =
             ?.substringAfter('=')?.toIntOrNull() ?: return@mapNotNull null
         if (episode > 0) episode to page else null
     }.toMap()
+
+
+internal fun spanishOrigin(provider: String): String = when (provider) {
+    "jkanime" -> "https://jkanime.net"
+    "tioanime" -> "https://tioanime.com"
+    "monoschinos" -> "https://monoschinos.st"
+    "animeflv" -> "https://animeflv.or.at"
+    else -> error("Unknown Spanish provider")
+}
+
+internal fun spanishTitle(value: String): String = NativeProviderParsers.normalize(
+    value.replace(Regex("""(?i)(?:[\s-]+)(?:sub[\s-]+espa[nñ]ol|subtitulado|espa[nñ]ol)$"""), ""),
+)
+
+internal fun spanishSeries(html: String, base: String, provider: String, expected: Set<String>): List<String> =
+    anchors.findAll(html).mapNotNull { row ->
+        val page = sameSite(base, NativeProviderParsers.attr(row.groupValues[1], "href")) ?: return@mapNotNull null
+        val parts = URI(page).path.trim('/').split('/')
+        val slug = if (provider == "jkanime") {
+            parts.singleOrNull()?.takeIf { it.isNotBlank() && it !in setOf("buscar", "directorio", "login", "registro") }
+        } else parts.takeIf { it.size == 2 && it.first() == "anime" }?.last()
+        if (slug == null || Regex("""(?i)(?:^|[-\s])(?:latino|doblado|dub)(?:$|[-\s])""").containsMatchIn(slug)) return@mapNotNull null
+        page.takeIf { spanishTitle(slug) in expected }
+    }.distinct().toList()
+
+internal fun spanishEpisodeNumber(url: String, series: String, provider: String): Int? {
+    if (sameSite(series, url) == null) return null
+    val slug = URI(series).path.trim('/').substringAfterLast('/')
+    val path = URI(url).path.trim('/')
+    val clean = Regex.escape(slug.removeSuffix("-sub-espanol"))
+    val match = when (provider) {
+        "jkanime" -> Regex("^" + Regex.escape(slug) + """/(\d+)$""").matchEntire(path)
+        "tioanime" -> Regex("^ver/$clean-(\\d+)$").matchEntire(path)
+        "monoschinos" -> Regex("^ver/$clean-episodio-(\\d+)$").matchEntire(path)
+        "animeflv" -> Regex("""^\d{4}/\d{2}/\d{2}/$clean-episodio-(\d+)$""").matchEntire(path)
+        else -> null
+    }
+    return match?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+}
+
+internal fun spanishJsonEpisodes(rows: List<JsonElement>, series: String, provider: String): Map<Int, String> =
+    rows.mapNotNull { element ->
+        val item = element as? JsonObject ?: return@mapNotNull null
+        val number = (item.text("number") ?: item.text("episodio"))?.toIntOrNull() ?: return@mapNotNull null
+        val url = (item.text("permalink") ?: item.text("url"))?.let { sameSite(series, it) } ?: return@mapNotNull null
+        if (spanishEpisodeNumber(url, series, provider) == number) number to url else null
+    }.toMap()
+
+internal fun spanishEpisodeLinks(html: String, series: String, provider: String, json: Json): Map<Int, String> {
+    val results = anchors.findAll(html).mapNotNull { row ->
+        val url = sameSite(series, NativeProviderParsers.attr(row.groupValues[1], "href")) ?: return@mapNotNull null
+        spanishEpisodeNumber(url, series, provider)?.let { it to url }
+    }.toMap().toMutableMap()
+    if (provider == "animeflv") {
+        val script = Regex("""<script\b([^>]*)>([\s\S]*?)</script>""", RegexOption.IGNORE_CASE)
+        for (tag in script.findAll(html)) {
+            if ("animeflv-episodes-data" !in NativeProviderParsers.attr(tag.groupValues[1], "class").split(' ')) continue
+            val rows = runCatching { json.parseToJsonElement(tag.groupValues[2]) as? JsonArray }.getOrNull()
+            results.putAll(spanishJsonEpisodes(rows.orEmpty(), series, provider))
+        }
+    }
+    return results
+}

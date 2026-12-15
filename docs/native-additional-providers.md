@@ -10,3 +10,7 @@ All six routes are registered through the existing Android/Kotlin architecture, 
 - MMani: exact AniList cover identity, only published episode links and player frames; SUB only, subject to the existing adult-provider filter until content policy is verified.
 
 Missing or ambiguous catalogue results fail closed. No custom protected-media decoding, anti-access-control retry, proxy or synthesized media URL is introduced. Some upstream sites may not return usable results through ordinary requests; the limited implementations must be verified before claiming working playback. Device playback, subtitle/audio fidelity, downloads, complete catalogue coverage and TV compatibility remain unverified.
+
+## Spanish providers (initial integration)
+
+JKAnime, TioAnime, MonosChinos and AnimeFLV have separate native catalogue routes, exact series matching, bounded pagination, and the same published HTTPS player-frame interface as the existing additions. They are classified Spanish and advertised SUB only until audio tracks can be verified. No encrypted or protected-media extraction is included. Independently implemented after reviewing public catalogue formats (AnimeOnTrack, GPL-3.0). Playback authorization has not been independently verified; live playback, complete episode coverage, audio/subtitles and device compatibility remain unverified. Fixture tests must not be interpreted as playback passes.

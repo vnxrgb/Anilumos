@@ -190,7 +190,7 @@ object ProviderCatalog {
         // animeav1 (2026-09-25) is Spanish, and last among the general servers for that reason:
         // it is asked about every title so that it is always in the picker, but it is never the
         // automatic choice unless the viewer asked for Spanish — see [declaredLanguage].
-        "animeav1",
+        "animeav1", "jkanime", "tioanime", "monoschinos", "animeflv",
         // rift (2026-10-06) is the Arabic catalogue behind the Anime Rift app, and the only Arabic
         // server here. It sits with animeav1 rather than in the general band for the same reason:
         // asked about every title so it is always in the picker, never the automatic choice unless
@@ -229,6 +229,10 @@ object ProviderCatalog {
     // out of the automatic walk for everyone else.
     private val declaredLanguages = mapOf(
         "animeav1" to "Spanish",
+        "jkanime" to "Spanish",
+        "tioanime" to "Spanish",
+        "monoschinos" to "Spanish",
+        "animeflv" to "Spanish",
         "kartoons" to "Hindi",
         "rift" to "Arabic",
     )
@@ -654,6 +658,10 @@ object ProviderCatalog {
         "xfdm" -> "Lili"
         "anichan" -> "AniChan"
         "animeav1" -> "AnimeAV1 (Español)"
+        "jkanime" -> "JKAnime (Español)"
+        "tioanime" -> "TioAnime (Español)"
+        "monoschinos" -> "MonosChinos (Español)"
+        "animeflv" -> "AnimeFLV (Español)"
         // Named in the AnimeAV1 style, because "AnimeRift" alone says nothing about the one thing
         // that makes it worth a picker row.
         "rift" -> "AnimeRift (Arabic)"

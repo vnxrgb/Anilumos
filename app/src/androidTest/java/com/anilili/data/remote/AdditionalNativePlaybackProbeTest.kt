@@ -40,7 +40,7 @@ class AdditionalNativePlaybackProbeTest {
         val title = args.getString("probeTitle").orEmpty()
         val episode = args.getString("probeEpisode")?.toIntOrNull()
         assumeTrue("Explicit authorized fixture title required",
-            name in setOf("animedunya", "animenosub", "pahenime", "anihq", "animesalt", "mmani") &&
+            name in setOf("animedunya", "animenosub", "pahenime", "anihq", "animesalt", "mmani", "jkanime", "tioanime", "monoschinos", "animeflv") &&
                 id != null && episode != null && episode > 0 && title.isNotBlank())
         val audio = args.getString("probeAudio") ?: "sub"
         require(audio in setOf("sub", "dub"))
