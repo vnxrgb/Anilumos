@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -366,3 +367,29 @@ fun ScoreTag(score: String, description: String, modifier: Modifier = Modifier) 
 }
 
 val GridContentPadding = PaddingValues(16.dp)
+
+/** Same thumbnail overflow affordance for Continue Watching and Continue Reading. */
+@Composable
+internal fun ContinueCardOverflow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.padding(3.dp).size(48.dp).clip(CircleShape)
+        .clickable(onClickLabel = "More options for $title", role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.TopEnd) {
+        Box(Modifier.padding(3.dp).size(28.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = .65f))
+            .border(1.dp, Color.White.copy(alpha = .28f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.MoreVert, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+internal fun continueCardWidth(): androidx.compose.ui.unit.Dp {
+    val device = LocalAppDeviceProfile.current
+    return when {
+        device.isTv -> 240.dp
+        device.isExpanded -> 220.dp
+        device.isTablet -> 200.dp
+        else -> 156.dp
+    }
+}
