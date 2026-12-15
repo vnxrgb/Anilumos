@@ -33,8 +33,8 @@ import java.util.concurrent.TimeUnit
  * only moves on the *next* episode, so a single lost push left that episode unrecorded on every
  * other device. AniList is the more popular login here and had the weaker path.
  *
- * The service is read when the work runs rather than when it is queued, so an update outlives the
- * screen that asked for it and still goes to the account the viewer is actually signed into.
+ * Each linked service has its own persisted delivery chain and login generation.
+ * A disconnected or replaced account cannot inherit old queued progress.
  */
 class ListProgressSyncWorker(
     context: Context,
@@ -50,8 +50,9 @@ class ListProgressSyncWorker(
             DiagnosticsLog.event("List progress work rejected invalid id=$anilistId progress=$progress")
             return Result.failure()
         }
-        val service = AccountService.active
-        if (service == null) {
+        val service = inputData.getString(KEY_SERVICE)?.let { name -> AccountService.entries.firstOrNull { it.name == name } }
+        val session = inputData.getString(KEY_SESSION)
+        if (service == null || session == null || service.syncSession() != session) {
             DiagnosticsLog.event(
                 "List progress work abandoned id=$anilistId episode=$progress: signed out",
             )
@@ -72,7 +73,7 @@ class ListProgressSyncWorker(
                     "id=$anilistId episode=$progress",
                 error,
             )
-            if (AccountService.active != null && runAttemptCount + 1 < attemptLimit(error)) {
+            if (service.syncSession() == session && runAttemptCount + 1 < attemptLimit(error)) {
                 Result.retry()
             } else {
                 // Treat the exhausted item as consumed so a later episode appended to the unique
@@ -105,8 +106,10 @@ class ListProgressSyncWorker(
     private suspend fun syncMal(anilistId: Int, progress: Int, totalEpisodes: Int?) {
         when (val sync = AppGraph.repository.saveMalProgress(anilistId, progress, totalEpisodes)) {
             is MalProgressSyncResult.Updated -> {
-                sync.status?.let { LibraryStore.updateRemoteStatus(anilistId, it) }
-                if (sync.status == "COMPLETED") LibraryStore.finishedOnAccount(anilistId, sync.targetProgress)
+                if (AccountService.active == AccountService.MAL) {
+                    sync.status?.let { LibraryStore.updateRemoteStatus(anilistId, it) }
+                    if (sync.status == "COMPLETED") LibraryStore.finishedOnAccount(anilistId, sync.targetProgress)
+                }
                 DiagnosticsLog.event(
                     "MAL progress sync confirmed id=$anilistId malId=${sync.malId} " +
                         "target=$progress previous=${sync.previousProgress ?: "none"} " +
@@ -135,6 +138,8 @@ class ListProgressSyncWorker(
 
     companion object {
         private const val KEY_ANILIST_ID = "anilist_id"
+        private const val KEY_SERVICE = "service"
+        private const val KEY_SESSION = "session"
         private const val KEY_PROGRESS = "progress"
         private const val KEY_TOTAL_EPISODES = "total_episodes"
         private const val UNKNOWN_TOTAL = -1
@@ -170,13 +175,22 @@ class ListProgressSyncWorker(
 
         private const val MAX_TRANSIENT_ATTEMPTS = 20
 
-        private fun workName(anilistId: Int) = "list-progress:$anilistId"
+        private fun workName(anilistId: Int, service: AccountService, session: String) = "list-progress:${service.name}:$session:$anilistId"
 
         fun enqueue(context: Context, anilistId: Int, progress: Int, totalEpisodes: Int?) {
+            AccountService.linked.forEach { service ->
+                val session = service.syncSession() ?: return@forEach
+                enqueueFor(context, anilistId, progress, totalEpisodes, service, session)
+            }
+        }
+
+        private fun enqueueFor(context: Context, anilistId: Int, progress: Int, totalEpisodes: Int?, service: AccountService, session: String) {
             val request = OneTimeWorkRequestBuilder<ListProgressSyncWorker>()
                 .setInputData(
                     workDataOf(
                         KEY_ANILIST_ID to anilistId,
+                        KEY_SERVICE to service.name,
+                        KEY_SESSION to session,
                         KEY_PROGRESS to progress,
                         KEY_TOTAL_EPISODES to (totalEpisodes ?: UNKNOWN_TOTAL),
                     ),
@@ -190,7 +204,7 @@ class ListProgressSyncWorker(
                 .addTag(TAG)
                 .build()
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-                workName(anilistId),
+                workName(anilistId, service, session),
                 ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request,
             )
