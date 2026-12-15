@@ -89,8 +89,8 @@ fun rememberTabSwipeState(): TabSwipeState {
 }
 
 /** NavHost's own default hand-over, kept for every navigation that is not a swipe. */
-val DefaultNavEnter: EnterTransition = fadeIn(tween(700))
-val DefaultNavExit: ExitTransition = fadeOut(tween(700))
+val DefaultNavEnter: EnterTransition = fadeIn(tween(260, easing = FastOutSlowInEasing))
+val DefaultNavExit: ExitTransition = fadeOut(tween(220, easing = FastOutSlowInEasing))
 
 /**
  * Lets a horizontal swipe turn the phone's tab pages, the way Instagram's do.
