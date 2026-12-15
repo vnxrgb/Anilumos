@@ -76,14 +76,17 @@ fun AnimeCard(
     media: Media,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    current: Boolean = false,
 ) {
     val device = LocalAppDeviceProfile.current
     val poster = rememberPosterElements()
     val posterMotion = LocalPosterMotion.current
     val posterBounds = remember(media.id) { arrayOfNulls<Rect>(1) }
     val openPoster: () -> Unit = {
-        posterMotion?.start(media.id, media.coverImage.large ?: media.coverImage.extraLarge, posterBounds[0])
-        onClick()
+        if (!current) {
+            posterMotion?.start(media.id, media.coverImage.large ?: media.coverImage.extraLarge, posterBounds[0])
+            onClick()
+        }
     }
     val context = LocalContext.current
     val coverUrl = media.coverImage.large ?: media.coverImage.extraLarge
@@ -180,6 +183,7 @@ fun AnimeCard(
             if (media.isAdult && poster.shows(PosterElement.ADULT)) {
                 AdultBadge(Modifier.align(Alignment.TopStart).padding(5.dp))
             }
+            if (current) PosterTag("You are here", Modifier.align(Alignment.BottomEnd).padding(5.dp))
             // Only the positive case is shown. Every title in the catalogue has subtitles, so a
             // "SUB" badge would sit on every card and say nothing; a dub is the part a viewer is
             // actually unsure about, and it is unknown far more often than it is absent.
