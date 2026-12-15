@@ -6,6 +6,19 @@ import org.junit.Test
 
 class AllAnimeCurrentRouteGuardTest {
     @Test
+    fun missingBuildMaterialUsesShortCooldown() {
+        var now = 1_000L
+        val guard = AllAnimeCurrentRouteGuard { now }
+        val failure = IllegalStateException("Unable to obtain MKissa build material")
+        assertTrue(guard.isBuildMaterialUnavailable(failure))
+        assertFalse(guard.isDeterministicProtocolFailure(failure))
+        assertTrue(guard.recordFailure(failure))
+        assertFalse(guard.shouldAttempt())
+        now += 60_000L
+        assertTrue(guard.shouldAttempt())
+    }
+
+    @Test
     fun deterministicLaneFailureOpensOnlyUntilCooldownExpires() {
         var now = 1_000L
         val guard = AllAnimeCurrentRouteGuard(cooldownMs = 100L) { now }

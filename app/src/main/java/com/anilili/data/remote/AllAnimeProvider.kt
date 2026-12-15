@@ -315,7 +315,7 @@ internal class AllAnimeProvider(
     ): SourcePayload {
         if (!currentRouteGuard.shouldAttempt()) {
             val suppressed = IllegalStateException(
-                "AllAnime current route temporarily suppressed after a protocol mismatch",
+                "AllAnime current route temporarily suppressed after initialization failure",
             )
             logFailure(
                 "AllAnime ${protocol.version} current route skipped show=$showId audio=$audio episode=$episode" +
@@ -343,7 +343,7 @@ internal class AllAnimeProvider(
         if (currentFailure is AllAnimeCaptchaRequiredException) throw currentFailure
         if (currentRouteGuard.recordFailure(currentFailure)) {
             logFailure(
-                "AllAnime ${protocol.version} current route disabled temporarily after protocol mismatch",
+                "AllAnime ${protocol.version} current route temporarily unavailable; cooldown applied",
                 currentFailure,
             )
         }
@@ -625,7 +625,8 @@ internal class AllAnimeProvider(
                 firstFailure is AllAnimeCaptchaRequiredException ||
                 firstFailure is CurrentRouteRateLimit ||
                 isUpstreamOutage(firstFailure) ||
-                currentRouteGuard.isDeterministicProtocolFailure(firstFailure)
+                currentRouteGuard.isDeterministicProtocolFailure(firstFailure) ||
+                currentRouteGuard.isBuildMaterialUnavailable(firstFailure)
             ) {
                 throw firstFailure
             }

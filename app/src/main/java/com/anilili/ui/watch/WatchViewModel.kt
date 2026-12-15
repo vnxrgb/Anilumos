@@ -2560,6 +2560,10 @@ class WatchViewModel : ViewModel() {
     fun onPlaybackStalled(streamUrl: String, positionMs: Long) {
         val data = (_state.value as? UiState.Success)?.data ?: return
         if (data.isResolving) return
+        if (!playbackEventMatchesStream(data.chosenStream?.url, streamUrl)) {
+            DiagnosticsLog.event("Watch ignored stale playback event provider=${data.provider}")
+            return
+        }
         val streamHost = runCatching { Uri.parse(streamUrl).host }.getOrNull()
         DiagnosticsLog.event(
             "Watch playback stalled provider=${data.provider} episode=${data.current.displayNumber} " +
@@ -2600,6 +2604,10 @@ class WatchViewModel : ViewModel() {
     fun onPlaybackError(failure: AnililiFailure, streamUrl: String, positionMs: Long) {
         val data = (_state.value as? UiState.Success)?.data ?: return
         if (data.isResolving) return
+        if (!playbackEventMatchesStream(data.chosenStream?.url, streamUrl)) {
+            DiagnosticsLog.event("Watch ignored stale playback event provider=${data.provider}")
+            return
+        }
         val streamHost = runCatching { Uri.parse(streamUrl).host }.getOrNull()
         DiagnosticsLog.event(
             "Watch playback error code=${failure.code} provider=${data.provider} " +
@@ -3130,6 +3138,10 @@ internal fun providerStreamOrder(
 }
 
 /** True when this resolution contains another distinct stream worth trying before a new resolve. */
+/** A late callback from an abandoned player must not penalize the current source. */
+internal fun playbackEventMatchesStream(expectedUrl: String?, reportedUrl: String): Boolean =
+    expectedUrl == null || expectedUrl == reportedUrl
+
 internal fun hasProviderStreamFallback(sources: SourcesResult, currentUrl: String): Boolean =
     currentUrl.isNotBlank() && sources.streams.any { it.url != currentUrl }
 

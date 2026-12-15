@@ -21,6 +21,14 @@ import org.junit.Test
 class WatchSourcePolicyTest {
 
     @Test
+    fun `late playback error cannot be attributed to the replacement stream`() {
+        assertTrue(playbackEventMatchesStream("https://example.test/new.m3u8", "https://example.test/new.m3u8"))
+        assertEquals(false, playbackEventMatchesStream("https://example.test/new.m3u8", "https://example.test/old.m3u8"))
+        assertTrue(playbackEventMatchesStream(null, "https://example.test/old.m3u8"))
+    }
+
+
+    @Test
     fun `embed caption list parses the JSON-quoted answer evaluateJavascript returns`() {
         // What MegaPlay's JW Player answered on Frieren, as WebView hands it back: a JSON string.
         val raw = "\"{\\\"current\\\":2,\\\"labels\\\":[\\\"Arabic\\\",\\\"English\\\",\\\"French\\\"]}\""

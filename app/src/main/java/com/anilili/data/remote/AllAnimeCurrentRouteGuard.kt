@@ -24,10 +24,19 @@ internal class AllAnimeCurrentRouteGuard(
 
     @Synchronized
     fun recordFailure(throwable: Throwable): Boolean {
-        if (!isDeterministicProtocolFailure(throwable)) return false
-        blockedUntilMs = nowMs() + cooldownMs
+        val duration = when {
+            isDeterministicProtocolFailure(throwable) -> cooldownMs
+            isBuildMaterialUnavailable(throwable) -> minOf(cooldownMs, BUILD_MATERIAL_COOLDOWN_MS)
+            else -> return false
+        }
+        blockedUntilMs = nowMs() + duration
         return true
     }
+
+    internal fun isBuildMaterialUnavailable(throwable: Throwable): Boolean =
+        generateSequence(throwable) { it.cause }.any {
+            it is IllegalStateException && it.message == "Unable to obtain MKissa build material"
+        }
 
     internal fun isDeterministicProtocolFailure(throwable: Throwable): Boolean {
         val failure = generateSequence(throwable) { it.cause }.toList()
@@ -40,6 +49,7 @@ internal class AllAnimeCurrentRouteGuard(
 
     companion object {
         private const val DEFAULT_COOLDOWN_MS = 30L * 60L * 1_000L
+        private const val BUILD_MATERIAL_COOLDOWN_MS = 60_000L
         private val PROTOCOL_HTTP_CODES = setOf(400, 401, 403, 404, 422)
         private val PROTOCOL_MARKERS = listOf(
             "missing_or_invalid_lane",
