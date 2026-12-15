@@ -1,14 +1,12 @@
 name: Review upstream streaming-provider updates
 
 on:
-  # GitHub only schedules workflows from the repository's default branch.
   schedule:
-    - cron: "17 10 * * 1"
+    - cron: "17 10 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: anilumos-provider-review
@@ -18,19 +16,25 @@ jobs:
   prepare-review:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      candidate: ${{ steps.changes.outputs.candidate }}
     env:
       BASE_BRANCH: main
       SYNC_BRANCH: automation/upstream-provider-sync
       UPSTREAM_REPO: anilifecommunity/android-and-tv
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Check out Anilumos source with history
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ env.BASE_BRANCH }}
+          ref: main
           fetch-depth: 0
-          persist-credentials: true
 
-      - name: Identify upstream provider changes
+      - name: Identify upstream provider changes without overwriting customizations
         id: changes
         shell: bash
         run: |
@@ -46,71 +50,138 @@ jobs:
             echo "::error::No common history with upstream. Manual review is required."
             exit 1
           fi
-          echo "Upstream comparison base: $base"
-          # Watch provider sites, domain/extraction/parsing code, shared provider
-          # registration and related tests. Exclude unrelated branding, app IDs,
-          # player UI, permissions, licenses and build configuration.
-          mapfile -d '' paths < <(git diff --name-only -z "$base" upstream/main --             'app/src/main/java/com/anilili/data/ProviderCatalog.kt'             'app/src/main/java/com/anilili/data/remote/*Provider.kt'             'app/src/main/java/com/anilili/data/remote/*Extractor.kt'             'app/src/main/java/com/anilili/data/remote/*Resolver.kt'             'app/src/main/java/com/anilili/data/remote/*Parsers.kt'             'app/src/main/java/com/anilili/data/remote/*Client.kt'             'app/src/main/java/com/anilili/data/remote/*TokenPool.kt'             'app/src/main/java/com/anilili/ui/*ResolverWebView.kt'             'app/src/test/java/com/anilili/data/*Provider*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Provider*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Extractor*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Parser*Test.kt')
-          if [ "${#paths[@]}" -eq 0 ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No upstream provider changes since shared history." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          : > provider-review.txt
+          mapfile -d '' paths < <(git diff --no-renames --name-only -z "$base" upstream/main --             'app/src/main/java/com/anilili/data/ProviderCatalog.kt'             'app/src/main/java/com/anilili/data/remote/*Provider.kt'             'app/src/main/java/com/anilili/data/remote/*Extractor.kt'             'app/src/main/java/com/anilili/data/remote/*Resolver.kt'             'app/src/main/java/com/anilili/data/remote/*Parsers.kt'             'app/src/main/java/com/anilili/data/remote/*Client.kt'             'app/src/main/java/com/anilili/data/remote/*TokenPool.kt'             'app/src/main/java/com/anilili/ui/*ResolverWebView.kt'             'app/src/test/java/com/anilili/data/*Provider*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Provider*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Extractor*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Parser*Test.kt')
+          : > /tmp/provider-proposed.txt
+          : > /tmp/provider-blocked.txt
           for path in "${paths[@]}"; do
-            # A source removed upstream is proposed for removal, not silently kept.
+            if git diff --quiet "origin/$BASE_BRANCH" upstream/main -- "$path"; then
+              continue
+            fi
+            # Skip all files customized locally since the shared base.
+            if ! git diff --quiet "$base" "origin/$BASE_BRANCH" -- "$path"; then
+              printf '%s\n' "$path" >> /tmp/provider-blocked.txt
+              continue
+            fi
             if git cat-file -e "upstream/main:$path" 2>/dev/null; then
               git restore --source=upstream/main --staged --worktree -- "$path"
             else
               git rm --ignore-unmatch -- "$path"
             fi
-            printf '%s\n' "$path" >> provider-review.txt
+            printf '%s\n' "$path" >> /tmp/provider-proposed.txt
           done
-          if git diff --cached --quiet; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Changed upstream files already match Anilumos." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Anime provider upstream review"
+            echo "Upstream revision: $(git rev-parse upstream/main)"
+            echo "Shared base: $base"
+            echo "Proposed files: $(wc -l < /tmp/provider-proposed.txt)"
+            sed 's/^/- /' /tmp/provider-proposed.txt
+            echo "### Skipped local customizations: manual review required"
+            if [ -s /tmp/provider-blocked.txt ]; then
+              sed 's/^/- /' /tmp/provider-blocked.txt
+            else
+              echo "None."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s /tmp/provider-blocked.txt ]; then
+            echo "::warning::Locally modified provider files were preserved; see the run summary."
+          fi
+          pr_json="$(gh pr list --state open --base "$BASE_BRANCH" --head "$SYNC_BRANCH" --json number,isDraft --jq '.[0] // {}')"
+          number="$(jq -r '.number // empty' <<< "$pr_json")"
+          if [ -n "$number" ] && [ "$(jq -r '.isDraft' <<< "$pr_json")" != true ]; then
+            echo "::warning::Existing PR is ready for review; leaving its branch untouched."
             exit 0
           fi
-          git diff --cached --stat
-          # Keep the summary outside the commit to avoid unnecessary application files.
-          git commit -m "chore(providers): propose upstream streaming-provider changes"
-          git push --force-with-lease origin "$SYNC_BRANCH"
-          echo "changed=true" >> "$GITHUB_OUTPUT"
+          if git diff --cached --quiet; then
+            echo "No safe upstream file changes to propose." >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$number" ]; then
+              echo "::warning::Existing draft may be stale; review or close it manually before merging."
+            fi
+            exit 0
+          fi
+          remote_head="$(git ls-remote --heads origin "refs/heads/$SYNC_BRANCH" | cut -f1)"
+          if [ -n "$remote_head" ]; then
+            git fetch --no-tags origin "$SYNC_BRANCH"
+            if [ "$(git show -s --format=%ae "$remote_head")" != "41898282+github-actions[bot]@users.noreply.github.com" ] || [ "$(git show -s --format=%s "$remote_head")" != "chore(providers): propose upstream streaming-provider changes" ]; then
+              echo "::error::The review branch has non-automation edits; refusing to overwrite."
+              exit 1
+            fi
+          fi
+          tree="$(git write-tree)"
+          if [ -n "$remote_head" ] && [ "$(git rev-parse "$remote_head^{tree}")" = "$tree" ] && [ "$(git rev-parse "$remote_head^")" = "$(git rev-parse "origin/$BASE_BRANCH")" ]; then
+            candidate="$remote_head"
+          else
+            git commit -m "chore(providers): propose upstream streaming-provider changes"
+            candidate="$(git rev-parse HEAD)"
+            git push --force-with-lease="refs/heads/$SYNC_BRANCH:$remote_head" origin "HEAD:refs/heads/$SYNC_BRANCH"
+          fi
           {
-            echo "### Proposed streaming-provider changes"
-            echo "Source: https://github.com/$UPSTREAM_REPO"
-            echo "Target branch: $BASE_BRANCH"
-            echo "Files compared against upstream main since shared Git history:"
-            sed 's/^/- `/; s/$/`/' provider-review.txt
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Create or update draft PR (never auto-merge)
-        if: steps.changes.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          number="$(gh pr list --state open --base "$BASE_BRANCH" --head "$SYNC_BRANCH" --json number --jq '.[0].number // empty')"
-          cat > /tmp/provider-pr.md <<'EOF'
-          ## Upstream streaming-provider review
-
-          This **draft** PR proposes the latest source-provider, extractor, resolver and related test files changed in [AniLife](https://github.com/anilifecommunity/android-and-tv).
-
-          **Do not merge automatically.** Verify each provider's site/domain, permissions and legal status; understand upstream removals; and review all diffs. Some files may depend on other upstream changes not selected by this workflow.
-
-          - Preserve Anilumos app ID `com.anilumos.app`, its branding, splash, player and Liquid Glass UI.
-          - Check provider catalog registration, site availability and parser behavior.
-          - Run Android tests/lint and manually test relevant streaming flows before approving.
-          - Do not replace customized Anilumos logic without a deliberate review.
-
-          A new APK is **not** published by this workflow. A reviewer must approve integration.
-          EOF
+            echo "## Upstream streaming-provider review"
+            echo
+            echo "Candidate: $candidate"
+            echo "Upstream: $(git rev-parse upstream/main)"
+            echo "Compatibility and regression checks: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "### Proposed files"
+            sed 's/^/- /' /tmp/provider-proposed.txt
+            echo
+            echo "### Skipped local customizations (manual review required)"
+            if [ -s /tmp/provider-blocked.txt ]; then
+              sed 's/^/- /' /tmp/provider-blocked.txt
+            else
+              echo "None."
+            fi
+            echo
+            echo "Keep this PR in draft until both mobile and TV unit tests, lint and debug builds pass. Check provider registration, permissions and legal status, and manually validate authorized playback. No automatic merge or APK publication."
+          } > /tmp/provider-pr.md
           if [ -n "$number" ]; then
             gh pr edit "$number" --body-file /tmp/provider-pr.md
-            echo "Updated existing draft PR #$number" >> "$GITHUB_STEP_SUMMARY"
           else
-            gh pr create --draft --base "$BASE_BRANCH" --head "$SYNC_BRANCH"               --title "Review AniLife streaming-provider updates for Anilumos"               --body-file /tmp/provider-pr.md
+            gh pr create --draft --base "$BASE_BRANCH" --head "$SYNC_BRANCH" \
+              --title "Review AniLife streaming-provider updates for Anilumos" --body-file /tmp/provider-pr.md
           fi
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+
+  regression:
+    name: Provider regression (${{ matrix.form }})
+    needs: prepare-review
+    if: needs.prepare-review.outputs.candidate != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        form: [Mobile, Tv]
+    env:
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+      FORM: ${{ matrix.form }}
+    steps:
+      - name: Check out exact proposed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.prepare-review.outputs.candidate }}
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-read-only: true
+      - name: Run unit tests, lint and debug compile
+        run: ./gradlew ":app:test${FORM}DebugUnitTest" ":app:lint${FORM}Debug" ":app:assemble${FORM}Debug" --max-workers=2 --no-configuration-cache --console=plain
+      - name: Upload regression reports (not APKs)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: anime-provider-regression-${{ matrix.form }}
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 7
