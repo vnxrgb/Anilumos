@@ -2,6 +2,7 @@ package com.anilili.ui.components
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -143,4 +144,38 @@ internal fun Modifier.posterMotionDestination(id: Int): Modifier {
     val motion = LocalPosterMotion.current ?: return this
     return onGloballyPositioned { motion.arrive(id, it.boundsInWindow()) }
         .graphicsLayer { alpha = if (motion.flight?.id == id && motion.overlayReady) 0f else 1f }
+}
+
+/** Keep the regular artwork visible until its HD replacement is decoded.
+ * Both layers use the destination's own crop and mask; there is no moving bitmap overlay.
+ */
+@Composable
+internal fun HeroArtworkHandoff(
+    fallback: String?,
+    enhanced: String?,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center,
+) {
+    val motion = rememberLumosMotionEnabled() && !LocalAppDeviceProfile.current.useLowCostTvEffects
+    val upgrade = enhanced?.takeIf { it != fallback }
+    if (fallback == null || upgrade == null) {
+        AsyncImage(model = fallback ?: upgrade, contentDescription = null,
+            modifier = modifier, contentScale = ContentScale.Crop, alignment = alignment)
+        return
+    }
+    var ready by remember(fallback, upgrade) { mutableStateOf(false) }
+    val blend by animateFloatAsState(
+        targetValue = if (ready) 1f else 0f,
+        animationSpec = tween(if (motion) 240 else 0, easing = FastOutSlowInEasing),
+        label = "heroArtworkHandoff",
+    )
+    Box(modifier) {
+        AsyncImage(model = fallback, contentDescription = null,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (blend >= 1f) 0f else 1f },
+            contentScale = ContentScale.Crop, alignment = alignment)
+        AsyncImage(model = upgrade, contentDescription = null,
+            onSuccess = { ready = true }, onError = { ready = false },
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (ready) blend else 0f },
+            contentScale = ContentScale.Crop, alignment = alignment)
+    }
 }
