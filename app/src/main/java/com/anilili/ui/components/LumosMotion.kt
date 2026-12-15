@@ -145,11 +145,18 @@ internal fun LumosIgnitionMark(progress: State<Float>, modifier: Modifier = Modi
  * The frame clock and coroutine are cancelled with the loading composition.
  */
 @Composable
-fun LumosOrbitIndicator(modifier: Modifier = Modifier, tileSize: Dp = 88.dp) {
+fun LumosOrbitIndicator(modifier: Modifier = Modifier, tileSize: Dp = 88.dp, loading: Boolean = true) {
     val enabled = rememberLumosMotionEnabled()
     val emerge = remember { Animatable(0f) }
     val turn = remember { Animatable(0f) }
-    LaunchedEffect(enabled) {
+    val returning = remember { Animatable(0f) }
+    LaunchedEffect(enabled, loading) {
+        if (!loading) {
+            if (enabled) returning.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
+            else returning.snapTo(1f)
+            return@LaunchedEffect
+        }
+        returning.snapTo(0f)
         emerge.snapTo(0f)
         turn.snapTo(0f)
         if (!enabled) return@LaunchedEffect
@@ -170,22 +177,24 @@ fun LumosOrbitIndicator(modifier: Modifier = Modifier, tileSize: Dp = 88.dp) {
     Canvas(modifier.size(tileSize * 1.8f).semantics { contentDescription = "Loading" }) {
         val e = emerge.value
         val t = turn.value
+        val r = returning.value
         normalized {
             brandTile()
             brandTrace(1f)
-            if (e >= 1f) {
+            if (e >= 1f && r < 1f) {
                 // Short continuous trail, not a second yellow dot.
                 val angle = 90f + 360f * t
                 for (i in 0 until 8) {
                     drawArc(
-                        color = Purple.copy(alpha = .05f + .045f * i),
+                        color = Purple.copy(alpha = (.05f + .045f * i) * (1f - r)),
                         startAngle = angle - 96f + i * 12f, sweepAngle = 12.5f, useCenter = false,
                         topLeft = Offset(18f, 18f), size = Size(144f, 144f),
                         style = Stroke(1.2f + .12f * i, cap = StrokeCap.Round),
                     )
                 }
             }
-            goldenDot(lumosOrbitPosition(e, t), glow = if (e >= 1f) 1f else e)
+            val orbit = lumosOrbitPosition(e, t)
+            goldenDot(orbit + (RestDot - orbit) * r, glow = (if (e >= 1f) 1f else e) * (1f - r))
         }
     }
 }
