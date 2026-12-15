@@ -494,7 +494,6 @@ class AnivexaClient(
         .readTimeout(PROVIDER_HTTP_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .callTimeout(PROVIDER_HTTP_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
-    private val authorizedApi = AuthorizedAnivexaApi(json)
     private val catalogGate = Semaphore(
         (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager).let { manager ->
             providerCatalogParallelism(
@@ -616,6 +615,7 @@ class AnivexaClient(
     private val kartoonsTokenPool = KartoonsTokenPool(providerClient, json, drainScope)
     private val kartoons = KartoonsProvider(providerClient, json, kartoonsTokenPool)
     private val animeHeaven = AnimeHeavenProvider(providerClient)
+    private val additionalNative = AdditionalNativeProviders(client, json)
     private val aniChan = AniChanProvider(providerClient, json)
     private val zoko = ZokoProvider(providerClient, json)
     private val aniPm = AniPmProvider(providerClient, json)
@@ -987,7 +987,9 @@ class AnivexaClient(
         seedMedia?.let { mediaCache[request.anilistId] = it }
         val media = media(request.anilistId)
         return when (request.provider) {
-            in AuthorizedAnivexaApi.enabledProviders -> authorizedApi.sources(request.provider, media.id, request.audio, request.episode)
+            "animedunya", "animenosub", "pahenime" -> runInterruptible(Dispatchers.IO) {
+                additionalNative.sources(request.provider, media, request.audio, request.episode)
+            }
             "animepahe" -> pahe.sources(media, request.audio, request.episode)
             "anidbapp" -> withAniDbPostId(media) {
                 runInterruptible(Dispatchers.IO) { aniDbApp.sources(media, request.audio, request.episode) }
@@ -1284,7 +1286,9 @@ class AnivexaClient(
 
 
     private suspend fun providerAvailability(provider: String, media: Media, count: Int): EpisodeAvailability = when (provider) {
-        in AuthorizedAnivexaApi.enabledProviders -> authorizedApi.availability(provider, media.id)
+        "animedunya", "animenosub", "pahenime" -> runInterruptible(Dispatchers.IO) {
+            additionalNative.availability(provider, media)
+        }
         "animepahe" -> pahe.episodeAvailability(media)
         "anidbapp" -> withAniDbPostId(media) {
             runInterruptible(Dispatchers.IO) { aniDbApp.episodeAvailability(media, count) }
