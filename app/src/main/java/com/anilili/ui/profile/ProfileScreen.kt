@@ -2306,6 +2306,8 @@ private fun SavedAnimeCard(
     val poster = rememberPosterElements()
     val scope = rememberCoroutineScope()
     val service = AccountService.active
+    val linkedServices = AccountService.linked
+    val destinationLabel = linkedServices.joinToString(" & ") { it.label }
     var actionsVisible by remember { mutableStateOf(false) }
     var confirmingDelete by remember(entry.id) { mutableStateOf(false) }
     var deleting by remember(entry.id) { mutableStateOf(false) }
@@ -2325,10 +2327,10 @@ private fun SavedAnimeCard(
     }
     if (confirmingDelete && service != null) {
         MidnightConfirmDialog(
-            kicker = "Remove from ${service.label}",
-            title = "Delete this from your list?",
-            body = "${entry.title} comes off your ${service.label} list completely — its status, " +
-                "episode count and score with it, and there is no undo on either service. It " +
+            kicker = "Remove from $destinationLabel",
+            title = if (linkedServices.size > 1) "Delete this from both lists?" else "Delete this from your list?",
+            body = "${entry.title} comes off $destinationLabel completely — its status, " +
+                "episode count and score with it, and there is no undo. It " +
                 "leaves this device's watchlist and Continue Watching too. Downloaded episodes stay.",
             confirmText = "Delete",
             confirmEnabled = !deleting,
@@ -2350,7 +2352,7 @@ private fun SavedAnimeCard(
                                 // be a toast.
                                 val failure = error.toFailure(
                                     AnililiError.ACCOUNT_LIST_ENTRY_DELETE_FAILED,
-                                    service.label,
+                                    (error as? com.anilili.data.MiruroRepository.LinkedListUpdateException)?.failedServices?.joinToString(" & ") ?: destinationLabel,
                                     attributes = mapOf(
                                         "from" to "my_library_card",
                                         "service" to service.name,
