@@ -321,6 +321,30 @@ class DiscordPresencePayloadTest {
      * card, and republishing it would burn the gateway's five-per-twenty-seconds budget to no end.
      */
     @Test
+    fun `manga activity shows title chapter and page without video timestamps`() {
+        val reading = watching(seriesTitle = "Lookism", episodeNumber = "25", positionMs = 5000).copy(
+            readingSession = "reader", readingPage = 4, readingPageCount = 20,
+        )
+        val activity = payload(reading, largeImage = "mp:external/abc/def.png").activity()
+        assertEquals(DiscordActivityType.PLAYING, activity.getInt("type"))
+        assertEquals("Anilili", activity.getString("name"))
+        assertEquals("Reading Lookism", activity.getString("details"))
+        assertEquals("Chapter 25 · Page 4/20", activity.getString("state"))
+        assertEquals("mp:external/abc/def.png", activity.getJSONObject("assets").getString("large_image"))
+        assertFalse(activity.has("timestamps"))
+        assertTrue(reading.cardIdentity != reading.copy(readingPage = 5).cardIdentity)
+        assertTrue(reading.cardIdentity != reading.copy(readingSession = "other").cardIdentity)
+    }
+
+    @Test
+    fun `unnumbered chapter and unknown page total remain readable`() {
+        val reading = watching(episodeNumber = null, episodeTitle = "Prologue").copy(
+            readingSession = "reader", readingPage = 3, readingPageCount = null,
+        )
+        assertEquals("Prologue · Page 3", readingStateLine(reading))
+    }
+
+    @Test
     fun `the card identity ignores the clock`() {
         assertEquals(
             watching(positionMs = 0).cardIdentity,
