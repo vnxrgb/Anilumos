@@ -1,11 +1,24 @@
 package com.anilili.data.remote
 
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FlixcloudBridgeTest {
+
+    @Test fun `probe preserves provider URL and query byte for byte`() {
+        val signed = "https://example.test/player/fixture?sig=a%2Fb%3D&lang=sub&x=1&x=2"
+        assertEquals(signed, flixcloudProbeTarget(signed))
+        val plain = "https://example.test/player/fixture"
+        assertEquals(plain, flixcloudProbeTarget(plain))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `probe rejects insecure player URL`() {
+        flixcloudProbeTarget("http://example.test/player/fixture")
+    }
 
     @Test fun `timed out probe is unavailable and has no stream`() {
         val result = FlixcloudProbeResult.timeout()

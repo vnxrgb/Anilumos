@@ -19,6 +19,7 @@ import androidx.webkit.WebViewFeature
 import com.anilili.util.webViewRefererHeaders
 import com.anilili.data.AppGraph
 import com.anilili.diagnostics.DiagnosticsLog
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
@@ -165,13 +166,16 @@ object FlixcloudBridge {
         // sticks give up sooner and fall back to the embed rather than keep a second player
         // parked alongside playback.
         timeoutMs: Long = if (AppGraph.isTv) 5_000 else 12_000,
-    ): FlixcloudResolvedStream? = probe(embedUrl, referer, timeoutMs).stream
+    ): FlixcloudResolvedStream? = probe(captureUrl(embedUrl), referer, timeoutMs).stream
 
     internal suspend fun probe(
         embedUrl: String,
         referer: String?,
         timeoutMs: Long = if (AppGraph.isTv) 5_000 else 12_000,
     ): FlixcloudProbeResult {
+        // Treat the provider-supplied player URL as opaque: its query may be signed.
+        // Do not append legacy player options to URLs supplied to the newer probe path.
+        val target = flixcloudProbeTarget(embedUrl)
         val lease = demand.acquire()
         try {
             return mutex.withLock {
@@ -179,7 +183,6 @@ object FlixcloudBridge {
                 val deferred = CompletableDeferred<FlixcloudProbeResult>()
                 pending[id] = deferred
                 activeId = id
-                val target = captureUrl(embedUrl)
                 activeTarget = target
                 DiagnosticsLog.event("$TAG player URL changed=${target != embedUrl}")
                 try {
@@ -372,6 +375,15 @@ object FlixcloudBridge {
 }
 
 data class FlixcloudResolvedStream(val url: String, val playlistKey: String?)
+
+/** Validate transport without rebuilding, decoding or reordering the supplied URL. */
+internal fun flixcloudProbeTarget(providerUrl: String): String {
+    val uri = URI(providerUrl)
+    require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.rawUserInfo == null) {
+        "Expected an HTTPS player URL"
+    }
+    return providerUrl
+}
 
 internal data class FlixcloudProbeResult(
     val stream: FlixcloudResolvedStream? = null,
