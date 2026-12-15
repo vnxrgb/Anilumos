@@ -55,7 +55,7 @@ class ListProgressSyncWorker(
         val session = inputData.getString(KEY_SESSION)
         if (service == null || session == null || service.syncSession() != session) {
             DiagnosticsLog.event(
-                "List progress work abandoned id=$anilistId episode=$progress: signed out",
+                "List progress work abandoned service=${service?.label ?: "unknown"} id=$anilistId episode=$progress: missing or changed login session",
             )
             return Result.success()
         }
@@ -234,7 +234,7 @@ class ListProgressSyncWorker(
                 request,
             )
             DiagnosticsLog.event(
-                "List progress queued id=$anilistId episode=$progress total=${totalEpisodes ?: "unknown"}",
+                "${service.label} list progress queued id=$anilistId episode=$progress total=${totalEpisodes ?: "unknown"}",
             )
         }
 
