@@ -1998,35 +1998,40 @@ private fun AppNavHost(
     val context = LocalContext.current
     val fullMotion = !LocalAppDeviceProfile.current.isTv && com.anilili.ui.components.rememberLumosMotionEnabled()
     com.anilili.ui.components.PosterMotionHost(modifier = modifier) {
-    val artworkMotion = com.anilili.ui.components.LocalPosterMotion.current
-    val motionEntry by nav.currentBackStackEntryAsState()
-    LaunchedEffect(motionEntry?.id, artworkMotion) {
-        val route = motionEntry?.destination?.route
-        artworkMotion?.routeChanged(route == Routes.HOME,
-            motionEntry?.arguments?.getInt(Routes.Arg.ID)?.takeIf { route == Routes.DETAIL_DESTINATION })
-    }
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
         modifier = Modifier.fillMaxSize(),
         enterTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
-            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavEnter else DefaultNavEnter
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavEnter
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavEnter else DefaultNavEnter
             tabSwipe?.enter(fallback) ?: fallback
         },
         exitTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
-            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavExit else DefaultNavExit
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavExit
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavExit else DefaultNavExit
             tabSwipe?.exit(fallback) ?: fallback
         },
         popEnterTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
-            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavEnter else DefaultNavEnter
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackEnter
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavEnter else DefaultNavEnter
             tabSwipe?.enter(fallback) ?: fallback
         },
         popExitTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
-            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavExit else DefaultNavExit
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackExit
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavExit else DefaultNavExit
             tabSwipe?.exit(fallback) ?: fallback
         },
     ) {
