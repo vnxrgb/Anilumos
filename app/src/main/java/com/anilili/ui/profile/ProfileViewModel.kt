@@ -175,6 +175,8 @@ class ProfileViewModel : ViewModel() {
 
     fun disconnect(service: AccountService) {
         val primary = AccountService.active
+        loadJob?.cancel()
+        loadJob = null
         if (service == AccountService.ANILIST) AuthManager.logout() else MalAuthManager.logout()
         if (primary != AccountService.active) LibraryStore.clearRemoteLibrary()
         loadIfLoggedIn(refresh = true)
