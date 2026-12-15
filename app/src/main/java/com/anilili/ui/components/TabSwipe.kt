@@ -9,6 +9,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -91,6 +93,18 @@ fun rememberTabSwipeState(): TabSwipeState {
 /** NavHost's own default hand-over, kept for every navigation that is not a swipe. */
 val DefaultNavEnter: EnterTransition = fadeIn(tween(260, easing = FastOutSlowInEasing))
 val DefaultNavExit: ExitTransition = fadeOut(tween(220, easing = FastOutSlowInEasing))
+
+// Directional motion for normal pushes and pops; gestures keep their own full-width handoff.
+val ForwardNavEnter = fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 18 } +
+    scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f)
+val ForwardNavExit = fadeOut(tween(220, easing = FastOutSlowInEasing)) +
+    slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -it / 25 }
+val BackNavEnter = fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+    slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 25 }
+val BackNavExit = fadeOut(tween(240, easing = FastOutSlowInEasing)) +
+    slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 18 } +
+    scaleOut(tween(320, easing = FastOutSlowInEasing), targetScale = .985f)
 
 /**
  * Lets a horizontal swipe turn the phone's tab pages, the way Instagram's do.
