@@ -215,7 +215,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
     fun close() { focus.clearFocus(); if (!library && draft.hasContent()) edit(draft); if (saved) { open = false; onClosed?.invoke() } }
     LaunchedEffect(visible) { if (!visible) { open = false; dragging = false; shareOpen = false; deleteIds = emptySet(); renameOpen = false } }
     BackHandler(visible && open) { if (selecting) { selecting = false; selection = emptySet() } else close() }
-    val expansion by animateFloatAsState(if (open && visible) 1f else 0f, spring(dampingRatio = .86f, stiffness = 370f), label = "journal expansion")
+    val expansion by animateFloatAsState(if (open && visible) 1f else 0f, spring(dampingRatio = 1f, stiffness = 400f), label = "journal expansion")
     if (!visible) return
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
     Box(Modifier.fillMaxSize().zIndex(20f)) {
@@ -229,8 +229,8 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
         val density = LocalDensity.current
         val maxX = with(density) { (maxWidth - 58.dp).toPx().coerceAtLeast(1f) }
         val maxY = with(density) { (maxHeight - 58.dp).toPx().coerceAtLeast(1f) }
-        val animatedX by animateFloatAsState(fx, spring(dampingRatio = .85f, stiffness = 450f), label = "journal dock")
-        val dockProgress by animateFloatAsState(if (minimized) 1f else 0f, spring(dampingRatio = .86f, stiffness = 390f), label = "journal minimize")
+        val animatedX by animateFloatAsState(fx, spring(dampingRatio = .95f, stiffness = 450f), label = "journal dock")
+        val dockProgress by animateFloatAsState(if (minimized) 1f else 0f, spring(dampingRatio = 1f, stiffness = 420f), label = "journal minimize")
         val dockT = dockProgress.coerceIn(0f, 1f)
         val readerDock = anime.readerBottomSpace != null
         val dockWidth = (54f - (if (readerDock) 2f else 10f) * dockT).dp
