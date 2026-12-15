@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Mobile stable release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Mobile%20Stable"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/v1.0.0-beta"><img alt="TV beta v1.0.0" src="https://img.shields.io/badge/TV%20Beta-v1.0.0-8B5CF6?style=for-the-badge"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/1.0.0"><img alt="TV stable v1.0.0" src="https://img.shields.io/badge/TV%20Stable-v1.0.0-8B5CF6?style=for-the-badge"></a>
   <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&label=Downloads"></a>
   <a href="https://github.com/vnxrgb/Anilumos/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vnxrgb/Anilumos?style=for-the-badge"></a>
 </p>
@@ -25,8 +25,8 @@
 
 | Edition | Version | Minimum requirements |
 | --- | --- | --- |
-| **Mobile & tablet** | Stable v2.3.0 | Android 8.0+ |
-| **Android TV & Fire TV** | v1.0.0-beta | Android 6.0+ (API 23), ARM |
+| **Mobile & tablet** | Stable v2.4.0 | Android 8.0+ |
+| **Android TV & Fire TV** | Stable v1.0.0 | Android 6.0+ (API 23), ARM |
 
 The TV minimum is a build requirement, not a guarantee of compatibility with every older TV model. See the [platform compatibility guide](docs/development/COMPATIBILITY.md) for details.
 

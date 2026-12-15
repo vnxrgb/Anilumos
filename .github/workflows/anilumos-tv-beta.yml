@@ -1,4 +1,4 @@
-name: Publish AniLumos TV signed beta
+name: Publish AniLumos TV signed stable
 
 on:
   push:
@@ -18,7 +18,7 @@ env:
 
 jobs:
   publish:
-    name: Verify, sign and publish universal TV beta APK
+    name: Verify, sign and publish universal TV stable APK
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     environment: release
@@ -50,10 +50,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'val tvVersionCode = 23' app/build.gradle.kts
-          grep -Fq 'val tvVersionName = "1.0.0-beta"' app/build.gradle.kts
-          if gh release view "v1.0.0-beta" >/dev/null 2>&1; then
-            echo "::error::Release v1.0.0-beta already exists; refusing overwrite."
+          grep -Fq 'val tvVersionCode = 25' app/build.gradle.kts
+          grep -Fq 'val tvVersionName = "1.0.0"' app/build.gradle.kts
+          if gh release view "1.0.0" >/dev/null 2>&1; then
+            echo "::error::Release 1.0.0 already exists; refusing overwrite."
             exit 1
           fi
 
@@ -163,8 +163,8 @@ jobs:
           test "${fingerprint,,}" = "${ANDROID_SIGNING_CERT_SHA256,,}"
           package_line="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" | head -n 1)"
           [[ "$package_line" == *"name='com.anilumos.app'"* ]]
-          [[ "$package_line" == *"versionName='1.0.0-beta'"* ]]
-          [[ "$package_line" == *"versionCode='23'"* ]]
+          [[ "$package_line" == *"versionName='1.0.0'"* ]]
+          [[ "$package_line" == *"versionCode='25'"* ]]
           badging="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk")"
           grep -Fq "uses-feature-not-required: name='android.hardware.touchscreen'" <<< "$badging"
           grep -Eq "^application:.*banner='" <<< "$badging"
@@ -173,7 +173,7 @@ jobs:
           cp "$apk" dist/Anilumos_tv.apk
           printf '%s\n' "$fingerprint" > dist/SIGNING-CERTIFICATE-SHA256.txt
           (cd dist && sha256sum Anilumos_tv.apk SIGNING-CERTIFICATE-SHA256.txt > SHA256SUMS)
-          printf '%s\n' "AniLumos TV 1.0.0-beta release: main commit $GITHUB_SHA" > dist/BUILD-REVISION.txt
+          printf '%s\n' "AniLumos TV 1.0.0 release: main commit $GITHUB_SHA" > dist/BUILD-REVISION.txt
 
       - name: Verify release checksum manifest
         shell: bash
@@ -181,25 +181,19 @@ jobs:
           set -euo pipefail
           (cd dist && sha256sum --check --ignore-missing SHA256SUMS)
 
-      - name: Publish TV-only GitHub prerelease
+      - name: Publish TV-only stable GitHub release
         shell: bash
         run: |
           set -euo pipefail
           cat > release-notes.txt <<'EOF'
-          ## AniLumos TV — first public beta
-
-          - Android TV and Fire TV support.
-          - Redesigned cinematic interface and remote navigation.
-          - Light, Dark and AMOLED themes.
-          - Ambient Cinema, QR sign-in and playback improvements.
-          - Hold Up on Home to return to the top.
-
-          TV only. Mobile v2.3.0 remains unchanged.
-          Existing signed TV preview users: install this APK manually over the preview once (build 23).
-          Future TV beta updates: Settings → Receive beta updates → Check for updates.
-
+          ## What's New
+          
+          - Added dual AniList and MyAnimeList tracking.
+          - Improved Discord Rich Presence and account integration.
+          - UI animations, bug fixes and stability improvements.
+          
           Based on AniLife. Uses code from Morphe. See LICENSE and notices.
           EOF
-          gh release create "v1.0.0-beta" dist/Anilumos_tv.apk \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AniLumos TV v1.0.0-beta" --notes-file release-notes.txt --prerelease --latest=false
-          echo "TV beta APK: https://github.com/$GITHUB_REPOSITORY/releases/download/v1.0.0-beta/Anilumos_tv.apk" >> "$GITHUB_STEP_SUMMARY"
+          gh release create "1.0.0" dist/Anilumos_tv.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AniLumos TV v1.0.0" --notes-file release-notes.txt --latest=false
+          echo "TV stable APK: https://github.com/$GITHUB_REPOSITORY/releases/download/1.0.0/Anilumos_tv.apk" >> "$GITHUB_STEP_SUMMARY"
