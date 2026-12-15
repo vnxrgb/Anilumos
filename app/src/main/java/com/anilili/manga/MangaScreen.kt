@@ -1233,6 +1233,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     var brightness by rememberSaveable { mutableFloatStateOf(prefs.getFloat("brightness", -1f)) }
     var ambientStrength by rememberSaveable { mutableFloatStateOf(prefs.getFloat("ambient_strength", .55f).coerceIn(.15f, .85f)) }
     var pageMenu by remember { mutableStateOf(false) }
+    var translatingPage by remember(chapter.id) { mutableStateOf<MangaPage?>(null) }
+    val translationAvailable = remember(context) { com.anilili.data.translation.DeviceTranslation.available(context) }
     val options = remember(prefs) { ReaderPreferences(prefs) }
     LaunchedEffect(options) { snapshotFlow { options.snapshot() }.collect { options.save() } }
     var bookmarked by remember(title.id, chapter.id) { mutableStateOf(store.isChapterBookmarked(title, chapter.id)) }
@@ -1322,6 +1324,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             }
         }
     }
+    translatingPage?.let { target -> MangaPageTranslationDialog(target, onDismiss = { translatingPage = null }) }
     if (chapterMenu) MangaChapterPicker(chapters, chapter, store, title, onDismiss = { chapterMenu = false }, onSelect = { chapterMenu = false; onChapter(it) })
     if (modeMenu) MangaReaderSettings(mode, background, ambient, fullscreen, magnify, awake, brightness, ambientStrength, options,
         onMode = { mode = it; magnify = false }, onBackground = { background = it }, onAmbient = { ambient = it },
@@ -1550,7 +1553,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))
                             val showBookmark = options.pageBookmarkShortcut || options.bookmarkShortcut
-                            val buttonCount = 4 + (if (options.chapterShortcut) 1 else 0) + (if (showBookmark) 1 else 0) + (if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) 1 else 0) + (if (finishAvailable) 1 else 0)
+                            val buttonCount = 4 + (if (translationAvailable) 1 else 0) + (if (options.chapterShortcut) 1 else 0) + (if (showBookmark) 1 else 0) + (if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) 1 else 0) + (if (finishAvailable) 1 else 0)
                             val needsScroll = maxWidth < (buttonCount * 48).dp
                             Row(Modifier.fillMaxWidth().then(if (needsScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
                                 horizontalArrangement = if (needsScroll) Arrangement.spacedBy(4.dp) else Arrangement.SpaceEvenly,
@@ -1558,6 +1561,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                                 ReaderGlassButton(Icons.Default.SkipPrevious, "Previous chapter", ink, enabled = previousChapter != null) { previousChapter?.invoke() }
                                 if (options.chapterShortcut) ReaderGlassButton(Icons.Default.List, "Chapters", ink) { chapterMenu = true }
                                 ReaderGlassButton(Icons.Default.Tune, "Reader settings", ink) { modeMenu = true }
+                                if (translationAvailable) ReaderGlassButton(Icons.Default.Translate, "Translate current page", ink) { translatingPage = pages.getOrNull(position) }
                                 if (showBookmark) {
                                     ReaderGlassButton(if (bookmarked || position in pageBookmarks) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                         "Bookmarks", ink, active = bookmarked || position in pageBookmarks) { bookmarkActions = true }

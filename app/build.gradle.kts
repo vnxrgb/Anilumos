@@ -360,6 +360,13 @@ dependencies {
     // scoping it here is what actually makes the TV build smaller, not just tidier.
     "mobileImplementation"(libs.androidx.media3.cast)
     "mobileImplementation"(project(":manga-engine"))
+    // On-device translation and OCR are handheld-only; TV must not package ML Kit.
+    "mobileImplementation"("com.google.mlkit:translate:17.0.3")
+    "mobileImplementation"("com.google.mlkit:text-recognition:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-japanese:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-chinese:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-korean:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-devanagari:16.0.1")
     // Shared reader composables compile for both form factors; TV never enters manga mode.
     implementation("me.saket.telephoto:zoomable-image-coil:0.16.0")
     implementation(libs.androidx.media3.transformer)

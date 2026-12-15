@@ -121,6 +121,36 @@ internal suspend fun buildSignsMerge(context: Context, pairing: SignsPairing): S
     )
 }
 
+
+/** Timing-preserving SRT/WebVTT translation. The original track is never modified. */
+internal suspend fun translateSubtitleText(content: String, translate: suspend (List<String>) -> List<String>): String {
+    require(content.length <= MAX_SUBTITLE_BYTES)
+    val source = parseSubtitleDocument(content) as? TextCueDocument ?: error("Only SRT and WebVTT can be translated")
+    require(source.cues.isNotEmpty() && source.cues.size <= 20_000 && source.cues.all { it.startMs >= 0 && it.endMs >= it.startMs })
+    val plain = source.cues.map { decodeEntities(it.text.replace(Regex("<[^>]*>"), "")).trim() }
+    val unique = plain.filter(String::isNotBlank).distinct()
+    com.anilili.data.translation.validateTranslationInput(unique)
+    require(unique.isNotEmpty())
+    val output = translate(unique)
+    require(output.size == unique.size)
+    val map = unique.zip(output).associate { (original, translated) ->
+        require(translated.length in 1..32_768 && "-->" !in translated &&
+            translated.none { it.code < 32 && it !in listOf('\n', '\r', '\t') })
+        val safe = translated.replace("\r\n", "\n").replace('\r', '\n').lineSequence()
+            .filter(String::isNotBlank).joinToString("\n").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        require(safe.isNotBlank())
+        original to safe
+    }
+    var outputSize = 0L
+    val cues = source.cues.mapIndexed { index, cue ->
+        val text = map[plain[index]] ?: cue.text
+        outputSize += text.length + 80L
+        require(outputSize <= MAX_SUBTITLE_BYTES)
+        cue.copy(text = text)
+    }
+    return writeSubRip(cues).also { require(it.toByteArray(Charsets.UTF_8).size <= MAX_SUBTITLE_BYTES) }
+}
+
 /** A merged subtitle file and the format it came out in. */
 internal data class MergedSubtitle(val text: String, val mimeType: String)
 

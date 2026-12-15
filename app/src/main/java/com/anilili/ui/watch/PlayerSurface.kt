@@ -356,6 +356,8 @@ fun PlayerSurface(
     }
     var selectedAttachedSubtitleUrl by remember(animeId, episode) { mutableStateOf<String?>(null) }
     var openSubtitlesVisible by remember(animeId, episode) { mutableStateOf(false) }
+    var translationVisible by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
+    val translationAvailable = remember(context) { com.anilili.data.translation.DeviceTranslation.available(context) }
     var sourcesPanelExpanded by remember(animeId, episode) { mutableStateOf(false) }
     val allSubtitles = remember(subtitles, attachedSubtitles) {
         (subtitles + attachedSubtitles).distinctBy(SubtitleItem::url)
@@ -2076,7 +2078,16 @@ fun PlayerSurface(
                 it.resizeMode = playerResizeMode(contentScale)
                 it.applyContentAspectRatio(contentAspectRatio)
                 if (device.isTv) it.clearFocus()
-                val controlsVisible = if (device.isTv) tvControlsVisible else phoneControlsVisible
+                if (translationVisible) {
+            SubtitleTranslationDialog(allSubtitles, onAttach = attachSubtitle, onClose = { translationVisible = false })
+        }
+        val controlsVisible = if (device.isTv) tvControlsVisible else phoneControlsVisible
+        val translatedSelected = remember(controller, tracksRevision) {
+            controller?.selectedTextLabel()?.startsWith("Google Translate · ") == true
+        }
+        if (translatedSelected && !translationVisible && !inPictureInPicture) {
+            com.anilili.ui.components.TranslationAttribution(Modifier.align(Alignment.TopCenter).padding(top = if (controlsVisible) 58.dp else 4.dp))
+        }
                 it.applyCaptionStyle(captionStyle, controlsVisible, device.isTv)
                 it.bindUnifiedSettingsButton { settingsExpanded = true }
                 DiagnosticsLog.event(
@@ -2758,6 +2769,9 @@ fun PlayerSurface(
                     captionsExpanded = false
                     openSubtitlesVisible = true
                 },
+                onTranslateSubtitles = if (translationAvailable && animeId > 0 && allSubtitles.any(::canTranslateSubtitle)) {
+                    { captionsExpanded = false; translationVisible = true }
+                } else null,
             )
         }
 
@@ -2908,7 +2922,7 @@ fun PlayerSurface(
         // stands down for the subtitle browser for the same reason; the skip action stands down for
         // all of them, since none of the picture it acts on is visible behind a panel anyway.
         val panelOwnsScreen = settingsExpanded || captionsExpanded || captionAppearanceVisible ||
-            openSubtitlesVisible || episodeDrawerExpanded
+            openSubtitlesVisible || translationVisible || episodeDrawerExpanded
         // The clock, the skip action and the next-episode card below all stand down for the
         // mini-player too; there is no screen in there for them to own.
         val overlaysHidden = panelOwnsScreen || inPictureInPicture
