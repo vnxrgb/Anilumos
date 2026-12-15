@@ -36,6 +36,12 @@ class HiyoriClientTest {
         assertTrue(runCatching { hiyoriSources(root,"kiwi",SourceVariant.HARD_SUB) }.isFailure)
     }
 
+    @Test fun independentBackendRejectsCrossTitleAndAudioIds() {
+        assertTrue(hiyoriPath("watch/kiwi/42/sub/fixture-1","kiwi",42,"sub"))
+        assertFalse(hiyoriPath("watch/kiwi/42/sub/fixture-1","kiwi",43,"sub"))
+        assertFalse(hiyoriPath("watch/kiwi/42/sub/fixture-1","kiwi",42,"dub"))
+    }
+
     @Test fun noFallbackForAccessRefusalOrRateLimit() {
         assertTrue(hiyoriTemporaryFailure(SocketTimeoutException()))
         assertTrue(hiyoriTemporaryFailure(MiruroCatalogApi.ApiRefusal(503,"fixture")))

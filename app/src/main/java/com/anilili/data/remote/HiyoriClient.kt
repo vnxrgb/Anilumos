@@ -26,7 +26,7 @@ class HiyoriClient(
         .followRedirects(false)
         .retryOnConnectionFailure(false)
         .build()
-    private var cached: Pair<Int, Pair<Long, EpisodesResult>>? = null
+    @Volatile private var cached: Pair<Int, Pair<Long, EpisodesResult>>? = null
 
     private suspend fun read(path: String): JsonObject = runInterruptible(Dispatchers.IO) {
         val req = Request.Builder().url("https://api.hiyori.tv/$path")
@@ -55,7 +55,9 @@ class HiyoriClient(
             ?: throw IOException("Invalid secondary episode ID")
         val audio = variant.category.api
         if (!hiyoriPath(path, provider, anilistId, audio)) throw IOException("Secondary episode identity mismatch")
-        return hiyoriSources(read(path), provider, variant)
+        return hiyoriSources(read(path), provider, variant).also {
+            DiagnosticsLog.event("Secondary source resolved provider=$provider id=$anilistId streams=" + it.streams.size + " subtitles=" + it.subtitles.size)
+        }
     }
 
     companion object {

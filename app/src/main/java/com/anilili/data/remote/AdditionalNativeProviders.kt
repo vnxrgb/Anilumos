@@ -136,7 +136,7 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
             val series = candidates.single()
             val page = read(series)
             val listed = spanishEpisodeLinks(page, series, provider, json).toMutableMap()
-            if (provider == "jkanime" && listed.isEmpty()) {
+            if (provider == "jkanime") {
                 val prefix = Regex("""(?:https://[A-Za-z0-9.-]+)?/ajax/episodes/\d+/""")
                     .find(page)?.value?.let { sameSite(series, it) }
                 val token = Regex("""<meta\b([^>]*)>""", RegexOption.IGNORE_CASE).findAll(page)
@@ -157,14 +157,14 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
                             val item = row as? JsonObject ?: continue
                             val number = item.text("number")?.toIntOrNull()?.takeIf { it > 0 } ?: continue
                             val url = item.text("url")?.let { sameSite(series, it) }
-                                ?: series.trimEnd('/') + "/$number/"
+                                ?: continue
                             if (spanishEpisodeNumber(url, series, provider) == number) listed[number] = url
                         }
                         index++
                     }
                 }
             }
-            if (provider == "monoschinos" && listed.isEmpty()) {
+            if (provider == "monoschinos") {
                 val endpoint = Regex("""<[^>]+\bdata-ajax\s*=\s*["'][^"']+["'][^>]*>""", RegexOption.IGNORE_CASE)
                     .findAll(page).map { it.value }
                     .firstOrNull { NativeProviderParsers.attr(it, "class").split(' ').contains("caplist") }
@@ -260,7 +260,7 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
             val html = read("$animeNoSub/?s=${encodeNative(query)}")
             val candidates = noSubSeries(html, animeNoSub, expected, audio)
             for (page in candidates.take(3)) {
-                val result = noSubEpisodeLinks(read(page), animeNoSub, audio)
+                val result = noSubEpisodeLinks(read(page), animeNoSub, audio, page, media.episodes)
                 if (result.isNotEmpty()) return result
             }
         }
@@ -387,7 +387,7 @@ internal fun noSubSeries(html: String, base: String, expected: Set<String>, audi
         page.takeIf { names.any { normalizedNoSubTitle(it) in expected } }
     }.distinct().toList()
 
-internal fun noSubEpisodeLinks(html: String, base: String, audio: String): Map<Int, String> =
+internal fun noSubEpisodeLinks(html: String, base: String, audio: String, series: String? = null, limit: Int? = null): Map<Int, String> =
     listItems.findAll(html).mapNotNull { row ->
         if (NativeProviderParsers.attr(row.groupValues[1], "data-index").toIntOrNull() == null) return@mapNotNull null
         val block = row.groupValues[2]
@@ -397,6 +397,16 @@ internal fun noSubEpisodeLinks(html: String, base: String, audio: String): Map<I
         val anchor = anchors.find(block) ?: return@mapNotNull null
         val url = sameSite(base, NativeProviderParsers.attr(anchor.groupValues[1], "href")) ?: return@mapNotNull null
         if (num <= 0 || (audio == "sub" && URI(url).path.contains(Regex("-dub(?:/|$)", RegexOption.IGNORE_CASE)))) return@mapNotNull null
+        if (limit != null && num > limit) return@mapNotNull null
+        if (series != null) {
+            val slug = URI(series).path.trim('/').substringAfterLast('/')
+            val episodeSlug = URI(url).path.trim('/').substringAfterLast('/')
+            val expectedSlug = slug.removeSuffix("-dub")
+            val allowed = if (audio == "dub") {
+                setOf("$slug-$num", "$expectedSlug-$num-dub", "$expectedSlug-episode-$num-dub", "$slug-episode-$num")
+            } else setOf("$slug-$num", "$slug-episode-$num")
+            if (episodeSlug !in allowed) return@mapNotNull null
+        }
         num to url
     }.toMap()
 

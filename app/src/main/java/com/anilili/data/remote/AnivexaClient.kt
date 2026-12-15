@@ -420,7 +420,7 @@ internal fun anikotoServerLink(html: String, audio: String): String? =
  * sixteen rows per title and a TV cache filled by twenty titles of browsing, pushing out the
  * metadata that makes the rest of the app quick.
  */
-internal fun availabilityCacheKey(anilistId: Int) = "avail:v2:$anilistId"
+internal fun availabilityCacheKey(anilistId: Int) = "avail:v3:$anilistId"
 
 private fun Int?.orZero(): Int = this ?: 0
 

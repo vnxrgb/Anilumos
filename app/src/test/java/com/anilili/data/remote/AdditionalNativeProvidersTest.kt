@@ -107,6 +107,16 @@ class AdditionalNativeProvidersTest {
         assertEquals("en", provider.sources("animedunya", fixtureMedia, "sub", 1).subtitles.single().language)
     }
 
+    @Test fun noSubRejectsUnrelatedRowsAndOutOfRangeEpisodes() {
+        val base = "https://example.test"
+        val html = """<li data-index="0"><a href="/watch/example-dub-1/"><span class="epl-num">1</span></a></li>
+            <li data-index="1"><a href="/watch/unrelated-dub-2/"><span class="epl-num">2</span></a></li>
+            <li data-index="2"><a href="/watch/example-dub-1164/"><span class="epl-num">1164</span></a></li>
+            <li data-index="3"><a href="/watch/example-2/"><span class="epl-num">2</span></a></li>"""
+        assertEquals(mapOf(1 to "$base/watch/example-dub-1/"),
+            noSubEpisodeLinks(html, base, "dub", "$base/anime/example-dub/", 12))
+    }
+
     @Test fun noSubCatalogueToSourceFixture() {
         val provider = fixtureProvider { req ->
             when (req.url.encodedPath) {

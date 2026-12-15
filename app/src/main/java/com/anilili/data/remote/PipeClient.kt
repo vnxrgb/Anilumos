@@ -42,7 +42,14 @@ class PipeClient(
 
     // ---- episodes ----
 
-    suspend fun getEpisodes(anilistId: Int): EpisodesResult {
+    suspend fun secondaryEpisodes(anilistId: Int): EpisodesResult {
+        val backend = hiyori ?: throw IOException("Secondary API not configured")
+        DiagnosticsLog.event("Secondary catalogue requested id=$anilistId")
+        return backend.getEpisodes(anilistId)
+    }
+
+    suspend fun getEpisodes(anilistId: Int, secondaryOnly: Boolean = false): EpisodesResult {
+        if (secondaryOnly) return secondaryEpisodes(anilistId)
         val original = try {
             primaryEpisodes(anilistId)
         } catch (e: IOException) {
@@ -79,8 +86,13 @@ class PipeClient(
         provider: String,
         variant: SourceVariant,
         anilistId: Int,
+        secondaryOnly: Boolean = false,
     ): SourcesResult {
+        if (secondaryOnly && !pipeId.startsWith(HiyoriClient.ID_PREFIX)) {
+            throw IOException("Secondary test mode requires a refreshed catalogue")
+        }
         if (pipeId.startsWith(HiyoriClient.ID_PREFIX)) {
+            DiagnosticsLog.event("Secondary source requested provider=$provider id=$anilistId variant=${variant.route}")
             return (hiyori ?: throw IOException("Secondary API not configured"))
                 .getSources(pipeId, provider, variant, anilistId)
         }

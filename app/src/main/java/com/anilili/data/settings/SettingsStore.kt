@@ -1302,6 +1302,11 @@ object SettingsStore {
     private val _disabledProviders = MutableStateFlow<Set<String>>(emptySet())
     val disabledProviders = _disabledProviders.asStateFlow()
 
+    // Experimental diagnostic mode; deliberately resets at process restart.
+    private val _hiyoriOnly = MutableStateFlow(false)
+    val hiyoriOnly = _hiyoriOnly.asStateFlow()
+    fun setHiyoriOnly(value: Boolean) { _hiyoriOnly.value = value }
+
     /**
      * MyAnimeList tags the viewer does not want shown as custom lists.
      *

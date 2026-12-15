@@ -423,6 +423,7 @@ fun SettingsScreen(
     val tvDoubleBackToExit by SettingsStore.tvDoubleBackToExit.collectAsState()
     val serverPriority by SettingsStore.serverPriority.collectAsState()
     val disabledProviders by SettingsStore.disabledProviders.collectAsState()
+    val hiyoriOnly by SettingsStore.hiyoriOnly.collectAsState()
     val preferredSourceLanguages by SettingsStore.preferredSourceLanguages.collectAsState()
     val dohProvider by SettingsStore.dohProvider.collectAsState()
     val downloadQuality by SettingsStore.downloadQuality.collectAsState()
@@ -2694,6 +2695,14 @@ fun SettingsScreen(
             }
 
             settingsSection("servers", openSectionId) {
+                item(key = "Test Hiyori backend") {
+                    MidnightSettingSwitchRow(
+                        title = "Test Hiyori backend",
+                        description = "Use Hiyori only for Miruro servers. Reopen the anime to apply. Resets when the app restarts.",
+                        checked = hiyoriOnly,
+                        onCheckedChange = SettingsStore::setHiyoriOnly,
+                    )
+                }
                 item(key = "Enabled servers") {
                     MidnightSettingRow(
                         title = "Enabled servers",

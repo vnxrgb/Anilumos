@@ -2498,14 +2498,21 @@ class MiruroRepository(
     suspend fun miruroEpisodes(anilistId: Int, force: Boolean = false): EpisodesResult {
         // Miruro is AniList-keyed and has never heard of One Pace; its one server is native.
         if (isOnePaceMediaId(anilistId)) return EpisodesResult(emptyList())
+        val secondaryOnly = SettingsStore.hiyoriOnly.value
+        val disabled = SettingsStore.disabledProviders.value
+        val selectable = ProviderCatalog.selectableProviders(hideAdult = hideAdult)
+            .filter { ProviderCatalog.sourceOf(it) == ProviderCatalog.Source.MIRURO }
+        if (selectable.none { it !in disabled }) {
+            DiagnosticsLog.event("Miruro skipped id=$anilistId reason=all-servers-disabled")
+            return EpisodesResult(emptyList())
+        }
         return cache.getOrFetch(
-            // v5: the catalog API's episode ids replaced the pipe's, which it cannot resolve.
-            key = "episodes:v6:miruro:$anilistId",
+            key = "episodes:v7:miruro:${if (secondaryOnly) "secondary" else "auto"}:$anilistId",
             serializer = EpisodesResult.serializer(),
             ttlMs = episodesTtlMs(),
             forceRefresh = force,
         ) {
-            pipe.getEpisodes(anilistId).also {
+            pipe.getEpisodes(anilistId, secondaryOnly).also {
                 check(!it.isEmpty) { "Miruro returned no episode providers" }
             }
         }.let { raw ->
@@ -2514,7 +2521,22 @@ class MiruroRepository(
             if (removed.isNotEmpty()) DiagnosticsLog.event(
                 "Miruro catalogue filtered id=$anilistId disabled=${removed.joinToString()} remaining=${enabled.providerNames.joinToString()}",
             )
-            enabled
+            // A successful primary response can contain only disabled servers. Try the
+            // independently authorized catalogue once, but still honor the disabled list.
+            if (!secondaryOnly && enabled.isEmpty && !raw.isEmpty &&
+                raw.providers.any { row -> (row.sub + row.dub).any {
+                    !it.pipeId.startsWith(com.anilili.data.remote.HiyoriClient.ID_PREFIX)
+                } }) {
+                try {
+                    pipe.secondaryEpisodes(anilistId).withoutDisabledProviders().also {
+                        DiagnosticsLog.event("Secondary filtered catalogue id=$anilistId providers=" + it.providerNames.joinToString())
+                    }
+                } catch (e: Exception) {
+                    e.rethrowIfCancellation()
+                    DiagnosticsLog.throwable("Secondary filtered catalogue failed id=$anilistId", e)
+                    enabled
+                }
+            } else enabled
         }.withFillerMarks(anilistId)
     }
 
@@ -2569,7 +2591,7 @@ class MiruroRepository(
             // Switching a server off in Settings narrows the same list, so it needs no
             // invalidation of its own: the catalogue without it is a different entry from the
             // catalogue with it, and switching it back on lands on the entry it already had.
-            key = "episodes:v5:anivexa:${ProviderCatalog.fingerprint(asked)}:$anilistId",
+            key = "episodes:v6:anivexa:${ProviderCatalog.fingerprint(asked)}:$anilistId",
             serializer = EpisodesResult.serializer(),
             ttlMs = episodesTtlMs(),
             forceRefresh = force,
@@ -2634,7 +2656,7 @@ class MiruroRepository(
         if (providers.isEmpty()) return EpisodesResult(emptyList())
         val seed = runCatching { animeInfo(anilistId) }.getOrNull()
         return cache.getOrFetch(
-            key = "episodes:v4:anivexa-fast:${providers.sorted().joinToString(",")}:$anilistId",
+            key = "episodes:v5:anivexa-fast:${providers.sorted().joinToString(",")}:$anilistId",
             serializer = EpisodesResult.serializer(),
             ttlMs = episodesTtlMs(),
             forceRefresh = force,
@@ -2690,7 +2712,7 @@ class MiruroRepository(
     ): SourcesResult = when (ProviderCatalog.sourceOf(provider)) {
         ProviderCatalog.Source.ANIVEXA ->
             anivexa.getSources(pipeId, animeInfo(anilistId), allowInteractiveChallenges)
-        ProviderCatalog.Source.MIRURO -> pipe.getSources(pipeId, provider, variant, anilistId)
+        ProviderCatalog.Source.MIRURO -> pipe.getSources(pipeId, provider, variant, anilistId, SettingsStore.hiyoriOnly.value)
     }
 
     suspend fun recoverAniKoto(anilistId: Int, number: Double, category: Category, excludedUrls: Set<String>, requireSubtitles: Boolean): SourcesResult? {
