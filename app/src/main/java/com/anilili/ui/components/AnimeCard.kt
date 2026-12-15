@@ -1,5 +1,11 @@
 package com.anilili.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,6 +74,12 @@ fun AnimeCard(
 ) {
     val device = LocalAppDeviceProfile.current
     val poster = rememberPosterElements()
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && !device.isTv) .975f else 1f,
+        animationSpec = tween(if (pressed) 100 else 180), label = "posterPress",
+    )
     val titleStyle = if (device.isTv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge
     // Two lines everywhere. One line turned most of the catalogue into a prefix — "Bleach the
     // Movie: Hell V…" beside "BLEACH Colorful!: Gote…" tells you which franchise and nothing else,
@@ -117,6 +129,8 @@ fun AnimeCard(
             // combinedClickable's long press is pointer-only; the remote gets its own.
             .dpadClickable(onClick = onClick, onLongClick = { actionsVisible = true })
             .combinedClickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current,
                 onClickLabel = "Open details for ${media.title.preferred}",
                 onLongClickLabel = "Move ${media.title.preferred} on your anime list",
                 role = Role.Button,
@@ -127,6 +141,7 @@ fun AnimeCard(
         Box(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .aspectRatio(2f / 3f)
                 .glassCard(RoundedCornerShape(18.dp)),
         ) {
