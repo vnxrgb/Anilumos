@@ -169,12 +169,6 @@ import com.anilili.ui.components.ContinueWatchingActionsDialog
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.balancedReveal
-import com.anilili.ui.components.LocalPosterMotion
-import com.anilili.ui.components.ArtworkMotionKind
-import com.anilili.ui.components.posterMotionDestination
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.animateContentSize
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.PullRefreshContainer
@@ -1074,13 +1068,7 @@ private fun HeroCard(
 ) {
     val device = LocalAppDeviceProfile.current
     val focusManager = LocalFocusManager.current
-    val artworkMotion = LocalPosterMotion.current
-    val heroBounds = remember(media.id) { arrayOfNulls<Rect>(1) }
-    val heroUrl = hdArtwork ?: if (!device.isTablet && !device.isExpanded) media.coverImage.best else media.wideHeroArtwork() ?: media.coverImage.best
-    val openDetails: () -> Unit = {
-        artworkMotion?.start(media.id, heroUrl, heroBounds[0], ArtworkMotionKind.SPOTLIGHT)
-        onAnimeClick(media.id)
-    }
+    val openDetails: () -> Unit = { onAnimeClick(media.id) }
     // The corner pills frost this page's own artwork rather than the feed: the hero is inside the
     // feed's source, and an effect drawing the source it sits in would sample itself.
     val heroArt = if (glassEnabled(GlassSection.HOME)) remember { HazeState() } else null
@@ -1137,7 +1125,7 @@ private fun HeroCard(
                     ), blendMode = BlendMode.DstIn)
                 })
             .then(if (heroArt != null) Modifier.hazeSource(heroArt) else Modifier)) {
-            HeroBackdrop(media, topInset, modifier = if (artworkMotion != null) Modifier.onGloballyPositioned { heroBounds[0] = it.boundsInWindow() }.posterMotionDestination(media.id, ArtworkMotionKind.SPOTLIGHT, reverse = true) else Modifier, hdArtwork = hdArtwork)
+            HeroBackdrop(media, topInset, hdArtwork = hdArtwork)
             Box(
                 Modifier.fillMaxSize().appCanvasFade { canvas ->
                     Brush.verticalGradient(
