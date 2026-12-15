@@ -15,7 +15,7 @@ class CatalogAvailabilityKeyTest {
         // the guard: the key must not vary by provider.
         val key = availabilityCacheKey(11061)
 
-        assertEquals("avail:v2:11061", key)
+        assertEquals("avail:v3:11061", key)
         listOf("anibd", "2dhive", "animeshqip").forEach { provider ->
             assertFalse("key must not carry $provider", key.contains(provider))
         }
