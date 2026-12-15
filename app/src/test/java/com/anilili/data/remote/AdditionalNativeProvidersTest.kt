@@ -201,4 +201,71 @@ class AdditionalNativeProvidersTest {
         assertEquals(mapOf(1 to "$base/ver/example-1"), spanishEpisodeLinks(page, series, "tioanime", Json))
         assertEquals(emptyList<String>(), spanishSeries("""<a href="/anime/example-season-2">Example</a>""", base, "tioanime", setOf("example")))
     }
+
+    @Test fun jkAnimePaginatedCatalogueUsesOnlyPublishedEpisodeNumbers() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/buscar/Example" -> """<a href="/example/">Example</a>"""
+                "/example/" -> """<meta name="csrf-token" content="fixture"><script>var endpoint = "/ajax/episodes/7/";</script>"""
+                "/ajax/episodes/7/1" -> {
+                    assertEquals("POST", req.method)
+                    """{"last_page":2,"data":[{"number":1,"url":"/example/1/"}]}"""
+                }
+                "/ajax/episodes/7/2" -> """{"last_page":2,"data":[{"number":2,"url":"/example/2/"},{"number":3,"url":"/other/3/"}]}"""
+                "/example/2/" -> """<iframe src="https://example.test/embed/two"></iframe>"""
+                else -> null
+            }
+        }
+        assertEquals(setOf(1, 2), provider.availability("jkanime", fixtureMedia).sub)
+        assertEquals("https://example.test/embed/two", provider.sources("jkanime", fixtureMedia, "sub", 2).streams.single().url)
+    }
+
+    @Test fun monosChinosPaginatedCatalogueKeepsEpisodeIdentity() {
+        val provider = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/buscar" -> """<a href="/anime/example-sub-espanol">Example</a>"""
+                "/anime/example-sub-espanol" -> """<div class="caplist" data-ajax="/catalogue/7"></div>"""
+                "/catalogue/7" -> """{"paginate_url":"/catalogue/pages/7","perpage":1,"eps":[1,2]}"""
+                "/catalogue/pages/7" -> when (req.url.queryParameter("p")) {
+                    "1" -> """{"caps":[{"episodio":1,"url":"/ver/example-episodio-1"}]}"""
+                    "2" -> """{"caps":[{"episodio":2,"url":"/ver/example-episodio-2"},{"episodio":3,"url":"/ver/unrelated-episodio-3"}]}"""
+                    else -> null
+                }
+                "/ver/example-episodio-2" -> """<iframe data-src="https://example.test/player/two"></iframe>"""
+                else -> null
+            }
+        }
+        assertEquals(setOf(1, 2), provider.availability("monoschinos", fixtureMedia).sub)
+        assertEquals("https://example.test/player/two", provider.sources("monoschinos", fixtureMedia, "sub", 2).streams.single().url)
+    }
+
+    @Test fun spanishSourceDoesNotInventDubOrMissingEpisode() {
+        for (name in listOf("jkanime", "tioanime", "monoschinos", "animeflv")) {
+            val provider = fixtureProvider { error("A dub must be rejected before any request") }
+            assertTrue(runCatching { provider.sources(name, fixtureMedia, "dub", 1) }.exceptionOrNull() is IllegalArgumentException)
+        }
+        val tio = fixtureProvider { req ->
+            when (req.url.encodedPath) {
+                "/directorio" -> """<a href="/anime/example">Example</a>"""
+                "/anime/example" -> """<a href="/ver/example-1">Episode 1</a>"""
+                "/ver/example-1" -> """<iframe src="http://example.test/embed/insecure"></iframe><iframe src="https://example.test/ad"></iframe>"""
+                else -> null
+            }
+        }
+        assertEquals(setOf(1), tio.availability("tioanime", fixtureMedia).sub)
+        assertTrue(runCatching { tio.sources("tioanime", fixtureMedia, "sub", 2) }.exceptionOrNull()?.message == "Episode not listed")
+        assertTrue(runCatching { tio.sources("tioanime", fixtureMedia, "sub", 1) }.exceptionOrNull()?.message == "No published HTTPS player frame")
+    }
+
+    @Test fun animeFlvJsonDoesNotTrustAnEpisodeNumberThatDisagreesWithItsUrl() {
+        val series = "https://example.test/anime/example/"
+        val html = """<script class="animeflv-episodes-data">[
+            {"number":1,"permalink":"/2026/01/01/example-episodio-1/"},
+            {"number":2,"permalink":"/2026/01/01/example-episodio-3/"},
+            {"number":3,"permalink":"https://other.test/2026/01/01/example-episodio-3/"},
+            {"number":4,"permalink":"/2026/01/01/example-season-2-episodio-4/"}
+        ]</script>"""
+        assertEquals(mapOf(1 to "https://example.test/2026/01/01/example-episodio-1/"),
+            spanishEpisodeLinks(html, series, "animeflv", Json))
+    }
 }
