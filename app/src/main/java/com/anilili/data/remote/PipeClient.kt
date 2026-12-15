@@ -27,6 +27,7 @@ class PipeClient(
      * it without a network.
      */
     private val embedResolver: MiruroEmbedResolver? = null,
+    private val hiyori: HiyoriClient? = null,
 ) {
     @Volatile private var config: Pair<Long, List<MiruroCatalog.ProviderConfig>>? = null
     private val titles = ConcurrentHashMap<Int, MiruroCatalog.Title>()
@@ -42,6 +43,19 @@ class PipeClient(
     // ---- episodes ----
 
     suspend fun getEpisodes(anilistId: Int): EpisodesResult {
+        val secondary = hiyori
+        return withHiyoriFallback(
+            primary = { primaryEpisodes(anilistId) },
+            isEmpty = { it.isEmpty },
+            secondary = if (secondary != null) { failure ->
+                val reason = if (failure == null) "empty catalogue" else "temporary catalogue failure"
+                DiagnosticsLog.event("Miruro $reason; trying secondary id=$anilistId")
+                secondary.getEpisodes(anilistId)
+            } else null,
+        )
+    }
+
+    private suspend fun primaryEpisodes(anilistId: Int): EpisodesResult {
         val providerConfig = providerConfig()
         val title = title(anilistId) ?: return EpisodesResult(emptyList())
         val episodes = episodeList(title.id)
@@ -61,6 +75,29 @@ class PipeClient(
     // ---- sources ----
 
     suspend fun getSources(
+        pipeId: String,
+        provider: String,
+        variant: SourceVariant,
+        anilistId: Int,
+    ): SourcesResult {
+        if (pipeId.startsWith(HiyoriClient.ID_PREFIX)) {
+            return (hiyori ?: throw IOException("Secondary API not configured"))
+                .getSources(pipeId, provider, variant, anilistId)
+        }
+        val secondary = hiyori
+        val episode = MiruroCatalog.parseEpisodeId(pipeId)?.second?.toDoubleOrNull()
+        return withHiyoriFallback(
+            primary = { primarySources(pipeId, provider, variant, anilistId) },
+            secondary = if (secondary != null && episode != null) { failure ->
+                val row = secondary.getEpisodes(anilistId).provider(provider)?.episodes(variant.category)
+                    ?.firstOrNull { it.number == episode } ?: throw checkNotNull(failure)
+                DiagnosticsLog.event("Miruro temporary source failure; trying secondary provider=$provider id=$anilistId")
+                secondary.getSources(row.pipeId, provider, variant, anilistId)
+            } else null,
+        )
+    }
+
+    private suspend fun primarySources(
         pipeId: String,
         provider: String,
         variant: SourceVariant,

@@ -14,6 +14,7 @@ import com.anilili.data.remote.KonohaClient
 import com.anilili.data.remote.MalClient
 import com.anilili.data.remote.MiruroEmbedResolver
 import com.anilili.data.remote.PipeClient
+import com.anilili.data.remote.HiyoriClient
 import com.anilili.data.remote.OpenSubtitlesClient
 import com.anilili.data.remote.TmdbClient
 import com.anilili.diagnostics.DiagnosticsHttpEventListener
@@ -134,7 +135,7 @@ object AppGraph {
             // a recoverable APK. The static index remains available; live TMDB fallback is off.
             tmdb = TmdbClient(httpClient, json, cache, readToken = ""),
             aniList = aniList,
-            pipe = PipeClient(json, MiruroEmbedResolver(httpClient, json)),
+            pipe = PipeClient(json, MiruroEmbedResolver(httpClient, json), HiyoriClient(json)),
             anivexa = AnivexaClient(context, httpClient, json, aniList, cache, konoha),
             jikan = JikanClient(httpClient, json),
             aniSkip = AniSkipClient(httpClient, json),
