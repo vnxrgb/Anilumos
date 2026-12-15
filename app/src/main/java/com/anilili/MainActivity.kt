@@ -856,7 +856,7 @@ private fun MiruroRoot(
     // A screen exiting through an animation must not override the screen coming in.
     var artworkBarReport by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val browsingBars = !deviceProfile.isTv && !inPictureInPicture &&
-        (currentRoute == Routes.HOME || currentRoute == Routes.DETAIL)
+        (currentRoute == Routes.HOME || currentRoute == Routes.DETAIL || currentRoute == Routes.MANGA_DETAIL)
     SideEffect {
         // Default to white during the transition into an artwork route. The visible entry
         // then reports whether its artwork has actually scrolled clear.
@@ -867,7 +867,7 @@ private fun MiruroRoot(
     // The anime page keeps the phone's tab bar (and the tablet's rail): it is where most browsing
     // lands, and without the bar every jump to another tab from there cost a Back first. No tab is
     // lit on it, because it belongs to whichever tab the viewer came from.
-    val showPhoneNavigation = showBottomBar || currentRoute == Routes.DETAIL
+    val showPhoneNavigation = showBottomBar || currentRoute == Routes.DETAIL || currentRoute == Routes.MANGA_DETAIL
     val menuLanguage by SettingsStore.menuLanguage.collectAsState()
     val appLayoutMode by SettingsStore.appLayoutMode.collectAsState()
     val cinema = !deviceProfile.isTv && appLayoutMode == AppLayoutMode.CINEMA
@@ -1074,9 +1074,11 @@ private fun MiruroRoot(
     val journalProfileOverlay by com.anilili.ui.profiles.ProfilesUi.overlay.collectAsState()
     val chromeTakeover = remember { AppChromeTakeover() }
     val opticalBackdrop = rememberLayerBackdrop()
-    val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode)
+    val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode || (currentRoute == Routes.MANGA_DETAIL && !deviceProfile.isTv))
     CompositionLocalProvider(
         com.anilili.manga.LocalMangaProviderState provides mangaProviders,
+        com.anilili.manga.LocalOpenMangaDetails provides (if (deviceProfile.isTv) null else { id: Int -> nav.navigate(Routes.mangaDetail(id)) }),
+        com.anilili.manga.LocalOpenAnimeDetails provides { id -> nav.navigate(Routes.detail(id)) },
         com.anilili.manga.LocalContentMode provides if (mangaMode) com.anilili.manga.ContentMode.MANGA else com.anilili.manga.ContentMode.ANIME,
         com.anilili.manga.LocalContentModeSwitchEnabled provides (!deviceProfile.isTv && !inPictureInPicture),
         com.anilili.manga.LocalSelectContentMode provides { mode ->
@@ -2162,6 +2164,20 @@ private fun AppNavHost(
                     DownloadedEpisodeScreen(
                         downloadId = downloadId,
                         onBack = { nav.popBackStack() },
+                    )
+                }
+            }
+
+            composable(
+                route = Routes.MANGA_DETAIL,
+                arguments = listOf(navArgument(Routes.Arg.ID) { type = NavType.IntType }),
+            ) { entry ->
+                val id = entry.arguments?.getInt(Routes.Arg.ID)?.takeIf { it > 0 } ?: return@composable
+                CompositionLocalProvider(com.anilili.manga.LocalContentMode provides com.anilili.manga.ContentMode.MANGA) {
+                    com.anilili.manga.MangaScreen(
+                        onBack = { nav.popBackStack() },
+                        initialMangaId = id,
+                        onHeroUnderBarsChanged = { over -> if (nav.currentBackStackEntry?.id == entry.id) onArtworkUnderBarsChanged(entry.id, over) },
                     )
                 }
             }
