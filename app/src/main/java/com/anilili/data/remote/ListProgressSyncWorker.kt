@@ -61,8 +61,11 @@ class ListProgressSyncWorker(
 
         return try {
             when (service) {
-                AccountService.MAL -> syncMal(anilistId, progress, totalEpisodes)
-                AccountService.ANILIST -> syncAniList(anilistId, progress, resolvedTotal(anilistId, totalEpisodes))
+                AccountService.MAL -> syncMal(anilistId, progress, totalEpisodes, session)
+                AccountService.ANILIST -> {
+                    val total = resolvedTotal(anilistId, totalEpisodes)
+                    if (service.syncSession() == session) syncAniList(anilistId, progress, total, session)
+                }
             }
             Result.success()
         } catch (error: CancellationException) {
@@ -103,10 +106,11 @@ class ListProgressSyncWorker(
             ?.takeIf { it > 0 }
     }
 
-    private suspend fun syncMal(anilistId: Int, progress: Int, totalEpisodes: Int?) {
+    private suspend fun syncMal(anilistId: Int, progress: Int, totalEpisodes: Int?, session: String) {
+        if (AccountService.MAL.syncSession() != session) return
         when (val sync = AppGraph.repository.saveMalProgress(anilistId, progress, totalEpisodes)) {
             is MalProgressSyncResult.Updated -> {
-                if (AccountService.active == AccountService.MAL) {
+                if (AccountService.active == AccountService.MAL && AccountService.MAL.syncSession() == session) {
                     sync.status?.let { LibraryStore.updateRemoteStatus(anilistId, it) }
                     if (sync.status == "COMPLETED") LibraryStore.finishedOnAccount(anilistId, sync.targetProgress)
                 }
@@ -124,8 +128,10 @@ class ListProgressSyncWorker(
         }
     }
 
-    private suspend fun syncAniList(anilistId: Int, progress: Int, totalEpisodes: Int?) {
+    private suspend fun syncAniList(anilistId: Int, progress: Int, totalEpisodes: Int?, session: String) {
+        if (AccountService.ANILIST.syncSession() != session) return
         val update = AppGraph.repository.saveAniListProgress(anilistId, progress, totalEpisodes)
+        if (AccountService.ANILIST.syncSession() != session) return
         update?.status?.let { LibraryStore.updateRemoteStatus(anilistId, it) }
         // A status only comes back when this push changed it, so COMPLETED means it finished the
         // series just now — and the row has to go with it, or nothing ever takes it off.
