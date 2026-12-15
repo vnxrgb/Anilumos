@@ -193,6 +193,10 @@ import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.posterMotionDestination
 import com.anilili.ui.components.ArtworkMotionKind
 import com.anilili.ui.components.balancedReveal
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import com.anilili.ui.components.NextEpisodeCountdown
 import com.anilili.ui.components.PullRefreshContainer
 import com.anilili.ui.components.ScrollAwareTopBar
@@ -1492,6 +1496,8 @@ private fun DetailTabs(
         ) {
             tabs.forEach { tab ->
                 val active = tab == selected
+                val wash by animateColorAsState(if (active) glassSelectionColor() else glassPanelColor().copy(alpha = 0.38f), tween(200, easing = FastOutSlowInEasing), label = "detailTabWash")
+                val rim by animateColorAsState(if (active) glassRimColor() else glassRimColor().copy(alpha = 0.45f), tween(200, easing = FastOutSlowInEasing), label = "detailTabRim")
                 val shape = RoundedCornerShape(50)
                 val focus = rememberFocusFill()
                 Box(
@@ -1501,13 +1507,11 @@ private fun DetailTabs(
                         .focusFill(focus, shape)
                         .clip(shape)
                         .background(
-                            focus.background(if (active) glassSelectionColor()
-                            else glassPanelColor().copy(alpha = 0.38f)),
+                            focus.background(wash),
                         )
                         .border(
                             1.dp,
-                            if (active) glassRimColor()
-                            else glassRimColor().copy(alpha = 0.45f),
+                            rim,
                             shape,
                         )
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) }),
@@ -1623,6 +1627,7 @@ internal fun Description(description: String?, heading: String = "Overview") {
                 expanded = !expanded
             }
             .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+            .animateContentSize(tween(260, easing = FastOutSlowInEasing))
             .padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
         Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -2205,7 +2210,7 @@ internal fun FranchiseWatchOrderDialog(
     val accent = MaterialTheme.colorScheme.primary
     val next = orderedEntries.firstOrNull { it.media.id !in completedIds && it.media.id !in optionalIds }
     val guideContent: @Composable () -> Unit = {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere().then(if (device.isTv) Modifier else Modifier.systemBarsPadding())) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere().balancedReveal(info.id, travelDp = 8f).then(if (device.isTv) Modifier else Modifier.systemBarsPadding())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -2303,7 +2308,7 @@ internal fun FranchiseWatchOrderDialog(
                     }
                 }
                 itemsIndexed(visible, key = { _, entry -> entry.media.id }) { index, entry ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = pad).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = pad).height(IntrinsicSize.Min).animateItem(fadeInSpec = tween(180), placementSpec = tween(260, easing = FastOutSlowInEasing), fadeOutSpec = tween(140)), verticalAlignment = Alignment.CenterVertically) {
                         if (timeline) {
                             Box(Modifier.width(20.dp).fillMaxHeight().drawBehind {
                                 val x = size.width / 2f
