@@ -1998,6 +1998,13 @@ private fun AppNavHost(
     val context = LocalContext.current
     val fullMotion = !LocalAppDeviceProfile.current.isTv && com.anilili.ui.components.rememberLumosMotionEnabled()
     com.anilili.ui.components.PosterMotionHost(modifier = modifier) {
+    val artworkMotion = com.anilili.ui.components.LocalPosterMotion.current
+    val motionEntry by nav.currentBackStackEntryAsState()
+    LaunchedEffect(motionEntry?.id, artworkMotion) {
+        val route = motionEntry?.destination?.route
+        artworkMotion?.routeChanged(route == Routes.HOME,
+            motionEntry?.arguments?.getInt(Routes.Arg.ID)?.takeIf { route == Routes.DETAIL_DESTINATION })
+    }
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
