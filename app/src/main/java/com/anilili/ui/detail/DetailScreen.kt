@@ -194,6 +194,7 @@ import com.anilili.ui.components.EpisodeWatchedToggle
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.posterMotionDestination
+import com.anilili.ui.components.HeroArtworkHandoff
 import com.anilili.ui.components.balancedReveal
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
@@ -1066,15 +1067,13 @@ private fun DetailHero(
     tvBackFocus: FocusRequester? = null,
 ) {
     val device = LocalAppDeviceProfile.current
-    var hdFailed by remember(hdArtwork) { mutableStateOf(false) }
-    val banner = hdArtwork.takeUnless { hdFailed } ?: info.bannerImage ?: info.coverImage.best
+    val banner = info.bannerImage ?: info.coverImage.best
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
     val bannerHeight = if (device.isTv) ((screen.screenHeightDp / device.uiScale * .40f).dp).coerceIn(112.dp, 222.dp) else topInset + if (device.isExpanded) 258.dp else if (device.isTablet) 224.dp else 195.dp
     Box(Modifier.fillMaxWidth().height(bannerHeight)) {
-        AsyncImage(
-            model = banner,
-            contentDescription = null,
-            onError = { if (hdArtwork != null) hdFailed = true },
+        HeroArtworkHandoff(
+            fallback = banner,
+            enhanced = hdArtwork,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(bannerHeight)
@@ -1096,7 +1095,6 @@ private fun DetailHero(
                             )
                         }
                 ),
-            contentScale = ContentScale.Crop,
         )
         Box(
             Modifier
