@@ -145,7 +145,7 @@ internal fun AnimeProgressDialog(
         },
     ) {
         if (ready) {
-            MidnightHelper("Set the count on ${service.label}. Lowering it is allowed; the status stays as it is.")
+            MidnightHelper("Set the count on ${AccountService.linked.joinToString(" & ") { it.label }}. Lowering it is allowed; the status stays as it is.")
             MidnightStepperRow(
                 label = "Episodes watched",
                 value = max?.let { "$count / $it" } ?: count.toString(),
@@ -168,7 +168,7 @@ internal fun AnimeProgressDialog(
             // that nudged the stepper is one Down away from sending it.
             MidnightStatusRow(
                 label = if (count == loaded?.progress) "No change" else "Save $count episodes",
-                subtitle = "Sent to your ${service.label} list",
+                subtitle = "Sent to ${AccountService.linked.joinToString(" & ") { it.label }}",
                 selected = false,
                 busy = saving,
                 enabled = !busy,
