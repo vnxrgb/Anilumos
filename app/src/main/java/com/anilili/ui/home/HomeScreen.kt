@@ -168,6 +168,7 @@ import com.anilili.ui.components.CardCornerAction
 import com.anilili.ui.components.ContinueWatchingActionsDialog
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.balancedReveal
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.PullRefreshContainer
 import com.anilili.ui.components.ScrollAwareTopBar
@@ -728,7 +729,10 @@ private fun HomeContent(
                                     },
                                     fadeOutSpec = null,
                                 )
-                                .homeRowDragItem(drag, row),
+                                .homeRowDragItem(drag, row)
+                                .then(if (drawnRows.indexOf(row) < 3 && !drag.active)
+                                    Modifier.balancedReveal(key, delayMillis = drawnRows.indexOf(row) * 40, once = true)
+                                else Modifier),
                         ) {
                             when (row) {
                                 HomeRow.CONTINUE -> ContinueRail(
