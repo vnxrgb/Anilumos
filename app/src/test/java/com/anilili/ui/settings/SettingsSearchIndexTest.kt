@@ -187,6 +187,17 @@ class SettingsSearchIndexTest {
         assertTrue(phone.none { it.title == "Sign in with QR code" })
     }
 
+    @Test
+    fun `Simkl is searchable under accounts on phone and television`() {
+        for (isTv in listOf(false, true)) {
+            val results = searchSettings("simkl", settingsSearchEntries(isTv = isTv))
+            assertTrue(results.any { it.title == "Simkl" && it.sectionId == "accounts" })
+        }
+        assertTrue(screenSource().contains("item(key = \"Simkl\") { SimklSettingRow(title = \"Simkl\") }"))
+        val trackerSource = File("src/main/java/com/anilili/ui/settings/SimklSettings.kt").readText()
+        assertTrue(trackerSource.contains("title = title,"))
+    }
+
     private fun screenSource(): String {
         val source = File("src/main/java/com/anilili/ui/settings/SettingsScreen.kt")
         assertTrue("SettingsScreen.kt not found at ${source.absolutePath}", source.isFile)

@@ -3,6 +3,7 @@ package com.anilili.ui.detail
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
@@ -59,7 +60,7 @@ internal fun DetailAmbient(artwork: String?, fallback: Color, modifier: Modifier
             // Offline or missing artwork: the catalogue cover colour remains available.
         }
     }
-    val tint by animateColorAsState(target, tween(650), label = "detailArtworkAmbient")
+    val tint by animateColorAsState(target, tween(420, easing = FastOutSlowInEasing), label = "detailArtworkAmbient")
     val strength = (if (MaterialTheme.colorScheme.background.luminance() > .5f) .55f else 1f) * (if (com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTablet) .55f else 1f)
     Box(modifier.drawBehind {
         if (size.width <= 0f || size.height <= 0f) return@drawBehind

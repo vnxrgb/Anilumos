@@ -119,6 +119,7 @@ data class DetailData(
             series = series,
             seasons = seasons,
             hideAdult = SettingsStore.hideAdultContent.value,
+            seasonDisplayLabels = seasonLabels,
         )
 
     /**

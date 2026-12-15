@@ -39,6 +39,16 @@ import com.anilili.ui.watch.findActivity
 import com.anilili.ui.watch.PlayerSeekBar
 import com.anilili.ui.watch.playerLiquidGlass
 import com.anilili.ui.watch.PlayerLiquidGlassTone
+import com.anilili.ui.dialogs.MidnightDialogHost
+import com.anilili.ui.dialogs.MidnightMediaHeader
+import com.anilili.ui.dialogs.MidnightDialogFooter
+import com.anilili.ui.dialogs.MidnightSectionLabel
+import com.anilili.ui.dialogs.MidnightSettingRow
+import com.anilili.ui.dialogs.MidnightInlineNotice
+import com.anilili.ui.dialogs.MidnightNoticeTone
+import com.anilili.ui.dialogs.MidnightStatusRow
+import com.anilili.ui.dialogs.MidnightConfirmDialog
+import com.anilili.ui.dialogs.midnightInitialFocus
 import com.anilili.ui.dialogs.popupGlass
 import com.anilili.ui.dialogs.rememberPopupBackdrop
 import com.anilili.ui.home.HomeHeroAction
@@ -55,6 +65,18 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.platform.LocalDensity
+import com.anilili.data.settings.PosterElement
+import com.anilili.ui.adaptive.CaptionedCardShape
+import com.anilili.ui.adaptive.focusHighlight
+import com.anilili.ui.adaptive.dpadClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -71,6 +93,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -118,7 +141,7 @@ private fun MangaTitle.metadata() = listOfNotNull(kind.label.takeUnless { kind =
 private fun MangaSaved.readLabel() = listOfNotNull(chapterNumber?.let { "Chapter $it" }, if (chapterId != null) "Page ${page + 1}" else "Bookmarked").joinToString(" · ")
 
 @Composable
-fun MangaScreen(onBack: () -> Unit, section: MangaSection = MangaSection.HOME, onHeroUnderBarsChanged: (Boolean) -> Unit = {}) {
+fun MangaScreen(onBack: () -> Unit, section: MangaSection = MangaSection.HOME, onHeroUnderBarsChanged: (Boolean) -> Unit = {}, initialMangaId: Int? = null) {
     val context = LocalContext.current
     val profile by Profiles.activeId.collectAsState()
     val store = remember(context, profile) { MangaReadingStore(context, profile) }
@@ -130,12 +153,12 @@ fun MangaScreen(onBack: () -> Unit, section: MangaSection = MangaSection.HOME, o
     DisposableEffect(comicSource) { onDispose { comicSource?.close() } }
     val registry = remember(localSource, discovery, online, comicSource) { MangaSources(listOf(localSource, discovery) + listOfNotNull(comicSource) + online) }
     CompositionLocalProvider(LocalMangaRegistry provides registry, LocalReadingStore provides store, LocalMangaOffline provides offline) {
-        key(profile, section) { MangaDestination(store, section, onBack, onHeroUnderBarsChanged, profile) }
+        key(profile, section, initialMangaId) { MangaDestination(store, section, onBack, onHeroUnderBarsChanged, profile, initialMangaId) }
     }
 }
 
 @Composable
-private fun MangaDestination(store: MangaReadingStore, section: MangaSection, onBack: () -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit, profile: String?) {
+private fun MangaDestination(store: MangaReadingStore, section: MangaSection, onBack: () -> Unit, onHeroUnderBarsChanged: (Boolean) -> Unit, profile: String?, initialMangaId: Int?) {
     val healthContext = LocalContext.current
     val offline = LocalMangaOffline.current
     val localSource = remember(healthContext) { LocalMangaSource(healthContext) }
@@ -157,6 +180,17 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     var hasMore by remember { mutableStateOf(false) }
     var offset by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<MangaTitle?>(null) }
+    var restoreCatalogueId by rememberSaveable { mutableStateOf(initialMangaId) }
+    var openingCatalogue by remember { mutableStateOf(restoreCatalogueId != null) }
+    var openingFailed by remember { mutableStateOf(false) }
+    var openingRetry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openingRetry) {
+        val id = restoreCatalogueId ?: return@LaunchedEffect
+        openingCatalogue = true; openingFailed = false
+        resultOf { MangaDiscoverySource().titleById(id) ?: error("Title not available") }
+            .onSuccess { selected = it }.onFailure { openingFailed = true }
+        openingCatalogue = false
+    }
     var discoveryParent by remember { mutableStateOf<MangaTitle?>(null) }
     var readImmediately by remember { mutableStateOf(false) }
     var chapter by remember { mutableStateOf<MangaChapter?>(null) }
@@ -168,6 +202,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     var librarySort by rememberSaveable { mutableStateOf("Recent") }
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
     var manageEntry by remember { mutableStateOf<MangaSaved?>(null) }
+    var continueGeneration by remember { mutableIntStateOf(0) }
     var removeEntry by remember { mutableStateOf<MangaTitle?>(null) }
     var collectionEdit by remember { mutableStateOf<MangaTitle?>(null) }
     var collectionGeneration by remember { mutableIntStateOf(0) }
@@ -209,7 +244,10 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val aniToken by com.anilili.data.auth.AuthManager.token.collectAsState()
     val malLoggedIn by com.anilili.data.auth.MalAuthManager.loggedIn.collectAsState()
     val account = if (aniToken != null) com.anilili.data.auth.AccountService.ANILIST else if (malLoggedIn) com.anilili.data.auth.AccountService.MAL else null
-    val tracking = remember(account, aniToken, profile) { account?.let { MangaAccountTracking(it, profile) } }
+    val tracking = remember(account, aniToken, malLoggedIn, profile) { account?.let { MangaAccountTracking(it, profile) } }
+    val chapterTrackers = remember(aniToken, malLoggedIn, profile) {
+        com.anilili.data.auth.AccountService.linked.map { it to MangaAccountTracking(it, profile) }
+    }
     var accountDialog by remember(tracking) { mutableStateOf(false) }
     var accountTitle by remember(tracking) { mutableStateOf<MangaTitle?>(null) }
     var remoteList by remember(tracking) { mutableStateOf<MangaAccountList?>(null) }
@@ -231,24 +269,106 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         }
     }
     manageEntry?.let { entry ->
-        val remote = store.linkedCatalogue(entry.title)?.id?.let { id -> remoteList?.entries?.firstOrNull { it.title.id == id } }
-        AlertDialog(onDismissRequest = { manageEntry = null }, title = { Text(entry.title.title) },
-            text = { Column {
-                TextButton(onClick = { manageEntry = null; openSaved(entry, true) }) { Text("Continue reading") }
-                TextButton(onClick = { manageEntry = null; openSaved(entry, false) }) { Text("View details") }
-                if (remote != null) TextButton(onClick = { manageEntry = null; accountTitle = remote.title; accountDialog = true }) { Text("Change reading status") }
-                TextButton(onClick = { manageEntry = null; collectionEdit = entry.title }) { Text("Reading collection") }
-                TextButton(onClick = { manageEntry = null; removeEntry = entry.title }) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
-            } }, confirmButton = { TextButton(onClick = { manageEntry = null }) { Text("Close") } })
+        val canonical = store.linkedCatalogue(entry.title)
+        val canTrack = canonical != null && tracking != null && account != null &&
+            (account != com.anilili.data.auth.AccountService.MAL || canonical.malId != null)
+        var current by remember(entry.title.identity(), tracking) { mutableStateOf<MangaAccountEntry?>(null) }
+        var checking by remember(entry.title.identity(), tracking) { mutableStateOf(canTrack) }
+        var busy by remember(entry.title.identity(), tracking) { mutableStateOf<String?>(null) }
+        var failed by remember(entry.title.identity(), tracking) { mutableStateOf(false) }
+        LaunchedEffect(entry.title.identity(), tracking, canTrack) {
+            if (canTrack && canonical != null && tracking != null) {
+                checking = true
+                resultOf { tracking.entry(canonical) }.onSuccess { current = it; failed = false }.onFailure { failed = true }
+                checking = false
+            }
+        }
+        val enabled = busy == null
+        val dismiss = { manageEntry = null }
+        MidnightDialogHost(
+            onDismiss = dismiss,
+            canDismiss = enabled,
+            header = { showClose ->
+                MidnightMediaHeader(
+                    kicker = if (entry.chapterId != null) "Continue reading" else "My list",
+                    title = entry.title.title,
+                    metadata = entry.readLabel(),
+                    artworkUrl = canonical?.coverUrl,
+                    onDismiss = dismiss.takeIf { showClose && enabled },
+                )
+            },
+            footer = { MidnightDialogFooter(quietText = "Close", onQuiet = dismiss, enabled = enabled) },
+        ) {
+            MidnightSectionLabel("This title")
+            if (entry.chapterId != null) MidnightSettingRow(title = "Continue reading", description = "Resume from your saved page", enabled = enabled,
+                modifier = Modifier.midnightInitialFocus(), onClick = { dismiss(); openSaved(entry, true) })
+            MidnightSettingRow(title = "Details", description = "Synopsis, chapters and providers", enabled = enabled,
+                modifier = if (entry.chapterId == null) Modifier.midnightInitialFocus() else Modifier,
+                onClick = { dismiss(); openSaved(entry, false) })
+            if (entry.chapterId != null && !store.hiddenFromContinue(entry.title)) MidnightSettingRow(
+                title = "Remove from Continue Reading", description = "Only from this row. Your reading progress and lists stay as they are", danger = true, enabled = enabled,
+                onClick = { store.hideFromContinue(entry.title); continueGeneration++; dismiss() })
+            if (canTrack && canonical != null && tracking != null && account != null) {
+                MidnightSectionLabel("Move on ${account.label}")
+                if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (failed) MidnightInlineNotice("Could not read or update your account. Open reading status to retry.", tone = MidnightNoticeTone.ERROR)
+                if (!checking && !failed) listDestinations.filter {
+                    account != com.anilili.data.auth.AccountService.MAL || it.status != "REPEATING"
+                }.forEach { destination ->
+                    MidnightStatusRow(
+                        label = mangaStatusLabel(destination.status),
+                        subtitle = when (destination.status) {
+                            "CURRENT" -> "Reading it now"
+                            "REPEATING" -> "Read it before; reading again"
+                            "COMPLETED" -> "Finished reading"
+                            else -> destination.hint
+                        },
+                        selected = current?.status == destination.status,
+                        busy = busy == destination.status,
+                        enabled = enabled,
+                        destructive = destination.status == "DROPPED",
+                        icon = destination.icon,
+                        claimInitialFocus = false,
+                        onSelect = {
+                            if (busy == null && current?.status != destination.status) {
+                                busy = destination.status
+                                scope.launch {
+                                    resultOf {
+                                        // Preserve the account's confirmed chapter count and score.
+                                        tracking.saveLinked(canonical, destination.status, null, null)
+                                    }.onSuccess {
+                                        if (destination.status != "CURRENT" && destination.status != "REPEATING") {
+                                            store.hideFromContinue(entry.title); continueGeneration++
+                                        }
+                                        accountRefresh++
+                                        dismiss()
+                                    }.onFailure { failed = true; busy = null }
+                                }
+                            }
+                        },
+                    )
+                }
+                MidnightSettingRow(title = "Reading status", description = "Edit progress and rating", enabled = enabled,
+                    onClick = { dismiss(); accountTitle = canonical; accountDialog = true })
+            } else {
+                MidnightSectionLabel("Your list")
+                MidnightInlineNotice(if (account == null) "Sign in to AniList or MyAnimeList to move this title between lists." else "This title needs an exact catalogue match for account tracking.")
+            }
+            MidnightSectionLabel("Local library")
+            MidnightSettingRow(title = "Reading collection", description = "Organize this title", enabled = enabled,
+                onClick = { dismiss(); collectionEdit = entry.title })
+            MidnightSettingRow(title = "Remove from My List", description = "Keep history and downloads", danger = true, enabled = enabled,
+                onClick = { dismiss(); removeEntry = entry.title })
+        }
     }
     removeEntry?.let { entry ->
-        AlertDialog(onDismissRequest = { removeEntry = null }, title = { Text("Remove from My List?") },
-            text = { Text("Remove ${entry.title} from this device's list? Reading history, downloads and your online account are kept.") },
-            confirmButton = { TextButton(onClick = {
+        MidnightConfirmDialog(kicker = "My list", title = "Remove from My List?",
+            body = "Remove ${entry.title} from this device's list? Reading history, downloads and your online account are kept.",
+            confirmText = "Remove", onConfirm = {
                 store.removeFromList(entry)
                 saved.filter { store.linkedCatalogue(it.title)?.id == entry.id && entry.sourceId == MangaDiscoverySource.ID }.forEach { store.removeFromList(it.title) }
                 saved = store.all(); removeEntry = null
-            }) { Text("Remove") } }, dismissButton = { TextButton(onClick = { removeEntry = null }) { Text("Cancel") } })
+            }, onDismiss = { removeEntry = null })
     }
     if (accountDialog && account != null && tracking != null) MangaAccountDialog(account, tracking, accountTitle,
         onDismiss = { accountDialog = false }, onOpen = { entry -> accountDialog = false; readImmediately = false; selected = entry },
@@ -266,8 +386,9 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     }
     importError?.let { message -> AlertDialog(onDismissRequest = { importError = null }, title = { Text("Import failed") },
         text = { Text(message) }, confirmButton = { TextButton(onClick = { importError = null }) { Text("Close") } }) }
-    val home = section == MangaSection.HOME
-    val browse = section == MangaSection.BROWSE
+    val continueEntries = remember(saved, registry, continueGeneration) { saved.filter { it.chapterId != null && registry.byId(it.title.sourceId) != null && !store.hiddenFromContinue(it.title) } }
+    val home = section == MangaSection.HOME && initialMangaId == null
+    val browse = section == MangaSection.BROWSE && initialMangaId == null
     val library = section == MangaSection.LIBRARY
     val device = LocalAppDeviceProfile.current
     val bottom = LocalAppChromeBottomInset.current
@@ -279,7 +400,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     var browseFilters by rememberSaveable { mutableStateOf(true) }
     val back: () -> Unit = {
         if (chapter != null) { chapter = null; saved = store.all(); if (openedFromDownloads) { selected = null; openedFromDownloads = false; revealChrome() } }
-        else if (selected != null) { val parent = discoveryParent; selected = parent; discoveryParent = null; readImmediately = parent != null; saved = store.all(); if (selected == null) revealChrome() }
+        else if (selected != null) { val parent = discoveryParent; if (parent == null && initialMangaId != null) onBack() else { selected = parent; restoreCatalogueId = parent?.id?.toIntOrNull(); discoveryParent = null; readImmediately = parent != null; saved = store.all(); if (selected == null) revealChrome() } }
         else onBack()
     }
     BackHandler(selected != null || chapter != null) { back() }
@@ -304,8 +425,18 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         text = { Text("AniList provides discovery metadata and official publisher links. In-app reading uses available built-in provider catalogues and local archives. Eligible bundled sources appear immediately. Reading providers are searched only when you open a manga title. AniList is discovery metadata, not a reading source. Credits: AniLife and Kotatsu-Redo.") },
         dismissButton = { TextButton(onClick = { ProviderDiagnosticJournal.copy(healthContext, providerState) }) { Text("Copy full report") } },
         confirmButton = { TextButton(onClick = { attribution = false }) { Text("Close") } })
+    if (openingCatalogue || openingFailed) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (openingCatalogue) LoadingBox() else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                MangaError("Could not load manga details") { openingRetry++ }
+                TextButton(onClick = onBack) { Text("Back") }
+            }
+        }
+        return
+    }
     val title = selected
     val activeChapter = chapter
+    SideEffect { if (title?.sourceId == MangaDiscoverySource.ID) restoreCatalogueId = title.id.toIntOrNull() }
     val journalReport = com.anilili.ui.journal.LocalJournalReport.current
     val journalTitle = discoveryParent ?: title?.let { store.linkedCatalogue(it) ?: it }
     var readerBottomSpace by remember(activeChapter != null) { mutableStateOf(128.dp) }
@@ -337,7 +468,13 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         if (offline.read(next) == null && offline.automaticBytes() < offline.smartOptions().limitBytes)
                             runCatching { scheduleMangaOffline(healthContext, offline, title, next, offline.wifiOnly(), automatic = true) }
                     }
-                }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null && tracking != null) scope.launch { resultOf { tracking.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure { android.widget.Toast.makeText(healthContext, "Chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show() } } },
+                }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null) scope.launch {
+                    chapterTrackers.forEach { (service, tracker) ->
+                        resultOf { tracker.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure {
+                            android.widget.Toast.makeText(healthContext, "${service.label} chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } },
                 onChapter = { chapter = it },
                 previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
                 nextChapter = distinct.getOrNull(index - 1)?.let { entry -> { chapter = entry } })
@@ -460,12 +597,12 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         }
                     }
                 }
-                if (home && saved.any { it.chapterId != null && registry.byId(it.title.sourceId) != null }) item("continue") {
+                if (home && continueEntries.isNotEmpty()) item("continue") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         MangaHeading("Continue Reading")
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(saved.filter { it.chapterId != null && registry.byId(it.title.sourceId) != null }, key = { it.title.identity() }) { entry ->
-                                MangaContinueCard(entry, Modifier.width(170.dp)) { openSaved(entry, true) }
+                            items(continueEntries, key = { it.title.identity() }) { entry ->
+                                MangaContinueCard(entry, Modifier.width(continueCardWidth()), onMenu = { manageEntry = entry }) { openSaved(entry, true) }
                             }
                         }
                     }
@@ -722,38 +859,98 @@ private fun MangaDetailStats(title: MangaTitle, chapterCount: Int) {
 }
 
 @Composable
+private fun MangaAnimeAdaptations(title: MangaTitle) {
+    val open = LocalOpenAnimeDetails.current ?: return
+    val id = title.id.toIntOrNull()?.takeIf { it > 0 } ?: return
+    val adaptations by produceState<List<com.anilili.data.model.Media>>(emptyList(), id) {
+        value = resultOf { com.anilili.data.AppGraph.aniList.mangaAnimeAdaptations(id) }.getOrDefault(emptyList())
+    }
+    if (adaptations.isNotEmpty()) {
+        MangaHeading("Anime adaptations")
+        val width = LocalAppDeviceProfile.current.posterWidth
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(adaptations, key = { it.id }) { media -> AnimeCard(media, { open(media.id) }, Modifier.width(width)) }
+        }
+    }
+}
+
+@Composable
 private fun MangaRelatedTitles(title: MangaTitle, onChoose: (MangaTitle) -> Unit) {
     var related by remember(title.id) { mutableStateOf<List<MangaTitle>>(emptyList()) }
+    var recommended by remember(title.id) { mutableStateOf<List<MangaTitle>>(emptyList()) }
     var loading by remember(title.id) { mutableStateOf(true) }
     var failed by remember(title.id) { mutableStateOf(false) }
     var retry by remember(title.id) { mutableIntStateOf(0) }
     LaunchedEffect(title.id, retry) {
         loading = true; failed = false
-        resultOf { MangaDiscoverySource().relatedTitles(title.id) }.onSuccess { related = it }.onFailure { failed = true }
+        val catalogue = MangaDiscoverySource()
+        resultOf { catalogue.relatedTitles(title.id) }.onSuccess { related = it }.onFailure { failed = true }
+        resultOf { catalogue.recommendedTitles(title.id) }.onSuccess { recommended = it }.onFailure { failed = true }
         loading = false
     }
+    val suggestions = recommended.filterNot { item -> related.any { it.id == item.id } }
+    val device = LocalAppDeviceProfile.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if (failed) MangaError("Could not load related manga") { retry++ }
-        else if (related.isEmpty()) MangaEmpty("No related manga", "AniList has no related manga listed for this title.")
-        else MangaRail("Related manga", related, onChoose)
+        if (related.isNotEmpty()) MangaRelatedGrid("Related manga", related, onChoose)
+        if (suggestions.isNotEmpty()) MangaRelatedGrid("More like this", suggestions, onChoose)
+        MangaAnimeAdaptations(title)
+        if (!loading && failed) MangaError("Some related titles could not load") { retry++ }
+        else if (!loading && related.isEmpty() && suggestions.isEmpty()) MangaEmpty("No related manga", "AniList has no related manga or recommendations for this title.")
     }
 }
 
 @Composable
+internal fun MangaRelatedGrid(label: String, titles: List<MangaTitle>, onChoose: (MangaTitle) -> Unit) {
+    val device = LocalAppDeviceProfile.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val spacing = if (device.isTv) 16.dp else 9.dp
+        val count = device.homePosterColumns(maxWidth, spacing).coerceAtLeast(2)
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            MangaHeading(label)
+            titles.chunked(count).forEachIndexed { index, row ->
+                Row(Modifier.fillMaxWidth().balancedReveal(row.first().id, delayMillis = index.coerceAtMost(2) * 40, once = true), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                    row.forEach { item -> MangaPoster(item, Modifier.weight(1f)) { onChoose(item) } }
+                    repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun MangaPoster(title: MangaTitle, modifier: Modifier = Modifier, subtitle: String? = null, progress: Float? = null, onMenu: (() -> Unit)? = null, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(.68f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+    val device = LocalAppDeviceProfile.current
+    val poster = rememberPosterElements()
+    val showTitle = poster.shows(PosterElement.TITLE)
+    val showDetails = poster.shows(PosterElement.DETAILS)
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val motion = rememberLumosMotionEnabled() && !device.isTv
+    val scale by animateFloatAsState(if (motion && pressed) .975f else 1f,
+        tween(if (pressed) LumosMotionTiming.PRESS else LumosMotionTiming.RELEASE, easing = FastOutSlowInEasing), label = "mangaPosterPress")
+    val style = if (device.isTv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge
+    val titleHeight = with(LocalDensity.current) { style.lineHeight.toDp() * 2 + 4.dp }
+    Column(modifier.focusHighlight(if (showTitle || showDetails) CaptionedCardShape else RoundedCornerShape(12.dp))
+        .dpadClickable(onClick = onClick, onLongClick = onMenu ?: onClick)
+        .combinedClickable(interactionSource = pressSource, indication = LocalIndication.current,
+            onClickLabel = "Open details for ${title.title}", onClick = onClick, onLongClick = onMenu)) {
+        Box(Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+            .aspectRatio(2f / 3f).glassCard(RoundedCornerShape(18.dp))) {
             MangaArtwork(title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            title.averageScore?.let { score -> Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = CircleShape, color = Color.Black.copy(alpha = .75f)) { Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Star, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary); Text("$score%", color = Color.White, style = MaterialTheme.typography.labelSmall) } } }
+            title.averageScore?.takeIf { poster.shows(PosterElement.SCORE) }?.let { score ->
+                RatingBadge(score, Modifier.align(Alignment.TopEnd).padding(5.dp))
+            }
             if (progress != null) LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+            if (onMenu != null && !device.isTv) ContinueCardOverflow(title.title, onMenu, Modifier.align(Alignment.TopStart))
         }
-        Row(verticalAlignment = Alignment.Top) {
-            Text(title.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, minLines = if (onMenu != null) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (onMenu != null) IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.MoreVert, "Manage list entry") }
-        }
-        val label = subtitle ?: listOfNotNull(title.kind.label.takeUnless { title.kind == MangaKind.OTHER }, title.year?.toString(), title.knownChapterCount?.let { "$it CH" }).joinToString(" · ")
-        if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp))
+        if (showTitle) Text(title.title, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = if (device.isTv) 8.dp else 5.dp).heightIn(min = titleHeight))
+        val label = subtitle ?: listOfNotNull(title.kind.label.takeUnless { title.kind == MangaKind.OTHER }, title.year?.toString(), title.knownChapterCount?.let { "$it CH" }).joinToString("  ·  ")
+        if (showDetails && label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = if (showTitle) 2.dp else 5.dp))
     }
 }
 
@@ -775,14 +972,28 @@ private fun ContinueReadingBadge(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(14.dp))) {
-            MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, continueBadge = true)
-            if (entry.pageCount > 0) LinearProgressIndicator(progress = { ((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
+    val device = LocalAppDeviceProfile.current
+    Column(modifier.focusHighlight(CaptionedCardShape)
+        .dpadClickable(onClick = onClick, onLongClick = onMenu)
+        .combinedClickable(onClickLabel = "Resume ${entry.title.title}", onLongClickLabel = "Manage Continue Reading", onClick = onClick, onLongClick = onMenu)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (device.isTv) 16f / 9f else 1.4f).glassCard(RoundedCornerShape(18.dp))) {
+            MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(.16f)))
+            Box(Modifier.align(Alignment.Center).size(32.dp).clip(CircleShape)
+                .background(Color.Black.copy(.50f)).border(1.dp, Color.White.copy(.24f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Book, null, tint = Color.White, modifier = Modifier.size(19.dp))
+            }
+            if (!device.isTv) ContinueCardOverflow(entry.title.title, onMenu, Modifier.align(Alignment.TopEnd))
+            if (entry.pageCount > 0) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color.White.copy(.25f))) {
+                    Box(Modifier.fillMaxWidth(((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.primary))
+                }
+            }
         }
-        Text(entry.title.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(entry.title.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
         Text(entry.readLabel(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -966,6 +1177,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                     if (details.genres.isNotEmpty()) GenreRow(details.genres.distinct())
                     if (details.unrated) Text("This provider has not supplied a content rating for this title.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Description(cleanMangaDescription(details.description), heading = "Details")
+                    if (source.metadataOnly) MangaAnimeAdaptations(title)
                     val extraMetadata = listOf("Authors" to details.authors.joinToString(", "), "Alternative titles" to details.alternativeTitles.joinToString(" · ")).filter { it.second.isNotBlank() }
                     if (extraMetadata.isNotEmpty()) Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(18.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         extraMetadata.forEach { (name, value) ->
@@ -1056,6 +1268,33 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
         loading = true; error = null
         resultOf { val local = offlineStore?.let { localStore -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { localStore.pages(offlineChapterKey(chapter)) } }.orEmpty(); if (local.isNotEmpty()) local else if (source is DownloadedMangaSource) error("Downloaded files missing. Re-download the chapter.") else source.pages(chapter.id) }.onSuccess { pages = it; if (it.isNotEmpty()) position = position.coerceIn(0, it.lastIndex) }.onFailure { error = healthError(it) }
         loading = false
+    }
+    // Only report actual reading while the reader is visible. The session owner prevents
+    // an old chapter's cleanup from clearing a newly opened chapter's presence.
+    val presenceSession = remember(title.identity(), chapter.id) { java.util.UUID.randomUUID().toString() }
+    val richPresenceEnabled by com.anilili.data.settings.SettingsStore.discordRichPresence.collectAsState()
+    val discordConnected by com.anilili.data.discord.DiscordAuthManager.loggedIn.collectAsState()
+    val presenceCatalogue = remember(title, store) {
+        if (title.sourceId == MangaDiscoverySource.ID) title else store.linkedCatalogue(title)
+    }
+    val readerLifecycle = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+    LaunchedEffect(presenceSession, readerLifecycle, richPresenceEnabled, discordConnected, loading, error, pages.size) {
+        if (readerLifecycle == null || !richPresenceEnabled || !discordConnected || loading || error != null || pages.isEmpty()) return@LaunchedEffect
+        readerLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            try {
+                snapshotFlow { position.coerceIn(0, pages.lastIndex) }.distinctUntilChanged().collect { page ->
+                    com.anilili.data.discord.DiscordPresence.reading(
+                        session = presenceSession, title = presenceCatalogue?.title ?: title.title,
+                        chapterNumber = chapter.chapterNumber, chapterTitle = chapter.label(),
+                        page = page + 1, totalPages = pages.size,
+                        cover = presenceCatalogue?.coverUrl?.takeIf { it.startsWith("https://") },
+                        anilistId = presenceCatalogue?.id?.toIntOrNull() ?: 0,
+                    )
+                }
+            } finally {
+                com.anilili.data.discord.DiscordPresence.stopReading(presenceSession)
+            }
+        }
     }
     if (chapterMenu) MangaChapterPicker(chapters, chapter, store, title, onDismiss = { chapterMenu = false }, onSelect = { chapterMenu = false; onChapter(it) })
     if (modeMenu) MangaReaderSettings(mode, background, ambient, fullscreen, magnify, awake, brightness, ambientStrength, options,

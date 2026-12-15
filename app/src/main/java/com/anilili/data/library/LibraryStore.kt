@@ -387,6 +387,7 @@ object LibraryStore {
         }
         if (service != null && syncable && SettingsStore.syncSavedToAniList.value) {
             val saved = updated.any { it.anilistId == entry.anilistId }
+            ListProgressSyncWorker.enqueueSecondarySaved(appContext, entry.anilistId, saved, service)
             scope.launch {
                 aniListSyncMutex.withLock {
                     runCatching { pushSavedState(service, entry.anilistId, saved) }

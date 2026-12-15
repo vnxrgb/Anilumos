@@ -61,6 +61,68 @@ class MalClientTest {
     }
 
     @Test
+    fun `401 on a progress patch refreshes once and replays the same form`() = runBlocking {
+        var recoveryCalls = 0
+        client = MalClient(
+            client = OkHttpClient(),
+            json = Json { ignoreUnknownKeys = true },
+            apiBaseUrl = server.url("/v2").toString(),
+            accessTokenProvider = { "old-token" },
+            rejectedTokenRecovery = { rejected ->
+                assertEquals("old-token", rejected)
+                recoveryCalls++
+                "new-token"
+            },
+        )
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setBody("""{"status":"watching","num_episodes_watched":1}"""))
+        assertEquals(1, client.updateListStatus(62331, progress = 1, status = "watching").numEpisodesWatched)
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals("Bearer old-token", first.getHeader("Authorization"))
+        assertEquals("Bearer new-token", second.getHeader("Authorization"))
+        assertEquals(first.path, second.path)
+        assertEquals(first.body.readUtf8(), second.body.readUtf8())
+        assertEquals(1, recoveryCalls)
+    }
+
+    @Test
+    fun `401 on a catalogue read retries only once`() {
+        var recoveryCalls = 0
+        client = MalClient(
+            client = OkHttpClient(),
+            json = Json { ignoreUnknownKeys = true },
+            apiBaseUrl = server.url("/v2").toString(),
+            accessTokenProvider = { "old-token" },
+            rejectedTokenRecovery = { recoveryCalls++; "new-token" },
+        )
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(401))
+        val error = assertThrows(IllegalStateException::class.java) {
+            runBlocking { client.animeStatus(62331) }
+        }
+        assertTrue(error.message.orEmpty().contains("reconnect MyAnimeList"))
+        assertEquals(2, server.requestCount)
+        assertEquals(1, recoveryCalls)
+    }
+
+    @Test
+    fun `missing replacement never replays an unauthorized write`() {
+        client = MalClient(
+            client = OkHttpClient(),
+            json = Json { ignoreUnknownKeys = true },
+            apiBaseUrl = server.url("/v2").toString(),
+            accessTokenProvider = { "old-token" },
+            rejectedTokenRecovery = { null },
+        )
+        server.enqueue(MockResponse().setResponseCode(401))
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { client.updateListStatus(62331, progress = 1) }
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `a score is sent on its own and checked against what MAL kept`() = runBlocking {
         server.enqueue(
             MockResponse()

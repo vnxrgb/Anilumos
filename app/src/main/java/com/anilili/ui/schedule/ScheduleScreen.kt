@@ -90,6 +90,7 @@ import com.anilili.ui.adaptive.rememberFocusFill
 import com.anilili.ui.components.AppChromeListBottomGap
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.LocalTimeOfDayFormatter
 import com.anilili.ui.components.cinematicFilterChipColors
@@ -277,8 +278,9 @@ fun ScheduleScreen(
                 } else {
                     DayTabs(today, vm.selectedDate, vm::selectDate)
                     SelectedDateLabel(vm.selectedDate)
+                    LumosLoadingHandoff(loading = visibleSchedule is UiState.Loading) {
                     when (val s = visibleSchedule) {
-                        is UiState.Loading -> LoadingBox()
+                        is UiState.Loading -> Unit
                         is UiState.Error -> ErrorBox(s.failure, vm::load)
                         is UiState.Success -> PullRefreshContainer(
                             isRefreshing = isRefreshing,
@@ -287,6 +289,7 @@ fun ScheduleScreen(
                         ) {
                             ScheduleList(s.data, scheduled, onAnimeClick, toggleReminder, stepperClearance)
                         }
+                    }
                     }
                 }
             }

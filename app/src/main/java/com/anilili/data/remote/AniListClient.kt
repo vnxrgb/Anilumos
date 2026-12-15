@@ -397,6 +397,28 @@ class AniListClient(
         return confirmed
     }
 
+    /** Exact anime adaptations only: never infer cross-media identity from title text. */
+    suspend fun mangaAnimeAdaptations(id: Int): List<Media> {
+        require(id > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: MANGA) {
+                relations { edges { relationType node { type $mediaListFields } } }
+              }
+            }
+        """.trimIndent()
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList adaptations response is missing data")
+        val edges = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("edges") as? JsonArray ?: JsonArray(emptyList())
+        return edges.mapNotNull { raw ->
+            val edge = raw as? JsonObject ?: return@mapNotNull null
+            if (edge["relationType"]?.jsonPrimitive?.contentOrNull != "ADAPTATION") return@mapNotNull null
+            val node = edge["node"] as? JsonObject ?: return@mapNotNull null
+            if (node["type"]?.jsonPrimitive?.contentOrNull != "ANIME" || node["isAdult"]?.jsonPrimitive?.booleanOrNull != false) return@mapNotNull null
+            json.decodeFromJsonElement(Media.serializer(), node)
+        }.distinctBy { it.id }
+    }
+
     /** Related manga metadata is loaded only when the related tab is opened. */
     suspend fun mangaRelations(id: Int): JsonObject {
         require(id > 0)
@@ -417,6 +439,31 @@ class AniListClient(
         val nodes = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("nodes") as? JsonArray ?: JsonArray(emptyList())
         return buildJsonObject {
             put("media", JsonArray(nodes.filter { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "MANGA" }))
+        }
+    }
+
+    /** AniList community recommendations for manga, using the existing rate gate. */
+    suspend fun mangaRecommendations(id: Int): JsonObject {
+        require(id > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: MANGA) {
+                recommendations(sort: [RATING_DESC], perPage: 24) {
+                  nodes { mediaRecommendation {
+                    id idMal type title { userPreferred romaji english native } isAdult countryOfOrigin
+                    coverImage { large extraLarge } bannerImage description(asHtml: false)
+                    genres status chapters averageScore popularity startDate { year month day } siteUrl
+                    externalLinks { site url type }
+                  } }
+                }
+              }
+            }
+        """.trimIndent()
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList manga recommendations response is missing data")
+        val nodes = ((data["Media"] as? JsonObject)?.get("recommendations") as? JsonObject)?.get("nodes") as? JsonArray ?: JsonArray(emptyList())
+        return buildJsonObject {
+            put("media", JsonArray(nodes.mapNotNull { (it as? JsonObject)?.get("mediaRecommendation") as? JsonObject }.filter { it["type"]?.jsonPrimitive?.contentOrNull == "MANGA" }))
         }
     }
 

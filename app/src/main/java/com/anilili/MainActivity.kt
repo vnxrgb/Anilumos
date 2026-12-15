@@ -856,7 +856,7 @@ private fun MiruroRoot(
     // A screen exiting through an animation must not override the screen coming in.
     var artworkBarReport by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val browsingBars = !deviceProfile.isTv && !inPictureInPicture &&
-        (currentRoute == Routes.HOME || currentRoute == Routes.DETAIL)
+        (currentRoute == Routes.HOME || currentRoute == Routes.DETAIL || currentRoute == Routes.MANGA_DETAIL)
     SideEffect {
         // Default to white during the transition into an artwork route. The visible entry
         // then reports whether its artwork has actually scrolled clear.
@@ -867,7 +867,7 @@ private fun MiruroRoot(
     // The anime page keeps the phone's tab bar (and the tablet's rail): it is where most browsing
     // lands, and without the bar every jump to another tab from there cost a Back first. No tab is
     // lit on it, because it belongs to whichever tab the viewer came from.
-    val showPhoneNavigation = showBottomBar || currentRoute == Routes.DETAIL
+    val showPhoneNavigation = showBottomBar || currentRoute == Routes.DETAIL || currentRoute == Routes.MANGA_DETAIL
     val menuLanguage by SettingsStore.menuLanguage.collectAsState()
     val appLayoutMode by SettingsStore.appLayoutMode.collectAsState()
     val cinema = !deviceProfile.isTv && appLayoutMode == AppLayoutMode.CINEMA
@@ -1074,9 +1074,11 @@ private fun MiruroRoot(
     val journalProfileOverlay by com.anilili.ui.profiles.ProfilesUi.overlay.collectAsState()
     val chromeTakeover = remember { AppChromeTakeover() }
     val opticalBackdrop = rememberLayerBackdrop()
-    val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode)
+    val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode || (currentRoute == Routes.MANGA_DETAIL && !deviceProfile.isTv))
     CompositionLocalProvider(
         com.anilili.manga.LocalMangaProviderState provides mangaProviders,
+        com.anilili.manga.LocalOpenMangaDetails provides (if (deviceProfile.isTv) null else { id: Int -> nav.navigate(Routes.mangaDetail(id)) }),
+        com.anilili.manga.LocalOpenAnimeDetails provides { id -> nav.navigate(Routes.detail(id)) },
         com.anilili.manga.LocalContentMode provides if (mangaMode) com.anilili.manga.ContentMode.MANGA else com.anilili.manga.ContentMode.ANIME,
         com.anilili.manga.LocalContentModeSwitchEnabled provides (!deviceProfile.isTv && !inPictureInPicture),
         com.anilili.manga.LocalSelectContentMode provides { mode ->
@@ -1996,14 +1998,44 @@ private fun AppNavHost(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val motionEnabled = com.anilili.ui.components.rememberLumosMotionEnabled()
+    val fullMotion = !LocalAppDeviceProfile.current.isTv && motionEnabled
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
         modifier = modifier,
-        enterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
-        exitTransition = { tabSwipe?.exit(DefaultNavExit) ?: DefaultNavExit },
-        popEnterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
-        popExitTransition = { tabSwipe?.exit(DefaultNavExit) ?: DefaultNavExit },
+        enterTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavEnter
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavEnter else DefaultNavEnter
+            if (!motionEnabled) androidx.compose.animation.EnterTransition.None else tabSwipe?.enter(fallback) ?: fallback
+        },
+        exitTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavExit
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavExit else DefaultNavExit
+            if (!motionEnabled) androidx.compose.animation.ExitTransition.None else tabSwipe?.exit(fallback) ?: fallback
+        },
+        popEnterTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackEnter
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavEnter else DefaultNavEnter
+            if (!motionEnabled) androidx.compose.animation.EnterTransition.None else tabSwipe?.enter(fallback) ?: fallback
+        },
+        popExitTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackExit
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavExit else DefaultNavExit
+            if (!motionEnabled) androidx.compose.animation.ExitTransition.None else tabSwipe?.exit(fallback) ?: fallback
+        },
     ) {
             composable(Routes.HOME) { entry ->
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route HOME content entered") }
@@ -2132,6 +2164,20 @@ private fun AppNavHost(
                     DownloadedEpisodeScreen(
                         downloadId = downloadId,
                         onBack = { nav.popBackStack() },
+                    )
+                }
+            }
+
+            composable(
+                route = Routes.MANGA_DETAIL,
+                arguments = listOf(navArgument(Routes.Arg.ID) { type = NavType.IntType }),
+            ) { entry ->
+                val id = entry.arguments?.getInt(Routes.Arg.ID)?.takeIf { it > 0 } ?: return@composable
+                CompositionLocalProvider(com.anilili.manga.LocalContentMode provides com.anilili.manga.ContentMode.MANGA) {
+                    com.anilili.manga.MangaScreen(
+                        onBack = { nav.popBackStack() },
+                        initialMangaId = id,
+                        onHeroUnderBarsChanged = { over -> if (nav.currentBackStackEntry?.id == entry.id) onArtworkUnderBarsChanged(entry.id, over) },
                     )
                 }
             }

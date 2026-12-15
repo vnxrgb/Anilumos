@@ -1,6 +1,7 @@
 package com.anilili.ui.dialogs
 
 import com.anilili.ui.theme.appCanvas
+import com.anilili.ui.components.balancedReveal
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -359,6 +360,7 @@ fun MidnightTvCard(
                 modifier = modifier
                     .align(Alignment.CenterStart)
                     .width(cardWidth)
+                    .balancedReveal(Unit, travelDp = 4f)
                     .clip(shape)
                     .background(Midnight.TvSurface)
                     .border(1.dp, Midnight.Line2, shape)
@@ -413,6 +415,7 @@ fun MidnightModal(
                 modifier = modifier
                     .align(Alignment.Center)
                     .width(width)
+                    .balancedReveal(Unit, travelDp = 6f)
                     .clip(shape)
                     .popupGlass(backdrop)
                     .background(

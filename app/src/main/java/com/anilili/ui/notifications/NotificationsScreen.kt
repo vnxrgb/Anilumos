@@ -81,7 +81,7 @@ import com.anilili.ui.adaptive.rememberTvFocusTarget
 import com.anilili.ui.adaptive.tvFocusHandoff
 import com.anilili.ui.adaptive.tvFocusTarget
 import com.anilili.ui.components.ErrorBox
-import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.ScrollAwareTopBar
 import com.anilili.ui.rethrowIfCancellation
 import java.time.Instant
@@ -235,8 +235,9 @@ fun NotificationsScreen(
                 return@Box
             }
 
+            LumosLoadingHandoff(loading = state is UiState.Loading) {
             when (val current = state) {
-                is UiState.Loading -> LoadingBox()
+                is UiState.Loading -> Unit
                 is UiState.Error -> ErrorBox(current.failure, vm::refresh)
                 is UiState.Success -> NotificationList(
                     items = current.data,
@@ -250,6 +251,7 @@ fun NotificationsScreen(
                     backFocusRequester = backFocusRequester,
                     tvContentFocusTarget = tvContentFocusTarget,
                 )
+            }
             }
         }
     }

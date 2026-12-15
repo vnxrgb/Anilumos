@@ -89,8 +89,24 @@ fun rememberTabSwipeState(): TabSwipeState {
 }
 
 /** NavHost's own default hand-over, kept for every navigation that is not a swipe. */
-val DefaultNavEnter: EnterTransition = fadeIn(tween(700))
-val DefaultNavExit: ExitTransition = fadeOut(tween(700))
+val DefaultNavEnter: EnterTransition = fadeIn(tween(260, easing = FastOutSlowInEasing))
+val DefaultNavExit: ExitTransition = fadeOut(tween(220, easing = FastOutSlowInEasing))
+
+// The home hero and detail header intentionally use different crops. Keep the
+// underlying screen fully visible while the top screen fades; never stretch the
+// portrait into the landscape banner or fade both screens toward an empty canvas.
+val SpotlightNavEnter: EnterTransition = fadeIn(tween(LumosMotionTiming.HERO_NAVIGATION, easing = FastOutSlowInEasing))
+val SpotlightNavExit: ExitTransition = ExitTransition.None
+val SpotlightBackEnter: EnterTransition = EnterTransition.None
+val SpotlightBackExit: ExitTransition = fadeOut(tween(LumosMotionTiming.HERO_NAVIGATION, easing = FastOutSlowInEasing))
+
+// Directional motion for normal pushes and pops; gestures keep their own full-width handoff.
+val ForwardNavEnter = fadeIn(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) +
+    slideInHorizontally(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) { it / 24 }
+val ForwardNavExit: ExitTransition = ExitTransition.None
+val BackNavEnter: EnterTransition = EnterTransition.None
+val BackNavExit = fadeOut(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) +
+    slideOutHorizontally(tween(LumosMotionTiming.NAVIGATION, easing = FastOutSlowInEasing)) { it / 24 }
 
 /**
  * Lets a horizontal swipe turn the phone's tab pages, the way Instagram's do.

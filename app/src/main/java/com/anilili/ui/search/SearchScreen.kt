@@ -139,7 +139,7 @@ import com.anilili.ui.adaptive.rememberFocusFill
 import com.anilili.ui.components.AnimeCard
 import com.anilili.ui.components.AppChromeListBottomGap
 import com.anilili.ui.components.ErrorBox
-import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.PageTitleBar
 import com.anilili.ui.components.PullRefreshContainer
@@ -376,8 +376,10 @@ fun SearchScreen(
                     .weight(1f)
                     .then(if (browseBackdrop != null) Modifier.hazeSource(browseBackdrop) else Modifier),
             ) {
+                LumosLoadingHandoff(loading = state is UiState.Loading,
+                    loaderModifier = Modifier.padding(top = reservedHeaderHeight)) {
                 when (val current = state) {
-                    is UiState.Loading -> LoadingBox(Modifier.padding(top = reservedHeaderHeight))
+                    is UiState.Loading -> Unit
                     is UiState.Error -> ErrorBox(
                         current.failure,
                         vm::retry,
@@ -426,6 +428,7 @@ fun SearchScreen(
                             onSortChange = vm::setSort,
                         )
                     }
+                }
                 }
             }
         }

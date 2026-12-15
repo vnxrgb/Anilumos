@@ -178,4 +178,17 @@ class WatchOrderTest {
 
         assertEquals("The real synopsis", entry.media.description)
     }
+    @Test
+    fun `split seasons retain distinct watch positions but share season labels`() {
+        val chain = listOf(
+            media(1, "Fire Force", year = 2019),
+            media(2, "Fire Force Season 2", year = 2020),
+            media(3, "Fire Force Season 3", year = 2025),
+            media(4, "Fire Force Season 3 Part 2", year = 2026),
+        )
+        val entries = buildWatchOrder(chain.first(), chain, chain)
+        assertEquals(listOf(1, 2, 3, 4), entries.map { it.position })
+        assertEquals(listOf("Season 1", "Season 2", "Season 3 Part 1", "Season 3 Part 2"),
+            entries.map { it.kindLabel() })
+    }
 }

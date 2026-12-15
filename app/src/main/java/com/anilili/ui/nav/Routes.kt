@@ -20,6 +20,9 @@ object Routes {
     const val DOWNLOAD = "download/{downloadId}"
     fun download(downloadId: String) = "download/${Uri.encode(downloadId)}"
 
+    const val MANGA_DETAIL = "manga-detail/{id}"
+    fun mangaDetail(id: Int) = "manga-detail/$id"
+
     const val DETAIL = "detail/{id}"
 
     /**

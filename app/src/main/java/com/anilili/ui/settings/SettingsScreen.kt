@@ -2766,8 +2766,9 @@ fun SettingsScreen(
                     MidnightSettingRow(
                         title = "AniList",
                         description = when {
-                            token != null -> "The active list service"
-                            malLoggedIn -> "Signing in switches list sync to AniList"
+                            token != null && malLoggedIn -> "Connected alongside MyAnimeList · primary list view"
+                            token != null -> "Connected list service"
+                            malLoggedIn -> "Connect AniList alongside MyAnimeList"
                             else -> "Your lists and episode progress, on every device"
                         },
                         connected = token != null,
@@ -2779,8 +2780,9 @@ fun SettingsScreen(
                     MidnightSettingRow(
                         title = "MyAnimeList",
                         description = when {
-                            malLoggedIn && token == null -> "The active list service"
-                            token != null -> "Signing in switches list sync to MyAnimeList"
+                            malLoggedIn && token != null -> "Connected alongside AniList"
+                            malLoggedIn -> "Connected list service"
+                            token != null -> "Connect MyAnimeList alongside AniList"
                             else -> "Your lists and episode progress, on every device"
                         },
                         connected = malLoggedIn,
@@ -2808,7 +2810,7 @@ fun SettingsScreen(
                 item(key = "Sync episode progress") {
                     MidnightSettingSwitchRow(
                         title = "Sync episode progress",
-                        description = "Update watched episodes while playing",
+                        description = "Update watched episodes on connected lists while playing",
                         checked = autoSync,
                         onCheckedChange = SettingsStore::setAutoSyncAniList,
                     )
@@ -2822,7 +2824,7 @@ fun SettingsScreen(
                     )
                 }
                 // Beside the list service rather than one of them: see SimklSettingRow.
-                item(key = "Simkl") { SimklSettingRow() }
+                item(key = "Simkl") { SimklSettingRow(title = "Simkl") }
                 if (malLoggedIn) {
                     item(key = "MyAnimeList tags as lists") {
                         MidnightSettingRow(

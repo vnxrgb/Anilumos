@@ -19,6 +19,7 @@ import com.anilili.ui.theme.appCanvasFade
 import com.anilili.ui.theme.appCanvas
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -166,7 +167,10 @@ import com.anilili.ui.components.AppChromeListBottomGap
 import com.anilili.ui.components.CardCornerAction
 import com.anilili.ui.components.ContinueWatchingActionsDialog
 import com.anilili.ui.components.ErrorBox
-import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.LumosLoadingHandoff
+import com.anilili.ui.components.balancedReveal
+import com.anilili.ui.components.HeroArtworkHandoff
+import androidx.compose.animation.animateContentSize
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.PullRefreshContainer
 import com.anilili.ui.components.ScrollAwareTopBar
@@ -245,6 +249,8 @@ fun HomeScreen(
     }
 
     if (device.isTv) {
+        LumosLoadingHandoff(loading = state is UiState.Loading && !slowStartup,
+            loaderModifier = modifier.padding(top = TvTopNavigationHeight)) {
         when (val s = state) {
             is UiState.Loading -> {
                 if (slowStartup) {
@@ -262,7 +268,7 @@ fun HomeScreen(
                         modifier = modifier.padding(top = TvTopNavigationHeight),
                     )
                 } else {
-                    LoadingBox(modifier.padding(top = TvTopNavigationHeight))
+                    Unit // The handoff owns the loader.
                 }
             }
             is UiState.Error -> ErrorBox(
@@ -293,6 +299,7 @@ fun HomeScreen(
                     primaryActionFocusTarget = tvPrimaryFocusTarget,
                 )
             }
+        }
         }
         return
     }
@@ -342,6 +349,8 @@ fun HomeScreen(
             }
         },
     ) { padding ->
+        LumosLoadingHandoff(loading = state is UiState.Loading && !slowStartup,
+            loaderModifier = Modifier.padding(padding)) {
         when (val s = state) {
             is UiState.Loading -> {
                 if (slowStartup) {
@@ -359,7 +368,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(padding),
                     )
                 } else {
-                    LoadingBox(Modifier.padding(padding))
+                    Unit // The handoff owns the loader.
                 }
             }
             is UiState.Error -> ErrorBox(s.failure, vm::load, Modifier.padding(padding))
@@ -392,6 +401,7 @@ fun HomeScreen(
                     contentPadding = padding,
                 )
             }
+        }
         }
     }
 }
@@ -727,7 +737,10 @@ private fun HomeContent(
                                     },
                                     fadeOutSpec = null,
                                 )
-                                .homeRowDragItem(drag, row),
+                                .homeRowDragItem(drag, row)
+                                .then(if (drawnRows.indexOf(row) < 3 && !drag.active)
+                                    Modifier.balancedReveal(key, delayMillis = drawnRows.indexOf(row) * 40, once = true)
+                                else Modifier),
                         ) {
                             when (row) {
                                 HomeRow.CONTINUE -> ContinueRail(
@@ -906,7 +919,8 @@ private fun HeroPager(
         LaunchedEffect(heroIds, pagerState.settledPage, pagerIsDragged) {
             if (items.size <= 1 || pagerIsDragged) return@LaunchedEffect
             delay(HERO_AUTO_ADVANCE_MS)
-            pagerState.animateScrollToPage(nextHeroPage(pagerState.settledPage, items.size))
+            pagerState.animateScrollToPage(nextHeroPage(pagerState.settledPage, items.size),
+                animationSpec = tween(420, easing = FastOutSlowInEasing))
         }
     }
     // The series' logos in place of the typed titles, as on the title page and the desktop app's
@@ -1003,7 +1017,7 @@ private fun HeroPager(
                                     .clickable(
                                         onClickLabel = "Show featured anime ${i + 1} of ${items.size}",
                                         role = Role.Button,
-                                    ) { indicatorScope.launch { pagerState.animateScrollToPage(i) } },
+                                    ) { indicatorScope.launch { pagerState.animateScrollToPage(i, animationSpec = tween(420, easing = FastOutSlowInEasing)) } },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1055,6 +1069,7 @@ private fun HeroCard(
 ) {
     val device = LocalAppDeviceProfile.current
     val focusManager = LocalFocusManager.current
+    val openDetails: () -> Unit = { onAnimeClick(media.id) }
     // The corner pills frost this page's own artwork rather than the feed: the hero is inside the
     // feed's source, and an effect drawing the source it sits in would sample itself.
     val heroArt = if (glassEnabled(GlassSection.HOME)) remember { HazeState() } else null
@@ -1098,7 +1113,7 @@ private fun HeroCard(
             .clickable(
                 onClickLabel = "Open details for ${media.title.preferred}",
                 role = Role.Button,
-            ) { onAnimeClick(media.id) },
+            ) { openDetails() },
     ) {
         Box(Modifier.fillMaxSize()
             .then(if (device.isTv) Modifier else Modifier
@@ -1237,7 +1252,7 @@ private fun HeroCard(
                     )
                     HomeHeroAction(
                         label = "Details", icon = Icons.Default.Info,
-                        primary = false, backdrop = heroArt, onClick = { onAnimeClick(media.id) },
+                        primary = false, backdrop = heroArt, onClick = openDetails,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1331,14 +1346,10 @@ private fun HeroBackdrop(media: Media, topInset: Dp, modifier: Modifier = Modifi
     val enhanced = hdArtwork.takeUnless { hdFailed }
     val cover = if (portrait) enhanced ?: media.coverImage.best else media.coverImage.best
     if (portrait && cover != null) {
-        AsyncImage(
-            model = cover,
-            contentDescription = null,
-            onError = { if (enhanced != null) hdFailed = true },
+        HeroArtworkHandoff(
+            fallback = media.coverImage.best,
+            enhanced = hdArtwork,
             modifier = modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-            // Centred, so the crop takes an even slice off the top and the bottom rather than
-            // beheading the artwork at one end.
             alignment = Alignment.Center,
         )
         return
@@ -1579,7 +1590,7 @@ private fun MediaRail(
     dragHandle: Modifier? = null,
 ) {
     val device = LocalAppDeviceProfile.current
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(300, easing = FastOutSlowInEasing))) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1815,14 +1826,7 @@ private fun ContinueRail(
             onDismiss = { removingEntry = null },
         )
     }
-    val cardWidth = when {
-        device.isTv -> 240.dp
-        device.isExpanded -> 220.dp
-        device.isTablet -> 200.dp
-        // Keep three thumb-sized cards nearly visible on a normal phone, matching
-        // the supplied mockup and leaving room for the title beneath each thumbnail.
-        else -> 156.dp
-    }
+    val cardWidth = com.anilili.ui.components.continueCardWidth()
     Column {
         RailTitle(
             "Continue Watching",
@@ -1889,34 +1893,7 @@ private fun ContinueRail(
                         // Keep a full 48dp accessible touch target, but paint only a
                         // 28dp translucent disc. The previous 48dp frosted circle covered
                         // nearly half of the 124dp thumbnail in the reference screenshots.
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(3.dp)
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(onClickLabel = "More options for ${entry.title}") {
-                                    managedEntry = entry
-                                },
-                            contentAlignment = Alignment.TopEnd,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(3.dp)
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.65f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Default.MoreVert,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                        com.anilili.ui.components.ContinueCardOverflow(entry.title, onClick = { managedEntry = entry }, modifier = Modifier.align(Alignment.TopEnd))
                         // Keep the resume-time badge inside the artwork rather than adding a
                         // third text line to every small card. Show it only for real playback
                         // history; remote list sync alone does not establish a duration.

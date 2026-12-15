@@ -35,6 +35,8 @@ enum class MangaSection { HOME, BROWSE, LIBRARY, DOWNLOADS }
 val LocalContentMode = staticCompositionLocalOf { ContentMode.ANIME }
 val LocalSelectContentMode = staticCompositionLocalOf<(ContentMode) -> Unit> { {} }
 val LocalContentModeSwitchEnabled = staticCompositionLocalOf { false }
+internal val LocalOpenMangaDetails = staticCompositionLocalOf<((Int) -> Unit)?> { null }
+internal val LocalOpenAnimeDetails = staticCompositionLocalOf<((Int) -> Unit)?> { null }
 
 @Composable
 fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {

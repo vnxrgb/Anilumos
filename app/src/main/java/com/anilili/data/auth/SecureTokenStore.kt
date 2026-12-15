@@ -41,8 +41,21 @@ internal class SecureTokenStore(context: Context, private val slotKey: String = 
             .apply()
     }
 
+    // A non-secret login generation, persisted across process death and token refresh.
+    // A queued write must never be delivered to a replacement account.
+    @Synchronized fun sessionId(): String {
+        val key = "session:" + slotKey
+        return prefs.getString(key, null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString(key, it).commit()
+        }
+    }
+
+    @Synchronized fun rotateSession() {
+        prefs.edit().putString("session:" + slotKey, java.util.UUID.randomUUID().toString()).commit()
+    }
+
     fun clear() {
-        prefs.edit().remove(slotKey).remove(KEY_TOKEN_LEGACY).apply()
+        prefs.edit().remove(slotKey).remove(KEY_TOKEN_LEGACY).remove("session:" + slotKey).apply()
     }
 
     private fun migrateLegacyToken() {

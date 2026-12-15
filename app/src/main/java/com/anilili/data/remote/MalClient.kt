@@ -95,6 +95,7 @@ class MalClient(
     private val json: Json,
     apiBaseUrl: String = API,
     private val accessTokenProvider: suspend () -> String? = MalAuthManager::freshAccessToken,
+    private val rejectedTokenRecovery: suspend (String) -> String? = MalAuthManager::recoverRejectedAccessToken,
 ) {
     private val apiBaseUrl = apiBaseUrl.trimEnd('/')
 
@@ -275,14 +276,29 @@ class MalClient(
         return Request.Builder().url(url.toHttpUrl()).header("Authorization", "Bearer $token")
     }
 
-    private fun execute(request: Request): String =
+    private suspend fun execute(request: Request): String {
+        val initial = executeOnce(request)
+        if (initial.first == 401) {
+            val rejected = request.header("Authorization")?.removePrefix("Bearer ")
+                ?: error("MyAnimeList HTTP 401; reconnect MyAnimeList")
+            val replacement = rejectedTokenRecovery(rejected)?.takeIf { it != rejected }
+                ?: error("MyAnimeList HTTP 401; reconnect MyAnimeList")
+            val retry = executeOnce(request.newBuilder().header("Authorization", "Bearer $replacement").build())
+            if (retry.first in 200..299) return retry.second
+            if (retry.first == 401) error("MyAnimeList HTTP 401 after refresh; reconnect MyAnimeList")
+            error("MyAnimeList HTTP ${retry.first}")
+        }
+        if (initial.first !in 200..299) error("MyAnimeList HTTP ${initial.first}")
+        return initial.second
+    }
+
+    private fun executeOnce(request: Request): Pair<Int, String> =
         client.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+            val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 DiagnosticsLog.event("MAL HTTP ${response.code} ${request.method} ${request.url.encodedPath}")
-                error("MyAnimeList HTTP ${response.code}")
             }
-            text
+            response.code to body
         }
 
     companion object {

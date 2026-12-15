@@ -587,6 +587,8 @@ fun ProfileScreen(
             onOpenDetails = { profileSheetVisible = false; onOpenDetails(it) },
             onSync = { vm.loadIfLoggedIn() },
             onLogout = { profileSheetVisible = false; vm.logout() },
+            onConnect = { profileSheetVisible = false; loginService = it },
+            onDisconnect = { profileSheetVisible = false; vm.disconnect(it) },
             onClose = { profileSheetVisible = false; tvProfileFocusReturn = true },
         )
         return
@@ -600,6 +602,8 @@ fun ProfileScreen(
             onPair = { profileSheetVisible = false; showPairing = true },
             onSync = { vm.loadIfLoggedIn() },
             onLogout = { profileSheetVisible = false; vm.logout() },
+            onConnect = { profileSheetVisible = false; loginService = it },
+            onDisconnect = { profileSheetVisible = false; vm.disconnect(it) },
             onDismiss = { profileSheetVisible = false },
         )
     }
@@ -1480,12 +1484,14 @@ private fun ProfileSheet(
     onPair: () -> Unit,
     onSync: () -> Unit,
     onLogout: () -> Unit,
+    onConnect: (AccountService) -> Unit,
+    onDisconnect: (AccountService) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val success = state as? UiState.Success
     val viewer = success?.data?.viewer
     val service = success?.data?.service ?: AccountService.active
-    val serviceLabel = service?.label ?: "your account"
+    val serviceLabel = if (AccountService.linked.size > 1) "both accounts" else service?.label ?: "your account"
     var confirmingLogout by remember { mutableStateOf(false) }
     var dashboardTab by rememberSaveable { mutableStateOf(DashboardTab.OVERVIEW) }
     val drawerScroll = rememberScrollState()
@@ -1523,6 +1529,8 @@ private fun ProfileSheet(
             onSync = onSync,
             onDismiss = onDismiss,
         )
+        Spacer(Modifier.height(18.dp))
+        ConnectedListAccounts(onConnect, onDisconnect)
         Spacer(Modifier.height(18.dp))
         when (state) {
             is UiState.Success -> {
@@ -2298,6 +2306,8 @@ private fun SavedAnimeCard(
     val poster = rememberPosterElements()
     val scope = rememberCoroutineScope()
     val service = AccountService.active
+    val linkedServices = AccountService.linked
+    val destinationLabel = linkedServices.joinToString(" & ") { it.label }
     var actionsVisible by remember { mutableStateOf(false) }
     var confirmingDelete by remember(entry.id) { mutableStateOf(false) }
     var deleting by remember(entry.id) { mutableStateOf(false) }
@@ -2317,10 +2327,10 @@ private fun SavedAnimeCard(
     }
     if (confirmingDelete && service != null) {
         MidnightConfirmDialog(
-            kicker = "Remove from ${service.label}",
-            title = "Delete this from your list?",
-            body = "${entry.title} comes off your ${service.label} list completely — its status, " +
-                "episode count and score with it, and there is no undo on either service. It " +
+            kicker = "Remove from $destinationLabel",
+            title = if (linkedServices.size > 1) "Delete this from both lists?" else "Delete this from your list?",
+            body = "${entry.title} comes off $destinationLabel completely — its status, " +
+                "episode count and score with it, and there is no undo. It " +
                 "leaves this device's watchlist and Continue Watching too. Downloaded episodes stay.",
             confirmText = "Delete",
             confirmEnabled = !deleting,
@@ -2342,7 +2352,7 @@ private fun SavedAnimeCard(
                                 // be a toast.
                                 val failure = error.toFailure(
                                     AnililiError.ACCOUNT_LIST_ENTRY_DELETE_FAILED,
-                                    service.label,
+                                    (error as? com.anilili.data.MiruroRepository.LinkedListUpdateException)?.failedServices?.joinToString(" & ") ?: destinationLabel,
                                     attributes = mapOf(
                                         "from" to "my_library_card",
                                         "service" to service.name,
@@ -2819,3 +2829,36 @@ private fun String.toDisplayLabel(): String = when (this) {
     else -> lowercase().replace('_', ' ').replaceFirstChar { it.titlecase(Locale.getDefault()) }
 }
 
+
+/** A single glass settings surface shared by the phone/tablet sheet and TV profile. */
+@Composable
+internal fun ConnectedListAccounts(onConnect: (AccountService) -> Unit, onDisconnect: (AccountService) -> Unit) {
+    val ani by AuthManager.token.collectAsState()
+    val mal by MalAuthManager.loggedIn.collectAsState()
+    var disconnect by remember { mutableStateOf<AccountService?>(null) }
+    disconnect?.let { service ->
+        MidnightConfirmDialog(
+            kicker = "Connected accounts",
+            title = "Disconnect ${service.label}?",
+            body = "This service will stop receiving updates. Your online list remains intact and any other connected service stays signed in.",
+            confirmText = "Disconnect",
+            onConfirm = { disconnect = null; onDisconnect(service) },
+            onDismiss = { disconnect = null },
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.anilili.ui.dialogs.MidnightSectionLabel("Connected accounts")
+        AccountService.entries.forEach { service ->
+            val connected = if (service == AccountService.ANILIST) ani != null else mal
+            val primary = connected && (service == AccountService.ANILIST || ani == null)
+            com.anilili.ui.dialogs.MidnightSettingRow(
+                title = service.label,
+                description = if (primary) "Primary library · syncing" else if (connected) "Connected · syncing" else "Connect account",
+                connected = connected,
+                connectedText = if (connected) "Connected" else "Not connected",
+                onClick = { if (connected) disconnect = service else onConnect(service) },
+            )
+        }
+        if (ani != null && mal) com.anilili.ui.dialogs.MidnightInlineNotice("Playback and supported list changes sync to both services. AniList is your primary library view.")
+    }
+}

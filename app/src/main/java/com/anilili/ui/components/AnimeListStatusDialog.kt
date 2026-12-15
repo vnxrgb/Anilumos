@@ -58,6 +58,8 @@ fun AnimeListStatusDialog(
     onStatusUpdated: (String) -> Unit = {},
 ) {
     val service = AccountService.active
+    val linkedServices = AccountService.linked
+    val destinationLabel = linkedServices.joinToString(" & ") { it.label }
     val remoteStatuses by LibraryStore.remoteStatuses.collectAsState()
     val currentStatus = remoteStatuses[anilistId]
     val scope = rememberCoroutineScope()
@@ -65,7 +67,7 @@ fun AnimeListStatusDialog(
     var errorMessage by remember(anilistId) { mutableStateOf<String?>(null) }
 
     fun selectStatus(status: String) {
-        if (service == null || busyStatus != null || status == currentStatus) return
+        if (service == null || busyStatus != null || (status == currentStatus && linkedServices.size < 2)) return
         busyStatus = status
         errorMessage = null
         DiagnosticsLog.event(
@@ -89,14 +91,18 @@ fun AnimeListStatusDialog(
                     error.rethrowIfCancellation()
                     errorMessage = error.toFailure(
                         AnililiError.ACCOUNT_LIST_UPDATE_FAILED,
-                        service.label,
+                        destinationLabel,
                         attributes = mapOf(
                             "from" to "player",
                             "service" to service.name,
                             "anilistId" to anilistId,
                             "status" to status,
                         ),
-                    ).withCode()
+                    ).withCode().let { generic ->
+                        (error as? com.anilili.data.MiruroRepository.LinkedListUpdateException)?.let { failure ->
+                            "Couldn't update ${failure.failedServices.joinToString(" & ")} · ACC-05"
+                        } ?: generic
+                    }
                     busyStatus = null
                 }
         }
@@ -130,7 +136,7 @@ fun AnimeListStatusDialog(
             )
             return@MidnightDialogHost
         }
-        MidnightHelper("Syncing with ${service.label}")
+        MidnightHelper("Syncing with $destinationLabel")
         // Nothing stored yet means no row to open the cursor on, and a dialog with the cursor
         // nowhere is one a remote cannot move inside; the first option stands in.
         val cursorStatus = currentStatus ?: animeListStatusOptions.first().status
