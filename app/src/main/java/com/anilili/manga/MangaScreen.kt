@@ -168,6 +168,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     var librarySort by rememberSaveable { mutableStateOf("Recent") }
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
     var manageEntry by remember { mutableStateOf<MangaSaved?>(null) }
+    var continueGeneration by remember { mutableIntStateOf(0) }
     var removeEntry by remember { mutableStateOf<MangaTitle?>(null) }
     var collectionEdit by remember { mutableStateOf<MangaTitle?>(null) }
     var collectionGeneration by remember { mutableIntStateOf(0) }
@@ -231,12 +232,13 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         }
     }
     manageEntry?.let { entry ->
-        val remote = store.linkedCatalogue(entry.title)?.id?.let { id -> remoteList?.entries?.firstOrNull { it.title.id == id } }
+        val canonical = store.linkedCatalogue(entry.title)
         AlertDialog(onDismissRequest = { manageEntry = null }, title = { Text(entry.title.title) },
             text = { Column {
                 TextButton(onClick = { manageEntry = null; openSaved(entry, true) }) { Text("Continue reading") }
                 TextButton(onClick = { manageEntry = null; openSaved(entry, false) }) { Text("View details") }
-                if (remote != null) TextButton(onClick = { manageEntry = null; accountTitle = remote.title; accountDialog = true }) { Text("Change reading status") }
+                if (canonical != null && tracking != null) TextButton(onClick = { manageEntry = null; accountTitle = canonical; accountDialog = true }) { Text("Change reading status") }
+                if (entry.chapterId != null && !store.hiddenFromContinue(entry.title)) TextButton(onClick = { store.hideFromContinue(entry.title); continueGeneration++; manageEntry = null }) { Text("Remove from Continue Reading", color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = { manageEntry = null; collectionEdit = entry.title }) { Text("Reading collection") }
                 TextButton(onClick = { manageEntry = null; removeEntry = entry.title }) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
             } }, confirmButton = { TextButton(onClick = { manageEntry = null }) { Text("Close") } })
@@ -266,6 +268,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     }
     importError?.let { message -> AlertDialog(onDismissRequest = { importError = null }, title = { Text("Import failed") },
         text = { Text(message) }, confirmButton = { TextButton(onClick = { importError = null }) { Text("Close") } }) }
+    val continueEntries = remember(saved, registry, continueGeneration) { saved.filter { it.chapterId != null && registry.byId(it.title.sourceId) != null && !store.hiddenFromContinue(it.title) } }
     val home = section == MangaSection.HOME
     val browse = section == MangaSection.BROWSE
     val library = section == MangaSection.LIBRARY
@@ -460,12 +463,12 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         }
                     }
                 }
-                if (home && saved.any { it.chapterId != null && registry.byId(it.title.sourceId) != null }) item("continue") {
+                if (home && continueEntries.isNotEmpty()) item("continue") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         MangaHeading("Continue Reading")
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(saved.filter { it.chapterId != null && registry.byId(it.title.sourceId) != null }, key = { it.title.identity() }) { entry ->
-                                MangaContinueCard(entry, Modifier.width(170.dp)) { openSaved(entry, true) }
+                            items(continueEntries, key = { it.title.identity() }) { entry ->
+                                MangaContinueCard(entry, Modifier.width(170.dp), onMenu = { manageEntry = entry }) { openSaved(entry, true) }
                             }
                         }
                     }
@@ -724,19 +727,43 @@ private fun MangaDetailStats(title: MangaTitle, chapterCount: Int) {
 @Composable
 private fun MangaRelatedTitles(title: MangaTitle, onChoose: (MangaTitle) -> Unit) {
     var related by remember(title.id) { mutableStateOf<List<MangaTitle>>(emptyList()) }
+    var recommended by remember(title.id) { mutableStateOf<List<MangaTitle>>(emptyList()) }
     var loading by remember(title.id) { mutableStateOf(true) }
     var failed by remember(title.id) { mutableStateOf(false) }
     var retry by remember(title.id) { mutableIntStateOf(0) }
     LaunchedEffect(title.id, retry) {
         loading = true; failed = false
-        resultOf { MangaDiscoverySource().relatedTitles(title.id) }.onSuccess { related = it }.onFailure { failed = true }
+        val catalogue = MangaDiscoverySource()
+        resultOf { catalogue.relatedTitles(title.id) }.onSuccess { related = it }.onFailure { failed = true }
+        resultOf { catalogue.recommendedTitles(title.id) }.onSuccess { recommended = it }.onFailure { failed = true }
         loading = false
     }
+    val suggestions = recommended.filterNot { item -> related.any { it.id == item.id } }
+    val device = LocalAppDeviceProfile.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if (failed) MangaError("Could not load related manga") { retry++ }
-        else if (related.isEmpty()) MangaEmpty("No related manga", "AniList has no related manga listed for this title.")
-        else MangaRail("Related manga", related, onChoose)
+        if (related.isNotEmpty()) MangaRelatedGrid("Related manga", related, onChoose)
+        if (suggestions.isNotEmpty()) MangaRelatedGrid("More like this", suggestions, onChoose)
+        if (!loading && failed) MangaError("Some related titles could not load") { retry++ }
+        else if (!loading && related.isEmpty() && suggestions.isEmpty()) MangaEmpty("No related manga", "AniList has no related manga or recommendations for this title.")
+    }
+}
+
+@Composable
+private fun MangaRelatedGrid(label: String, titles: List<MangaTitle>, onChoose: (MangaTitle) -> Unit) {
+    val device = LocalAppDeviceProfile.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val spacing = if (device.isTv) 16.dp else 9.dp
+        val count = device.homePosterColumns(maxWidth, spacing).coerceAtLeast(2)
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            MangaHeading(label)
+            titles.chunked(count).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                    row.forEach { item -> MangaPoster(item, Modifier.weight(1f)) { onChoose(item) } }
+                    repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }
 
@@ -776,13 +803,16 @@ private fun ContinueReadingBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onClick: () -> Unit) {
+private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(14.dp))) {
             MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, continueBadge = true)
             if (entry.pageCount > 0) LinearProgressIndicator(progress = { ((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
         }
-        Text(entry.title.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(entry.title.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, "Manage ${entry.title.title}") }
+        }
         Text(entry.readLabel(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
