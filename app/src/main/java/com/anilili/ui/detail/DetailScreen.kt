@@ -2738,7 +2738,7 @@ private fun AnimeSourceMaterial(info: Media) {
                         source.averageScore?.let { RatingBadge(it, Modifier.align(Alignment.TopEnd).padding(5.dp)) }
                     }
                     Text(source.title.preferred, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
-                    Text(if (source.format == "NOVEL") "Light novel" else "Manga", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (source.format == "NOVEL") "Novel" else "Manga", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
