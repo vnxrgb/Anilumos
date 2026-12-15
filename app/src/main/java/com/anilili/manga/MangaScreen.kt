@@ -55,6 +55,18 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.platform.LocalDensity
+import com.anilili.data.settings.PosterElement
+import com.anilili.ui.adaptive.CaptionedCardShape
+import com.anilili.ui.adaptive.focusHighlight
+import com.anilili.ui.adaptive.dpadClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -468,7 +480,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         MangaHeading("Continue Reading")
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(continueEntries, key = { it.title.identity() }) { entry ->
-                                MangaContinueCard(entry, Modifier.width(170.dp), onMenu = { manageEntry = entry }) { openSaved(entry, true) }
+                                MangaContinueCard(entry, Modifier.width(continueCardWidth()), onMenu = { manageEntry = entry }) { openSaved(entry, true) }
                             }
                         }
                     }
@@ -757,8 +769,8 @@ private fun MangaRelatedGrid(label: String, titles: List<MangaTitle>, onChoose: 
         val count = device.homePosterColumns(maxWidth, spacing).coerceAtLeast(2)
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             MangaHeading(label)
-            titles.chunked(count).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            titles.chunked(count).forEachIndexed { index, row ->
+                Row(Modifier.fillMaxWidth().balancedReveal(row.first().id, delayMillis = index.coerceAtMost(2) * 40, once = true), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                     row.forEach { item -> MangaPoster(item, Modifier.weight(1f)) { onChoose(item) } }
                     repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -767,20 +779,39 @@ private fun MangaRelatedGrid(label: String, titles: List<MangaTitle>, onChoose: 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MangaPoster(title: MangaTitle, modifier: Modifier = Modifier, subtitle: String? = null, progress: Float? = null, onMenu: (() -> Unit)? = null, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(.68f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+    val device = LocalAppDeviceProfile.current
+    val poster = rememberPosterElements()
+    val showTitle = poster.shows(PosterElement.TITLE)
+    val showDetails = poster.shows(PosterElement.DETAILS)
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val motion = rememberLumosMotionEnabled() && !device.isTv
+    val scale by animateFloatAsState(if (motion && pressed) .975f else 1f,
+        tween(if (pressed) LumosMotionTiming.PRESS else LumosMotionTiming.RELEASE, easing = FastOutSlowInEasing), label = "mangaPosterPress")
+    val style = if (device.isTv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge
+    val titleHeight = with(LocalDensity.current) { style.lineHeight.toDp() * 2 + 4.dp }
+    Column(modifier.focusHighlight(if (showTitle || showDetails) CaptionedCardShape else RoundedCornerShape(12.dp))
+        .dpadClickable(onClick = onClick, onLongClick = onMenu ?: onClick)
+        .combinedClickable(interactionSource = pressSource, indication = LocalIndication.current,
+            onClickLabel = "Open details for ${title.title}", onClick = onClick, onLongClick = onMenu)) {
+        Box(Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
+            .aspectRatio(2f / 3f).glassCard(RoundedCornerShape(18.dp))) {
             MangaArtwork(title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            title.averageScore?.let { score -> Surface(Modifier.align(Alignment.TopEnd).padding(6.dp), shape = CircleShape, color = Color.Black.copy(alpha = .75f)) { Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Star, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary); Text("$score%", color = Color.White, style = MaterialTheme.typography.labelSmall) } } }
+            title.averageScore?.takeIf { poster.shows(PosterElement.SCORE) }?.let { score ->
+                RatingBadge(score, Modifier.align(Alignment.TopEnd).padding(5.dp))
+            }
             if (progress != null) LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+            if (onMenu != null && !device.isTv) ContinueCardOverflow(title.title, onMenu, Modifier.align(Alignment.TopStart))
         }
-        Row(verticalAlignment = Alignment.Top) {
-            Text(title.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, minLines = if (onMenu != null) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (onMenu != null) IconButton(onClick = onMenu, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.MoreVert, "Manage list entry") }
-        }
-        val label = subtitle ?: listOfNotNull(title.kind.label.takeUnless { title.kind == MangaKind.OTHER }, title.year?.toString(), title.knownChapterCount?.let { "$it CH" }).joinToString(" · ")
-        if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp))
+        if (showTitle) Text(title.title, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = if (device.isTv) 8.dp else 5.dp).heightIn(min = titleHeight))
+        val label = subtitle ?: listOfNotNull(title.kind.label.takeUnless { title.kind == MangaKind.OTHER }, title.year?.toString(), title.knownChapterCount?.let { "$it CH" }).joinToString("  ·  ")
+        if (showDetails && label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = if (showTitle) 2.dp else 5.dp))
     }
 }
 
@@ -802,17 +833,28 @@ private fun ContinueReadingBadge(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onMenu: () -> Unit, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(14.dp))) {
-            MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, continueBadge = true)
-            if (entry.pageCount > 0) LinearProgressIndicator(progress = { ((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+    val device = LocalAppDeviceProfile.current
+    Column(modifier.focusHighlight(CaptionedCardShape)
+        .dpadClickable(onClick = onClick, onLongClick = onMenu)
+        .combinedClickable(onClickLabel = "Resume ${entry.title.title}", onLongClickLabel = "Manage Continue Reading", onClick = onClick, onLongClick = onMenu)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (device.isTv) 16f / 9f else 1.4f).glassCard(RoundedCornerShape(18.dp))) {
+            MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(.16f)))
+            Box(Modifier.align(Alignment.Center).size(32.dp).clip(CircleShape)
+                .background(Color.Black.copy(.50f)).border(1.dp, Color.White.copy(.24f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Book, null, tint = Color.White, modifier = Modifier.size(19.dp))
+            }
+            if (!device.isTv) ContinueCardOverflow(entry.title.title, onMenu, Modifier.align(Alignment.TopEnd))
+            if (entry.pageCount > 0) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color.White.copy(.25f))) {
+                    Box(Modifier.fillMaxWidth(((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.primary))
+                }
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(entry.title.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = onMenu, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.MoreVert, "Manage ${entry.title.title}") }
-        }
+        Text(entry.title.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
         Text(entry.readLabel(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
