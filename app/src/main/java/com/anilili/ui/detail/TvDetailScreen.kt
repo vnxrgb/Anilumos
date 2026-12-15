@@ -3,6 +3,7 @@
 package com.anilili.ui.detail
 
 import com.anilili.ui.adaptive.FocusFillRest
+import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import com.anilili.ui.components.AnimeCard
 import android.view.inputmethod.EditorInfo
 import androidx.compose.animation.core.animateFloatAsState
