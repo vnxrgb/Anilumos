@@ -2508,7 +2508,14 @@ class MiruroRepository(
             pipe.getEpisodes(anilistId).also {
                 check(!it.isEmpty) { "Miruro returned no episode providers" }
             }
-        }.withoutDisabledProviders().withFillerMarks(anilistId)
+        }.let { raw ->
+            val enabled = raw.withoutDisabledProviders()
+            val removed = raw.providerNames.filterNot { it in enabled.providerNames }
+            if (removed.isNotEmpty()) DiagnosticsLog.event(
+                "Miruro catalogue filtered id=$anilistId disabled=${removed.joinToString()} remaining=${enabled.providerNames.joinToString()}",
+            )
+            enabled
+        }.withFillerMarks(anilistId)
     }
 
     /**

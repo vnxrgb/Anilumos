@@ -1075,7 +1075,7 @@ class WatchViewModel : ViewModel() {
     /** User-visible retry from the source picker; unlike the automatic path it starts now. */
     fun retryMiruroServers() {
         val id = anilistId
-        if (id <= 0) return
+        if (id <= 0 || miruroRecoveryJob?.isActive == true) return
         DiagnosticsLog.event("Watch miruro retry requested id=$id")
         miruroRecoveryJob?.cancel()
         miruroAutoRetryAttempted = true
@@ -2578,6 +2578,22 @@ class WatchViewModel : ViewModel() {
             ))
         }
         return true
+    }
+
+    // Keep the model and the WebView on the same stream. The generation and old URL
+    // ensure a callback from a previous episode cannot select a stream in a new resolution.
+    fun selectEmbedStream(generation: Long, expectedUrl: String, selectedUrl: String, positionMs: Long) {
+        val data = (_state.value as? UiState.Success)?.data ?: return
+        if (data.isResolving || data.playbackGeneration.toLong() != generation ||
+            data.chosenStream?.url != expectedUrl || selectedUrl == expectedUrl) return
+        val next = data.sources.streams.firstOrNull { it.isEmbed && it.url == selectedUrl } ?: return
+        DiagnosticsLog.event("Watch explicit embed stream selected provider=${data.provider}")
+        _state.value = UiState.Success(data.copy(
+            chosenStream = next,
+            startPositionMs = positionMs.coerceAtLeast(0L),
+            playbackGeneration = data.playbackGeneration + 1,
+            notice = null,
+        ))
     }
 
     fun onPlaybackStalled(streamUrl: String, positionMs: Long) {

@@ -171,6 +171,7 @@ fun EmbedWebView(
     /** Reports (streamUrl, positionMs, durationMs); the url is the page the ticks came from. */
     onProgress: ((streamUrl: String, positionMs: Long, durationMs: Long) -> Unit)? = null,
     onPlaybackError: ((failure: AnililiFailure, streamUrl: String, positionMs: Long) -> Unit)? = null,
+    onSelectEmbedStream: ((String, Long) -> Unit)? = null,
     onPlaybackStopperChanged: (((() -> Unit)?) -> Unit)? = null,
     /** Fires whenever the player's own chrome appears or hides, whichever bar this device draws. */
     onControlsVisibilityChanged: ((Boolean) -> Unit)? = null,
@@ -2047,8 +2048,12 @@ fun EmbedWebView(
                         label = "${height}p",
                         selected = option.url == activeUrl,
                         onSelect = {
-                            pendingSeekMs = positionMs
-                            activeUrl = option.url
+                            if (onSelectEmbedStream != null) {
+                                onSelectEmbedStream(option.url, positionMs)
+                            } else {
+                                pendingSeekMs = positionMs
+                                activeUrl = option.url
+                            }
                         },
                         height = height,
                     )
@@ -2062,8 +2067,12 @@ fun EmbedWebView(
                         label = label,
                         selected = option.url == activeUrl,
                         onSelect = {
-                            pendingSeekMs = positionMs
-                            activeUrl = option.url
+                            if (onSelectEmbedStream != null) {
+                                onSelectEmbedStream(option.url, positionMs)
+                            } else {
+                                pendingSeekMs = positionMs
+                                activeUrl = option.url
+                            }
                         },
                     )
                 },

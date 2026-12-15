@@ -901,6 +901,8 @@ class AnivexaClient(
                                     "provider" to provider,
                                     "tookMs" to tookMs,
                                     "waitedForLane" to (tookMs >= providerTimeoutMs),
+                                    "sub" to availability.sub.size,
+                                    "dub" to availability.dub.size,
                                 ),
                             )
                         }

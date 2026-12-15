@@ -606,6 +606,7 @@ fun WatchScreen(
                     onFullscreenChanged = { fullscreen = it },
                     onProgress = vm::onProgress,
                     onPlaybackError = vm::onPlaybackError,
+                    onSelectEmbedStream = vm::selectEmbedStream,
                     onPlaybackStalled = vm::onPlaybackStalled,
                     onPlaybackStopperChanged = { embeddedPlaybackStopper = it },
                     playerControlsVisible = playerControlsVisible,
@@ -718,6 +719,7 @@ private fun WatchContent(
     onFullscreenChanged: (Boolean) -> Unit,
     onProgress: (String, Long, Long) -> Unit,
     onPlaybackError: (AnililiFailure, String, Long) -> Unit,
+    onSelectEmbedStream: (Long, String, String, Long) -> Unit,
     onPlaybackStalled: (String, Long) -> Unit,
     onPlaybackStopperChanged: (((() -> Unit)?) -> Unit)? = null,
     /** Whether the player's own controls are on screen right now; the Back arrow rides with them. */
@@ -1424,6 +1426,9 @@ private fun WatchContent(
                                 onFullscreenChanged = onFullscreenChanged,
                                 onProgress = onProgress,
                                 onPlaybackError = onPlaybackError,
+                                onSelectEmbedStream = { selected, position ->
+                                    onSelectEmbedStream(data.playbackGeneration.toLong(), stream.url, selected, position)
+                                },
                                 onPlaybackStopperChanged = onPlaybackStopperChanged,
                                 onControlsVisibilityChanged = onControlsVisibilityChanged,
                                 episodes = if (isMovie) emptyList() else data.episodes,
