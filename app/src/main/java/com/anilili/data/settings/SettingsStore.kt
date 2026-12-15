@@ -118,7 +118,7 @@ enum class EpisodeLayout(val storedValue: String) {
 }
 
 /**
- * How the detail page's Related tab draws its shelves: rows with cover art, or bare titles with
+ * How the detail page's Related tab draws its shelves: Home-style poster grids, or bare titles with
  * their format, year and episode count — a franchise of forty entries reads faster as text.
  */
 enum class RelatedLayout(val storedValue: String) {
