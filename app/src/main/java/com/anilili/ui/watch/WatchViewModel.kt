@@ -636,12 +636,13 @@ class WatchViewModel : ViewModel() {
                 pipeWarmSession = PipeBridge.acquireWarmSession("initial-watch-$id")
                 val storedPreferred = SettingsStore.preferredProvider.value
                 globalPreferredProvider = storedPreferred
+                val languageProviders = ProviderCatalog.providersForLanguage(preferredLanguageFor(category))
                 preferred = preferredProviderForWatch(storedPreferred, providerName).let { chosen ->
                     // Nobody chose a server, but the viewer asked for a language one server is in:
                     // start there, as if picked. The fast catalogue is built without it, so the
                     // automatic race would otherwise begin before it has even been looked up.
                     // A title it does not carry demotes back to auto below, like any pick.
-                    val byLanguage = ProviderCatalog.providerForLanguage(preferredLanguageFor(category))
+                    val byLanguage = languageProviders.firstOrNull()
                     if (chosen == DEFAULT_PREFERRED_PROVIDER && byLanguage != null) byLanguage else chosen
                 }
                 DiagnosticsLog.event(
@@ -658,7 +659,7 @@ class WatchViewModel : ViewModel() {
                 val fastSoFar = MutableStateFlow(EpisodesResult(emptyList()))
                 val fastCatalog = async {
                     runCatching {
-                        repo.fastAnivexaEpisodes(id, setOf(preferred), onPartial = { fastSoFar.value = it })
+                        repo.fastAnivexaEpisodes(id, setOf(preferred) + languageProviders, onPartial = { fastSoFar.value = it })
                     }
                         .onFailure {
                             it.rethrowIfCancellation()
