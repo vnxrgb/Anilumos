@@ -74,7 +74,7 @@ internal class PosterMotionState {
     }
     fun arrive(id: Int, bounds: Rect, kind: ArtworkMotionKind, reverse: Boolean = false) {
         val cached = reverseSpotlight
-        if (!reverse && kind == ArtworkMotionKind.SPOTLIGHT && cached?.first?.id == id) {
+        if (!reverse && kind == ArtworkMotionKind.SPOTLIGHT && cached != null && cached.first.id == id) {
             reverseSpotlight = if (bounds.width < 2f || bounds.height < 2f) null else cached.first to bounds
         }
         val current = flight ?: return
@@ -94,13 +94,13 @@ internal class PosterMotionState {
     /** Only return along the direct Details -> Home path; unrelated navigation discards it. */
     fun routeChanged(home: Boolean, detailId: Int?) {
         val cached = reverseSpotlight
-        if (home && previousDetailId != null && cached?.first?.id == previousDetailId) {
+        if (home && previousDetailId != null && cached != null && cached.first.id == previousDetailId) {
             clear()
             val (old, destination) = cached
             flight = old.copy(from = destination, started = SystemClock.elapsedRealtime(), reverse = true)
             target = old.from
             reverseSpotlight = null
-        } else if (!home && detailId == null || detailId != null && cached != null && cached.first.id != detailId) {
+        } else if ((!home && detailId == null) || (detailId != null && cached != null && cached.first.id != detailId)) {
             reverseSpotlight = null
         }
         previousDetailId = detailId
