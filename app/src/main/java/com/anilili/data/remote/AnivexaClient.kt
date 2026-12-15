@@ -1895,13 +1895,14 @@ class AnivexaClient(
             for (primary in embeds.take(3)) {
                 val probe = withTimeoutOrNull(5_500L) {
                     FlixcloudBridge.probe(primary.url, "$base/", timeoutMs = 5_000L)
-                } ?: FlixcloudProbeResult()
+                } ?: FlixcloudProbeResult.timeout()
                 val status = probe.httpStatus
                 if (status == 401 || status == 403 || status == 429) {
                     throw ReanimeAccessDenied(status)
                 }
-                if (probe.failed || (status != null && status >= 400)) {
-                    DiagnosticsLog.event("ReAnime server unavailable base=$base server=${primary.name} status=${status ?: "network"}")
+                if (probe.unavailable) {
+                    val reason = if (probe.timedOut) "timeout" else status?.toString() ?: "network"
+                    DiagnosticsLog.event("ReAnime server unavailable base=$base server=${primary.name} status=$reason")
                     continue
                 }
                 val html = withTimeoutOrNull(1_500L) {

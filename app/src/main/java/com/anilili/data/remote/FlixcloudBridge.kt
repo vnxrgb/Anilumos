@@ -188,7 +188,7 @@ object FlixcloudBridge {
                     if (!deferred.isCompleted) {
                         DiagnosticsLog.event("$TAG timeout host=${target.hostOrNone()}")
                     }
-                    result ?: FlixcloudProbeResult()
+                    result ?: FlixcloudProbeResult.timeout()
                 } finally {
                     pending.remove(id)
                     if (activeId == id) {
@@ -377,7 +377,14 @@ internal data class FlixcloudProbeResult(
     val stream: FlixcloudResolvedStream? = null,
     val httpStatus: Int? = null,
     val failed: Boolean = false,
-)
+    val timedOut: Boolean = false,
+) {
+    val unavailable: Boolean get() = failed || timedOut || (httpStatus ?: 0) >= 400
+
+    companion object {
+        fun timeout() = FlixcloudProbeResult(failed = true, timedOut = true)
+    }
+}
 
 /**
  * Runs before Flixcloud's own scripts. Faking a successful `play()` keeps player initialization
