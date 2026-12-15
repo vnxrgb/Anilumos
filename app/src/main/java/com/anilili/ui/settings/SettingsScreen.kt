@@ -2695,6 +2695,7 @@ fun SettingsScreen(
             }
 
             settingsSection("servers", openSectionId) {
+                item(key = "Provider diagnostics") { ProviderDiagnosticsRow() }
                 item(key = "Test Hiyori backend") {
                     MidnightSettingSwitchRow(
                         title = "Test Hiyori backend",

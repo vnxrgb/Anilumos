@@ -906,6 +906,12 @@ class AnivexaClient(
                                 ),
                             )
                         }
+                        com.anilili.data.ProviderDiagnostics.record(anilistId, provider,
+                            com.anilili.data.ProviderStage.CATALOGUE, when {
+                                availability == null -> "Timed out"
+                                availability.sub.isEmpty() && availability.dub.isEmpty() -> "No matching episodes"
+                                else -> "SUB ${availability.sub.size} · DUB ${availability.dub.size}"
+                            })
                         if (availability != null && onProvider != null) {
                             runCatching {
                                 onProvider(
@@ -921,6 +927,8 @@ class AnivexaClient(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        com.anilili.data.ProviderDiagnostics.record(anilistId, provider,
+                            com.anilili.data.ProviderStage.CATALOGUE, com.anilili.data.providerDiagnosticFailure(e))
                         DiagnosticsLog.throwable("Native episode catalog failed provider=$provider id=$anilistId", e)
                         null
                     }

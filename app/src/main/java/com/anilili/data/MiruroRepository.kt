@@ -2537,6 +2537,11 @@ class MiruroRepository(
                     enabled
                 }
             } else enabled
+        }.also { result ->
+            result.providers.forEach { row ->
+                ProviderDiagnostics.record(anilistId, row.name, ProviderStage.CATALOGUE,
+                    "SUB ${row.sub.size} · DUB ${row.dub.size}")
+            }
         }.withFillerMarks(anilistId)
     }
 
@@ -2711,12 +2716,24 @@ class MiruroRepository(
         variant: SourceVariant,
         anilistId: Int,
         allowInteractiveChallenges: Boolean = true,
-    ): SourcesResult = when (ProviderCatalog.sourceOf(provider)) {
-        ProviderCatalog.Source.ANIVEXA -> {
-            check(!SettingsStore.hiyoriOnly.value) { "Native sources disabled in Hiyori test mode" }
-            anivexa.getSources(pipeId, animeInfo(anilistId), allowInteractiveChallenges)
+    ): SourcesResult {
+        return try {
+            val result = when (ProviderCatalog.sourceOf(provider)) {
+                ProviderCatalog.Source.ANIVEXA -> {
+                    check(!SettingsStore.hiyoriOnly.value) { "Native sources disabled in Hiyori test mode" }
+                    anivexa.getSources(pipeId, animeInfo(anilistId), allowInteractiveChallenges)
+                }
+                ProviderCatalog.Source.MIRURO -> pipe.getSources(pipeId, provider, variant, anilistId, SettingsStore.hiyoriOnly.value)
+            }
+            ProviderDiagnostics.record(anilistId, provider, ProviderStage.SOURCE,
+                "${variant.label}: ${result.streams.size} sources · ${result.subtitles.size} tracks")
+            result
+        } catch (e: Exception) {
+            e.rethrowIfCancellation()
+            ProviderDiagnostics.record(anilistId, provider, ProviderStage.SOURCE,
+                "${variant.label}: " + providerDiagnosticFailure(e))
+            throw e
         }
-        ProviderCatalog.Source.MIRURO -> pipe.getSources(pipeId, provider, variant, anilistId, SettingsStore.hiyoriOnly.value)
     }
 
     suspend fun recoverAniKoto(anilistId: Int, number: Double, category: Category, excludedUrls: Set<String>, requireSubtitles: Boolean): SourcesResult? {

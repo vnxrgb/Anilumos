@@ -576,6 +576,7 @@ class WatchViewModel : ViewModel() {
         DiagnosticsLog.event("Watch start key=$key")
         startedKey = key
         anilistId = id
+        com.anilili.data.ProviderDiagnostics.begin(id)
         category = Category.from(categoryApi)
         sourceVariant = SourceVariant.fromRoute(categoryApi)
         requireExternalPlayer = externalPlayer
@@ -1887,6 +1888,9 @@ class WatchViewModel : ViewModel() {
                 evidenceStartMs = positionMs
             } else if (positionMs - start >= 3_000L) {
                 evidenceRecorded = true
+                com.anilili.data.ProviderDiagnostics.record(data.anilistId, data.provider,
+                    com.anilili.data.ProviderStage.PLAYBACK,
+                    "Episode ${data.current.displayNumber} · ${data.sourceVariant.label}: progress observed")
                 DiagnosticsLog.event(
                     category = "playback",
                     name = "provider.progress_observed",
@@ -2604,6 +2608,8 @@ class WatchViewModel : ViewModel() {
             return
         }
         val streamHost = runCatching { Uri.parse(streamUrl).host }.getOrNull()
+        com.anilili.data.ProviderDiagnostics.record(data.anilistId, data.provider,
+            com.anilili.data.ProviderStage.PLAYBACK, "Episode ${data.current.displayNumber}: stalled")
         DiagnosticsLog.event(
             "Watch playback stalled provider=${data.provider} episode=${data.current.displayNumber} " +
                 "streamHost=${streamHost ?: "unknown"} positionMs=$positionMs",
@@ -2648,6 +2654,8 @@ class WatchViewModel : ViewModel() {
             return
         }
         val streamHost = runCatching { Uri.parse(streamUrl).host }.getOrNull()
+        com.anilili.data.ProviderDiagnostics.record(data.anilistId, data.provider,
+            com.anilili.data.ProviderStage.PLAYBACK, "Episode ${data.current.displayNumber}: ${failure.code}")
         DiagnosticsLog.event(
             "Watch playback error code=${failure.code} provider=${data.provider} " +
                 "episode=${data.current.displayNumber} " +
