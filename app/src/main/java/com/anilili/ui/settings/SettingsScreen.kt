@@ -2824,7 +2824,7 @@ fun SettingsScreen(
                     )
                 }
                 // Beside the list service rather than one of them: see SimklSettingRow.
-                item(key = "Simkl") { SimklSettingRow() }
+                item(key = "Simkl") { SimklSettingRow(title = "Simkl") }
                 if (malLoggedIn) {
                     item(key = "MyAnimeList tags as lists") {
                         MidnightSettingRow(
