@@ -216,7 +216,7 @@ class AdditionalNativeProvidersTest {
         val provider = fixtureProvider { req ->
             when (req.url.encodedPath) {
                 "/buscar/Example" -> """<a href="/example/">Example</a>"""
-                "/example/" -> """<meta name="csrf-token" content="fixture"><script>var endpoint = "/ajax/episodes/7/";</script>"""
+                "/example/" -> """<a href="/example/1/">Latest episode</a><meta name="csrf-token" content="fixture"><script>var endpoint = "/ajax/episodes/7/";</script>"""
                 "/ajax/episodes/7/1" -> {
                     assertEquals("POST", req.method)
                     """{"last_page":2,"data":[{"number":1,"url":"/example/1/"}]}"""

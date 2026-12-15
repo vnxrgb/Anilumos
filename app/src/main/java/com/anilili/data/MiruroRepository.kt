@@ -2558,6 +2558,7 @@ class MiruroRepository(
     /** Extra sources — Anivexa-API (can be slower; loaded in the background by the detail screen). */
     suspend fun anivexaEpisodes(anilistId: Int, force: Boolean = false): EpisodesResult {
         // One Pace's episodes come from its own catalogue alone; see [AnivexaClient.onePaceEpisodes].
+        if (SettingsStore.hiyoriOnly.value) return EpisodesResult(emptyList())
         if (isOnePaceMediaId(anilistId)) return anivexa.onePaceEpisodes()
         @Suppress("NAME_SHADOWING") val force = force || ProviderBenchmark.forceCatalogRefreshEnabled()
         // Fetched here (outside the episodes cache lock — the striped mutexes are not reentrant) so
@@ -2645,6 +2646,7 @@ class MiruroRepository(
          */
         onPartial: ((EpisodesResult) -> Unit)? = null,
     ): EpisodesResult {
+        if (SettingsStore.hiyoriOnly.value) return EpisodesResult(emptyList())
         if (isOnePaceMediaId(anilistId)) return anivexa.onePaceEpisodes()
         val providers = ProviderCatalog.enabledProviders(
             (
@@ -2710,8 +2712,10 @@ class MiruroRepository(
         anilistId: Int,
         allowInteractiveChallenges: Boolean = true,
     ): SourcesResult = when (ProviderCatalog.sourceOf(provider)) {
-        ProviderCatalog.Source.ANIVEXA ->
+        ProviderCatalog.Source.ANIVEXA -> {
+            check(!SettingsStore.hiyoriOnly.value) { "Native sources disabled in Hiyori test mode" }
             anivexa.getSources(pipeId, animeInfo(anilistId), allowInteractiveChallenges)
+        }
         ProviderCatalog.Source.MIRURO -> pipe.getSources(pipeId, provider, variant, anilistId, SettingsStore.hiyoriOnly.value)
     }
 

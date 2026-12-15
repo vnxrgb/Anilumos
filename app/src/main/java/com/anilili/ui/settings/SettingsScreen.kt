@@ -2698,7 +2698,7 @@ fun SettingsScreen(
                 item(key = "Test Hiyori backend") {
                     MidnightSettingSwitchRow(
                         title = "Test Hiyori backend",
-                        description = "Use Hiyori only for Miruro servers. Reopen the anime to apply. Resets when the app restarts.",
+                        description = "Temporarily use only Hiyori for anime playback. Reopen the anime to apply; resets on app restart.",
                         checked = hiyoriOnly,
                         onCheckedChange = SettingsStore::setHiyoriOnly,
                     )
