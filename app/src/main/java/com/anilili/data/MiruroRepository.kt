@@ -2500,7 +2500,7 @@ class MiruroRepository(
         if (isOnePaceMediaId(anilistId)) return EpisodesResult(emptyList())
         return cache.getOrFetch(
             // v5: the catalog API's episode ids replaced the pipe's, which it cannot resolve.
-            key = "episodes:v5:miruro:$anilistId",
+            key = "episodes:v6:miruro:$anilistId",
             serializer = EpisodesResult.serializer(),
             ttlMs = episodesTtlMs(),
             forceRefresh = force,
