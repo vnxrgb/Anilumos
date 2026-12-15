@@ -40,6 +40,9 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.filled.GridView
+import com.anilili.ui.components.AnimeCard
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -960,6 +963,9 @@ private fun DetailContent(
                         return layoutToggle
                     }
                     val titlesOnly = relatedLayout == RelatedLayout.TITLES
+                    val spacing = if (device.isTv) 16.dp else 9.dp
+                    val pageWidth = (device.widthDp.dp / device.uiScale).coerceAtMost(if (device.isTablet) 920.dp else if (device.isTv) 1200.dp else device.widthDp.dp)
+                    val columns = device.homePosterColumns(pageWidth - device.pagePadding * 2f, spacing)
                     if (active != RelatedFilter.SUGGESTIONS) {
                         val shelf = active.group
                         val entries = if (shelf == null) watchOrder else shelves[shelf].orEmpty()
@@ -972,8 +978,8 @@ private fun DetailContent(
                                     action = action,
                                 )
                             }
-                            items(entries, key = { entry -> "watch-order-${entry.media.id}" }) { entry ->
-                                if (titlesOnly) {
+                            if (titlesOnly) {
+                                items(entries, key = { entry -> "watch-order-${entry.media.id}" }) { entry ->
                                     RelatedTitleRow(
                                         title = entry.media.title.preferred,
                                         meta = entry.metaLine(),
@@ -981,13 +987,15 @@ private fun DetailContent(
                                         isCurrent = entry.isCurrent,
                                         onOpen = { onAnimeClick(entry.media.id) },
                                     )
-                                } else {
-                                    WatchOrderRow(
-                                        entry = entry,
-                                        onOpen = { onAnimeClick(entry.media.id) },
-                                        onWatch = { onSeasonWatch(entry.media.id) },
-                                    )
                                 }
+                            } else {
+                                relatedPosterRows(
+                                    media = entries.map { it.media },
+                                    columns = columns,
+                                    prefix = "related",
+                                    currentId = info.id,
+                                    onAnimeClick = onAnimeClick,
+                                )
                             }
                         }
                     }
@@ -998,21 +1006,22 @@ private fun DetailContent(
                         item(key = "suggested-header") {
                             DetailSectionHeader("More like this", trailing = suggestions.size.toString(), action = action)
                         }
-                        items(suggestions, key = { media -> "suggested-${media.id}" }) { media ->
-                            if (titlesOnly) {
+                        if (titlesOnly) {
+                            items(suggestions, key = { media -> "suggested-${media.id}" }) { media ->
                                 RelatedTitleRow(
                                     title = media.title.preferred,
                                     meta = (listOfNotNull(media.format?.pretty()) + media.yearAndEpisodes())
                                         .joinToString(" · "),
                                     onOpen = { onAnimeClick(media.id) },
                                 )
-                            } else {
-                                RelatedRow(
-                                    media = media,
-                                    onOpen = { onAnimeClick(media.id) },
-                                    onWatch = { onSeasonWatch(media.id) },
-                                )
                             }
+                        } else {
+                            relatedPosterRows(
+                                media = suggestions,
+                                columns = columns,
+                                prefix = "suggested",
+                                onAnimeClick = onAnimeClick,
+                            )
                         }
                     }
                     if (watchOrder.isEmpty() && suggestions.isEmpty()) {
@@ -2501,7 +2510,38 @@ private fun WatchOrderRow(entry: WatchOrderEntry, onOpen: () -> Unit, onWatch: (
     }
 }
 
-/** Switches the Related tab between rows with artwork and bare titles. */
+/** Reuse Home's poster card and spacing, lazily composing rows in the existing details list. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.relatedPosterRows(
+    media: List<Media>,
+    columns: Int,
+    prefix: String,
+    currentId: Int? = null,
+    onAnimeClick: (Int) -> Unit,
+) {
+    val count = columns.coerceAtLeast(2)
+    itemsIndexed(media.chunked(count), key = { _, row -> "$prefix-${row.first().id}" }) { index, row ->
+        val device = LocalAppDeviceProfile.current
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = device.pagePadding, vertical = 5.dp)
+                .balancedReveal("$prefix-${row.first().id}", delayMillis = (index.coerceAtMost(2) * 40), once = true),
+            horizontalArrangement = Arrangement.spacedBy(if (device.isTv) 16.dp else 9.dp),
+        ) {
+            row.forEach { item ->
+                AnimeCard(
+                    media = item,
+                    onClick = { onAnimeClick(item.id) },
+                    modifier = Modifier.weight(1f),
+                    current = item.id == currentId,
+                )
+            }
+            repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** Switches between the Home-style poster grid and bare titles. */
 @Composable
 private fun RelatedLayoutToggle(layout: RelatedLayout, onToggle: () -> Unit) {
     val showsTitlesNext = layout == RelatedLayout.LIST
@@ -2513,8 +2553,8 @@ private fun RelatedLayoutToggle(layout: RelatedLayout, onToggle: () -> Unit) {
     ) {
         // The glyph shows the layout the press switches TO, as the episode toggle's does.
         Icon(
-            imageVector = if (showsTitlesNext) Icons.Default.ViewHeadline else Icons.Default.ViewAgenda,
-            contentDescription = if (showsTitlesNext) "Show titles only" else "Show with artwork",
+            imageVector = if (showsTitlesNext) Icons.Default.ViewHeadline else Icons.Default.GridView,
+            contentDescription = if (showsTitlesNext) "Show titles only" else "Show poster grid",
         )
     }
 }
