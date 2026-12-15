@@ -1996,19 +1996,19 @@ private fun AppNavHost(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val fullMotion = !LocalAppDeviceProfile.current.isTv && com.anilili.ui.components.rememberLumosMotionEnabled()
-    com.anilili.ui.components.PosterMotionHost(modifier = modifier) {
+    val motionEnabled = com.anilili.ui.components.rememberLumosMotionEnabled()
+    val fullMotion = !LocalAppDeviceProfile.current.isTv && motionEnabled
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
         enterTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
             val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
                 (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
             val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavEnter
                 else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavEnter else DefaultNavEnter
-            tabSwipe?.enter(fallback) ?: fallback
+            if (!motionEnabled) androidx.compose.animation.EnterTransition.None else tabSwipe?.enter(fallback) ?: fallback
         },
         exitTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
@@ -2016,7 +2016,7 @@ private fun AppNavHost(
                 (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
             val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavExit
                 else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavExit else DefaultNavExit
-            tabSwipe?.exit(fallback) ?: fallback
+            if (!motionEnabled) androidx.compose.animation.ExitTransition.None else tabSwipe?.exit(fallback) ?: fallback
         },
         popEnterTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
@@ -2024,7 +2024,7 @@ private fun AppNavHost(
                 (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
             val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackEnter
                 else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavEnter else DefaultNavEnter
-            tabSwipe?.enter(fallback) ?: fallback
+            if (!motionEnabled) androidx.compose.animation.EnterTransition.None else tabSwipe?.enter(fallback) ?: fallback
         },
         popExitTransition = {
             val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
@@ -2032,7 +2032,7 @@ private fun AppNavHost(
                 (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
             val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackExit
                 else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavExit else DefaultNavExit
-            tabSwipe?.exit(fallback) ?: fallback
+            if (!motionEnabled) androidx.compose.animation.ExitTransition.None else tabSwipe?.exit(fallback) ?: fallback
         },
     ) {
             composable(Routes.HOME) { entry ->
@@ -2317,7 +2317,6 @@ private fun AppNavHost(
                 )
             }
         }
-    }
 }
 
 private fun NavController.navigateTab(route: String) {
