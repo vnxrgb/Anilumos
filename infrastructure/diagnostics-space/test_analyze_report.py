@@ -4,10 +4,36 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from analyze_report import analyze
+from analyze_report import analyze, provider_evidence
 
 
 class AnalyzeReportTest(unittest.TestCase):
+    def test_provider_evidence_separates_catalog_sources_and_progress(self):
+        result = provider_evidence([
+            {"name": "catalog.availability.learned",
+             "attributes": {"provider": "fixture", "sub": "11", "dub": "0"}},
+            {"name": "resolve.summary", "attributes": {
+                "outcomes": "fixture:sub:failed:200,fixture:dub:timeout:500,other:sub:ok:100"}},
+            {"name": "video.first_frame", "attributes": {}},
+            {"name": "provider.progress_observed",
+             "attributes": {"provider": "other", "variant": "sub"}},
+        ])
+        self.assertEqual(result["fixture:sub"]["catalogAvailability"], 1)
+        self.assertEqual(result["fixture:sub"]["sourceFailed"], 1)
+        self.assertEqual(result["fixture:sub"]["playbackEvidence"], "unverified")
+        self.assertEqual(result["fixture:dub"]["sourceTimeout"], 1)
+        self.assertEqual(result["other:sub"]["sourceSuccess"], 1)
+        self.assertEqual(result["other:sub"]["progressObserved"], 1)
+
+    def test_successful_resolution_alone_is_not_playback(self):
+        result = provider_evidence([
+            {"name": "resolve.summary", "attributes": {"outcomes": "fixture:sub:ok:100"}},
+            {"name": "video.first_frame", "attributes": {}},
+        ])
+        self.assertEqual(result["fixture:sub"]["playbackEvidence"], "unverified")
+        self.assertEqual(result["fixture:sub"]["progressObserved"], 0)
+
+
     def test_unicode_next_line_inside_json_value_is_not_treated_as_record_separator(self):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "report.zip"

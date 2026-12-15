@@ -22,6 +22,44 @@ def percentile(values: list[float], fraction: float) -> float | None:
     return ordered[min(len(ordered) - 1, int((len(ordered) - 1) * fraction))]
 
 
+def provider_evidence(events: list[dict]) -> dict:
+    """Separate observed catalogue, source resolution and playback progress.
+    
+    Older reports lack provider-attributed playback progress. Never infer it
+    from an unlabelled first-frame event or the most recent successful resolve.
+    """
+    providers = collections.defaultdict(collections.Counter)
+    for event in events:
+        attrs = event.get("attributes") or {}
+        name = event.get("name")
+        provider = attrs.get("provider")
+        if name == "catalog.availability.learned" and provider:
+            for variant in ("sub", "dub"):
+                if number(attrs.get(variant)) > 0:
+                    providers[f"{provider}:{variant}"]["catalogAvailability"] += 1
+        elif name == "resolve.summary":
+            for attempt in str(attrs.get("outcomes") or "").split(","):
+                fields = attempt.split(":")
+                if len(fields) != 4:
+                    continue
+                provider, variant, outcome, _duration = fields
+                if provider and variant and outcome in {"ok", "failed", "timeout"}:
+                    providers[f"{provider}:{variant}"][f"source_{outcome}"] += 1
+        elif name == "provider.progress_observed" and provider and attrs.get("variant"):
+            providers[f"{provider}:{attrs['variant']}"]["progressObserved"] += 1
+    return {
+        identity: {
+            "catalogAvailability": counts["catalogAvailability"],
+            "sourceSuccess": counts["source_ok"],
+            "sourceFailed": counts["source_failed"],
+            "sourceTimeout": counts["source_timeout"],
+            "progressObserved": counts["progressObserved"],
+            "playbackEvidence": "progress_observed" if counts["progressObserved"] else "unverified",
+        }
+        for identity, counts in sorted(providers.items())
+    }
+
+
 def analyze(path: Path) -> dict:
     with zipfile.ZipFile(path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -85,6 +123,7 @@ def analyze(path: Path) -> dict:
             "playbackCadenceWindows": len(playback_jank),
             "jank": jank,
         },
+        "providerEvidence": provider_evidence(events),
         "playbackEventCount": len(playback),
         "resolverEventCount": len(resolver),
     }

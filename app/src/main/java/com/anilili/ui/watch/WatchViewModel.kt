@@ -1852,6 +1852,8 @@ class WatchViewModel : ViewModel() {
      */
     private var progressStreamUrl: String? = null
     private var progressReportsForStream = 0
+    private var evidenceStartMs: Long? = null
+    private var evidenceRecorded = false
 
     fun onProgress(streamUrl: String, positionMs: Long, durationMs: Long) {
         val data = (_state.value as? UiState.Success)?.data ?: return
@@ -1864,14 +1866,34 @@ class WatchViewModel : ViewModel() {
                 )
                 progressStreamUrl = streamUrl
                 progressReportsForStream = 0
+                evidenceStartMs = null
+                evidenceRecorded = false
             }
             return
         }
         if (progressStreamUrl != streamUrl) {
             progressStreamUrl = streamUrl
             progressReportsForStream = 0
+            evidenceStartMs = null
+            evidenceRecorded = false
         }
         progressReportsForStream++
+        // Evidence of reported progress, not merely a successful source lookup.
+        // Do not log the URL, credentials, or viewing title.
+        if (expected != null && !data.isResolving && !evidenceRecorded && durationMs > 0) {
+            val start = evidenceStartMs
+            if (start == null || positionMs < start) {
+                evidenceStartMs = positionMs
+            } else if (positionMs - start >= 3_000L) {
+                evidenceRecorded = true
+                DiagnosticsLog.event(
+                    category = "playback",
+                    name = "provider.progress_observed",
+                    attributes = mapOf("provider" to data.provider, "variant" to data.sourceVariant.route),
+                    outcome = "success",
+                )
+            }
+        }
         lastKnownPositionMs = positionMs
         lastKnownDurationMs = durationMs
         lastKnownNumber = data.current.number

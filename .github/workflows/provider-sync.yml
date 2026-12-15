@@ -13,6 +13,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  evidence-regression:
+    name: Provider evidence classification tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test diagnostic evidence classification
+        working-directory: infrastructure/diagnostics-space
+        run: python3 -m unittest test_analyze_report
+      - name: Document live playback gate
+        run: |
+          echo "Catalogue and source resolution are not playback verification." >> "$GITHUB_STEP_SUMMARY"
+          echo "Authorized device playback and subtitle checks remain manual release gates." >> "$GITHUB_STEP_SUMMARY"
+
   prepare-review:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
