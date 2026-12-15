@@ -35,6 +35,8 @@ data class WatchOrderEntry(
     val relationLabel: String?,
     /** The entry this detail page is describing; it is listed, but it does not open a second page. */
     val isCurrent: Boolean,
+    /** Display label from the same split-season policy as the season picker. */
+    val seasonDisplayLabel: String? = null,
 )
 
 /**
@@ -57,6 +59,7 @@ internal fun buildWatchOrder(
     series: List<Media>,
     seasons: List<Media>,
     hideAdult: Boolean = true,
+    seasonDisplayLabels: Map<Int, String> = seasonLabels(seasons) { null },
 ): List<WatchOrderEntry> {
     val members = LinkedHashMap<Int, Media>()
     // The chain's records win over a relation node describing the same title: the walk fetches
@@ -109,6 +112,7 @@ internal fun buildWatchOrder(
             seasonNumber = (seasonIndex + 1).takeIf { seasonIndex >= 0 && seasonIds.size > 1 },
             relationLabel = relationLabels[media.id]?.takeIf { group != WatchOrderGroup.SEASONS },
             isCurrent = media.id == info.id,
+            seasonDisplayLabel = seasonDisplayLabels[media.id]?.takeIf { seasonIndex >= 0 && seasonIds.size > 1 },
         )
     }
 }
@@ -143,7 +147,7 @@ internal fun WatchOrderEntry.metaLine(): String =
     listOfNotNull(kindLabel(), detailLine().takeIf { it.isNotEmpty() }).joinToString(" · ")
 
 /** "Season 2", or the format for anything off the numbered run: "Movie", "Special". */
-internal fun WatchOrderEntry.kindLabel(): String? = seasonNumber?.let { "Season $it" } ?: media.format?.pretty()
+internal fun WatchOrderEntry.kindLabel(): String? = seasonDisplayLabel ?: seasonNumber?.let { "Season $it" } ?: media.format?.pretty()
 
 /** Everything but the kind: "Side story · 2024", "2023 · 12 eps". */
 internal fun WatchOrderEntry.detailLine(): String =
