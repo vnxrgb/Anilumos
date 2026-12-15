@@ -112,7 +112,7 @@ internal fun buildPresencePayload(
     nowMs: Long,
 ): JSONObject {
     val activity = JSONObject()
-        .put("name", appName.take(MAX_TEXT))
+        .put("name", presenceActivityName(watching.seriesTitle, appName))
         .put("type", DiscordActivityType.WATCHING)
         // A number rather than a string. Snowflakes are usually quoted in Discord's REST
         // payloads, but op 3 is the Social SDK's own path and the shape that is known to be
@@ -122,9 +122,9 @@ internal fun buildPresencePayload(
 
     presenceText(watching.seriesTitle)?.let { series ->
         activity.put("details", series)
-        // The member list reads "Watching <series>" rather than "Watching Anilili", as the desktop
-        // app's card does. Only with a series line to point at; without one the name stays.
-        activity.put("status_display_type", DiscordStatusDisplayType.DETAILS)
+        // Request the dynamic activity name in the status line as well as the card.
+        // Discord may substitute the registered application name on some surfaces.
+        activity.put("status_display_type", DiscordStatusDisplayType.NAME)
     }
     presenceText(stateLine(watching))?.let { activity.put("state", it) }
 
@@ -236,5 +236,16 @@ private fun timestamps(watching: DiscordWatching, nowMs: Long): JSONObject? {
  * Discord drops a `details` or `state` under two characters rather than showing it, so a
  * one-character value is the same as none and is reported as none here.
  */
+/** Leave room for the app suffix even when a catalogue title is very long. */
+internal fun presenceActivityName(seriesTitle: String, appName: String): String {
+    val name = appName.trim().take(MAX_TEXT)
+    val title = presenceText(seriesTitle) ?: return name
+    val suffix = " on $name"
+    val available = MAX_TEXT - suffix.length
+    if (available < 2) return name
+    val shortened = if (title.length > available) title.take(available - 1).trimEnd() + "…" else title
+    return shortened + suffix
+}
+
 private fun presenceText(value: String?): String? =
     value?.trim()?.takeIf { it.length >= 2 }?.take(MAX_TEXT)
