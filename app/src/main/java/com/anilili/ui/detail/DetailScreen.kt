@@ -148,6 +148,7 @@ import com.anilili.data.library.mediaListStatusLabel
 import com.anilili.data.model.EpisodeItem
 import com.anilili.data.model.EpisodesResult
 import com.anilili.data.model.FuzzyDate
+import com.anilili.ui.components.RatingBadge
 import com.anilili.data.model.Media
 import com.anilili.data.model.StudioNode
 import com.anilili.data.model.Trailer
