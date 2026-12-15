@@ -45,7 +45,7 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
         if (body != null) request.post(body.toString().toRequestBody("application/json".toMediaType()))
         return http.newCall(request.build()).execute().use { response ->
             check(response.isSuccessful) { "Provider HTTP ${response.code}" }
-            val source = response.body.source()
+            val source = response.body?.source() ?: error("Provider returned an empty response body")
             check(!source.request(4_000_001L)) { "Provider response too large" }
             source.readUtf8()
         }
