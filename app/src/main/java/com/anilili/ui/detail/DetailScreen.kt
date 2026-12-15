@@ -193,7 +193,6 @@ import com.anilili.ui.components.EpisodeNumberChip
 import com.anilili.ui.components.EpisodeWatchedToggle
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LumosLoadingHandoff
-import com.anilili.ui.components.posterMotionDestination
 import com.anilili.ui.components.HeroArtworkHandoff
 import com.anilili.ui.components.balancedReveal
 import androidx.compose.animation.animateContentSize
@@ -1152,7 +1151,7 @@ private fun DetailHero(
                 AsyncImage(
                     model = info.coverImage.best,
                     contentDescription = info.title.preferred,
-                    modifier = Modifier.fillMaxSize().posterMotionDestination(info.id),
+                    modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                 )
                 Icon(
