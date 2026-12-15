@@ -1996,15 +1996,32 @@ private fun AppNavHost(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val fullMotion = !LocalAppDeviceProfile.current.isTv && com.anilili.ui.components.rememberLumosMotionEnabled()
     com.anilili.ui.components.PosterMotionHost(modifier = modifier) {
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
         modifier = Modifier.fillMaxSize(),
-        enterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
-        exitTransition = { tabSwipe?.exit(DefaultNavExit) ?: DefaultNavExit },
-        popEnterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
-        popExitTransition = { tabSwipe?.exit(DefaultNavExit) ?: DefaultNavExit },
+        enterTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavEnter else DefaultNavEnter
+            tabSwipe?.enter(fallback) ?: fallback
+        },
+        exitTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavExit else DefaultNavExit
+            tabSwipe?.exit(fallback) ?: fallback
+        },
+        popEnterTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavEnter else DefaultNavEnter
+            tabSwipe?.enter(fallback) ?: fallback
+        },
+        popExitTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val fallback = if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavExit else DefaultNavExit
+            tabSwipe?.exit(fallback) ?: fallback
+        },
     ) {
             composable(Routes.HOME) { entry ->
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route HOME content entered") }
