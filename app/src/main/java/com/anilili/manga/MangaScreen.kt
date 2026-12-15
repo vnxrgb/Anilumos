@@ -243,7 +243,10 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val aniToken by com.anilili.data.auth.AuthManager.token.collectAsState()
     val malLoggedIn by com.anilili.data.auth.MalAuthManager.loggedIn.collectAsState()
     val account = if (aniToken != null) com.anilili.data.auth.AccountService.ANILIST else if (malLoggedIn) com.anilili.data.auth.AccountService.MAL else null
-    val tracking = remember(account, aniToken, profile) { account?.let { MangaAccountTracking(it, profile) } }
+    val tracking = remember(account, aniToken, malLoggedIn, profile) { account?.let { MangaAccountTracking(it, profile) } }
+    val chapterTrackers = remember(aniToken, malLoggedIn, profile) {
+        com.anilili.data.auth.AccountService.linked.map { it to MangaAccountTracking(it, profile) }
+    }
     var accountDialog by remember(tracking) { mutableStateOf(false) }
     var accountTitle by remember(tracking) { mutableStateOf<MangaTitle?>(null) }
     var remoteList by remember(tracking) { mutableStateOf<MangaAccountList?>(null) }
@@ -465,7 +468,13 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         if (offline.read(next) == null && offline.automaticBytes() < offline.smartOptions().limitBytes)
                             runCatching { scheduleMangaOffline(healthContext, offline, title, next, offline.wifiOnly(), automatic = true) }
                     }
-                }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null && tracking != null) scope.launch { resultOf { tracking.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure { android.widget.Toast.makeText(healthContext, "Chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show() } } },
+                }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null) scope.launch {
+                    chapterTrackers.forEach { (service, tracker) ->
+                        resultOf { tracker.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure {
+                            android.widget.Toast.makeText(healthContext, "${service.label} chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } },
                 onChapter = { chapter = it },
                 previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
                 nextChapter = distinct.getOrNull(index - 1)?.let { entry -> { chapter = entry } })
