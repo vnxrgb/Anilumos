@@ -171,6 +171,7 @@ import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.balancedReveal
 import com.anilili.ui.components.LocalPosterMotion
 import com.anilili.ui.components.ArtworkMotionKind
+import com.anilili.ui.components.posterMotionDestination
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1136,7 +1137,7 @@ private fun HeroCard(
                     ), blendMode = BlendMode.DstIn)
                 })
             .then(if (heroArt != null) Modifier.hazeSource(heroArt) else Modifier)) {
-            HeroBackdrop(media, topInset, modifier = if (artworkMotion != null) Modifier.onGloballyPositioned { heroBounds[0] = it.boundsInWindow() } else Modifier, hdArtwork = hdArtwork)
+            HeroBackdrop(media, topInset, modifier = if (artworkMotion != null) Modifier.onGloballyPositioned { heroBounds[0] = it.boundsInWindow() }.posterMotionDestination(media.id, ArtworkMotionKind.SPOTLIGHT, reverse = true) else Modifier, hdArtwork = hdArtwork)
             Box(
                 Modifier.fillMaxSize().appCanvasFade { canvas ->
                     Brush.verticalGradient(
