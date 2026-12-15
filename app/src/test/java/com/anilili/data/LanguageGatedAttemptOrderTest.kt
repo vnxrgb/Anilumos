@@ -56,4 +56,30 @@ class LanguageGatedAttemptOrderTest {
         assertEquals(null, ProviderCatalog.providerForLanguage("English"))
         assertEquals(null, ProviderCatalog.providerForLanguage(null))
     }
+
+    @Test
+    fun `multiple Spanish servers precede automatic English fallback`() {
+        val spanish = setOf("animeav1", "spanish-fixture-a", "spanish-fixture-b")
+        val walk = listOf("auto", "kiwi", "spanish-fixture-a", "animeav1", "spanish-fixture-b")
+        val language: (String) -> String? = { if (it in spanish) "Spanish" else null }
+        assertEquals(
+            listOf("spanish-fixture-a", "animeav1", "spanish-fixture-b", "auto", "kiwi"),
+            languageGatedAttemptOrder(walk, "auto", emptyList(), "Spanish", language),
+        )
+        assertEquals(
+            listOf("auto", "kiwi"),
+            languageGatedAttemptOrder(walk, "auto", emptyList(), "English", language),
+        )
+        assertEquals(
+            listOf("auto", "kiwi", "spanish-fixture-b"),
+            languageGatedAttemptOrder(walk, "auto", listOf("spanish-fixture-b"), "English", language),
+        )
+    }
+
+    @Test
+    fun `plural language lookup preserves the existing preferred server`() {
+        assertEquals(listOf("animeav1"), ProviderCatalog.providersForLanguage("spanish"))
+        assertEquals(emptyList<String>(), ProviderCatalog.providersForLanguage("English"))
+        assertEquals(emptyList<String>(), ProviderCatalog.providersForLanguage(null))
+    }
 }
