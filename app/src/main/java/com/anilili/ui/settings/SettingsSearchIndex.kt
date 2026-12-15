@@ -138,6 +138,7 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
                 .takeIf { isTv },
             "AniList" to listOf("anilist", "account", "login", "sync"),
             "MyAnimeList" to listOf("mal", "myanimelist", "account", "login", "sync"),
+            "Primary library" to listOf("primary", "list", "tracker", "mal", "anilist"),
             ("Sign in with QR code" to listOf("qr", "pair", "pairing", "phone", "login", "account"))
                 .takeIf { isTv },
             ("Link a TV" to listOf("tv", "television", "pair", "pairing", "link", "connect", "sign in",

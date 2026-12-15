@@ -1346,6 +1346,12 @@ object SettingsStore {
      */
     private val _preferredProvider = MutableStateFlow(DEFAULT_PREFERRED_PROVIDER)
     val preferredProvider = _preferredProvider.asStateFlow()
+    private val _libraryViewService = MutableStateFlow("ANILIST")
+    val libraryViewService = _libraryViewService.asStateFlow()
+    fun setLibraryViewService(value: String) {
+        require(value in setOf("ANILIST", "MAL"))
+        save(LIBRARY_VIEW_SERVICE, value, _libraryViewService)
+    }
     private val loaded = MutableStateFlow(false)
 
     fun init(context: Context) {
@@ -2097,6 +2103,7 @@ object SettingsStore {
     )
 
     private fun applyPreferences(prefs: Preferences) {
+        _libraryViewService.value = prefs[LIBRARY_VIEW_SERVICE]?.takeIf { it in setOf("ANILIST", "MAL") } ?: "ANILIST"
         _autoplay.value = prefs[AUTOPLAY] ?: true
         _afterglow.value = prefs[AFTERGLOW] ?: true
         _playOnOpen.value = prefs[PLAY_ON_OPEN] ?: true
@@ -2380,6 +2387,7 @@ object SettingsStore {
     private val BROWSE_HEADER_COLLAPSED = booleanPreferencesKey("browse_header_collapsed")
     private val BROWSE_HIDE_WATCHED = stringPreferencesKey("browse_hide_watched")
     private val EPISODE_DRAWER_LAYOUT = stringPreferencesKey("episode_drawer_layout")
+    private val LIBRARY_VIEW_SERVICE = stringPreferencesKey("library_view_service")
     private val PREFERRED_PROVIDER = stringPreferencesKey("preferred_provider")
     private val SERVER_PRIORITY = stringPreferencesKey("server_priority")
     private val DISABLED_PROVIDERS = stringPreferencesKey("disabled_providers")

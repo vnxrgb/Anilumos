@@ -275,6 +275,7 @@ private fun videoCacheValue(context: Context, size: VideoCacheSize, budget: Long
 
 /** Which choice picker is open, if any. One value beats a dozen independent booleans. */
 private enum class SettingsPicker {
+    PRIMARY_LIBRARY,
 
     WATCHED_THRESHOLD,
     DEFAULT_QUALITY,
@@ -340,6 +341,8 @@ fun SettingsScreen(
     val screenReaderActive = rememberScreenReaderActive()
     val token by AuthManager.token.collectAsState()
     val malLoggedIn by MalAuthManager.loggedIn.collectAsState()
+    val libraryPreference by SettingsStore.libraryViewService.collectAsState()
+    val libraryService = AccountService.selectLibraryView(AccountService.linked, libraryPreference)
     val openSubtitlesLoggedIn by OpenSubtitlesAuthManager.loggedIn.collectAsState()
     val discordLoggedIn by DiscordAuthManager.loggedIn.collectAsState()
     val discordAccount by DiscordAuthManager.account.collectAsState()
@@ -608,7 +611,7 @@ fun SettingsScreen(
     }
     BackHandler(enabled = openSectionId != null && !device.isTv) { goToSection(null) }
 
-    LaunchedEffect(token, malLoggedIn) { vm.loadIfLoggedIn() }
+    LaunchedEffect(token, malLoggedIn, libraryPreference) { vm.loadIfLoggedIn() }
     // Re-measured when the size changes and again once the open cache has been trimmed to it,
     // because a smaller size deletes files and the usage beside it would otherwise be stale.
     LaunchedEffect(videoCacheSize, videoCacheApplied) {
@@ -1453,6 +1456,12 @@ fun SettingsScreen(
     CompiledSeparately {
     val closePicker = { openPicker = null }
     when (openPicker) {
+        SettingsPicker.PRIMARY_LIBRARY -> MidnightChoicePicker(
+            kicker = "Accounts & sync", title = "Primary library",
+            explanation = "Choose which connected account supplies the anime status lists. Both accounts still sync; local custom lists retain their current owner.",
+            options = AccountService.linked, selected = libraryService ?: AccountService.ANILIST, label = { it.label },
+            onSelect = { SettingsStore.setLibraryViewService(it.name) }, onDismiss = closePicker,
+        )
         SettingsPicker.WATCHED_THRESHOLD -> MidnightChoicePicker(
             kicker = "Player",
             title = "Watched at",
@@ -2766,7 +2775,7 @@ fun SettingsScreen(
                     MidnightSettingRow(
                         title = "AniList",
                         description = when {
-                            token != null && malLoggedIn -> "Connected alongside MyAnimeList · primary list view"
+                            token != null && malLoggedIn -> if (libraryService == AccountService.ANILIST) "Connected · primary list view" else "Connected · syncing"
                             token != null -> "Connected list service"
                             malLoggedIn -> "Connect AniList alongside MyAnimeList"
                             else -> "Your lists and episode progress, on every device"
@@ -2780,7 +2789,7 @@ fun SettingsScreen(
                     MidnightSettingRow(
                         title = "MyAnimeList",
                         description = when {
-                            malLoggedIn && token != null -> "Connected alongside AniList"
+                            malLoggedIn && token != null -> if (libraryService == AccountService.MAL) "Connected · primary list view" else "Connected · syncing"
                             malLoggedIn -> "Connected list service"
                             token != null -> "Connect MyAnimeList alongside AniList"
                             else -> "Your lists and episode progress, on every device"
@@ -2789,6 +2798,10 @@ fun SettingsScreen(
                         connectedText = if (malLoggedIn) "Connected" else "Sign in",
                         onClick = { loginService = AccountService.MAL },
                     )
+                }
+                if (token != null && malLoggedIn) item(key = "Primary library") {
+                    MidnightSettingRow(title = "Primary library", description = libraryService?.label ?: "AniList",
+                        onClick = { openPicker = SettingsPicker.PRIMARY_LIBRARY })
                 }
                 if (device.isTv) {
                     item(key = "Sign in with QR code") {
