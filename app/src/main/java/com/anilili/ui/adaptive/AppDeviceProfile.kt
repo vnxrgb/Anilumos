@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -321,7 +322,7 @@ fun Modifier.focusHighlight(
         } else {
             animateFloatAsState(
                 targetValue = if (focused) 1f else 0f,
-                animationSpec = tween(durationMillis = 140),
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
                 label = "focus-highlight",
             ).value
         }
@@ -347,7 +348,7 @@ fun Modifier.focusHighlight(
     }
     val progress by animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "focus-highlight",
     )
     return this
@@ -446,7 +447,7 @@ fun Modifier.focusHalo(focused: Boolean, shape: Shape, gap: Dp = FocusHaloGap): 
     } else {
         animateFloatAsState(
             targetValue = if (focused) 1f else 0f,
-            animationSpec = tween(durationMillis = 140),
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
             label = "focus-halo",
         ).value
     }
