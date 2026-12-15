@@ -2329,14 +2329,6 @@ fun PlayerSurface(
                         captionsExpanded = true
                         phoneControlsInteraction++
                     })
-                    PlayerActionPill("Speed", Icons.Default.Speed, onClick = {
-                        quickPlaybackPanel = "speed"
-                        phoneControlsInteraction++
-                    })
-                    PlayerActionPill("Quality", Icons.Default.HighQuality, onClick = {
-                        quickPlaybackPanel = "quality"
-                        phoneControlsInteraction++
-                    })
                 },
                 bottomRightIcons = {
                 // Portrait inline player shows only the controls not already obvious on
