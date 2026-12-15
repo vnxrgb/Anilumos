@@ -42,6 +42,7 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 
 | Feature | What's different |
 | --- | --- |
+| **Dual account synchronization** | Connect AniList and MyAnimeList at the same time and sync supported progress, scores and list changes to both accounts. |
 | **Manga, Manhwa & Manhua (mobile/tablet)** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
 | **Smart Downloads** | Automatically prepare upcoming anime episodes and manga chapters, with a configurable download window, optional watched/read cleanup, Wi-Fi and storage preferences. Manually deleted items stay deleted. [Learn more](docs/features/SMART_NEXT_DOWNLOADS.md). |
 | **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, franchise navigation, plus quick ratings and journal access on mobile/tablet. Play recommendations directly from their posters. |
@@ -90,7 +91,7 @@ AniSkip and the original recommendation and franchise-list foundations already e
 
 AniList, MyAnimeList and Simkl accounts; Discord Rich Presence; downloads and offline playback; watch history and Continue Watching; anime search, browsing, genres, airing schedule and notifications; subtitles, external players, picture-in-picture, gestures and screen lock; profile PINs; and phone/tablet layout foundations.
 
-AniLumos has separate mobile/tablet stable and Android TV / Fire TV beta release tracks. AniLumos has its own branding, application ID, signed releases, website and Orion Store listing. See [upstream provider sync documentation](docs/development/UPSTREAM_PROVIDER_SYNC.md) for how upstream changes are tracked and reviewed.
+AniLumos has separate mobile/tablet and Android TV / Fire TV release tracks. AniLumos has its own branding, application ID, signed releases, website and Orion Store listing. See [upstream provider sync documentation](docs/development/UPSTREAM_PROVIDER_SYNC.md) for how upstream changes are tracked and reviewed.
 
 ## Screenshots
 
@@ -157,7 +158,7 @@ Designed for the living room, with the same visual identity as the mobile editio
 - Offline anime playback, franchise watch orders, Afterglow recommendations and AniLumos Wrapped.
 - Hold **Up** on Home to return to the top and navigation bar. Regular directional presses, OK and Back retain their normal behavior.
 
-Manga reading and Anime Journal are mobile/tablet features, not part of the TV interface. The TV edition is a public beta; device-specific issues may still occur.
+Manga reading and Anime Journal are mobile/tablet features, not part of the TV interface. Device-specific TV compatibility issues may still occur.
 
 **Install using Downloader by AFTVnews:** Open Downloader on your TV, enter code **9143603**, and follow the installation prompts. [Short link](https://aftv.news/9143603) · [Permanent TV download page](https://anilumos.onrender.com/tv.html) · [Official releases](https://github.com/vnxrgb/Anilumos/releases).
 
@@ -165,7 +166,7 @@ Manga reading and Anime Journal are mobile/tablet features, not part of the TV i
 
 Open **Settings → App → Check for updates** to download and install a compatible update. The updater selects the APK for its own edition, so a TV-only release does not replace the mobile release, and vice versa. Android may ask for permission to install unknown apps.
 
-Enable **Receive beta updates** to receive TV beta releases. For the transition from earlier TV builds numbered 2.3.0, install the public beta over the existing app once. Future updates are available in Settings.
+Enable **Receive beta updates** only if you want optional beta releases. Stable updates for both editions are available in Settings.
 
 ## Technical documentation
 
