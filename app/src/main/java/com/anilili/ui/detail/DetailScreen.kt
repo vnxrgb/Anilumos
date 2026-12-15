@@ -191,6 +191,8 @@ import com.anilili.ui.components.EpisodeWatchedToggle
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.posterMotionDestination
+import com.anilili.ui.components.ArtworkMotionKind
+import com.anilili.ui.components.balancedReveal
 import com.anilili.ui.components.NextEpisodeCountdown
 import com.anilili.ui.components.PullRefreshContainer
 import com.anilili.ui.components.ScrollAwareTopBar
@@ -774,7 +776,7 @@ private fun DetailContent(
 
             when (selectedTab) {
                 DetailTab.HOME -> {
-                    item { QuickFacts(info) }
+                    item { Box(Modifier.balancedReveal(info.id, once = true)) { QuickFacts(info) } }
                     if (franchiseEntries.size > 1) item(key = "franchise-overview") {
                         FranchiseProgressCard(franchiseEntries, completedFranchiseIds) { franchiseOpen = true }
                     }
@@ -782,7 +784,7 @@ private fun DetailContent(
                         item { NextAiringCard(airingAt, info.nextAiringEpisode.episode) }
                     }
                     if (info.genres.isNotEmpty()) item { GenreRow(info.genres) }
-                    item { Description(info.description) }
+                    item { Box(Modifier.balancedReveal(info.id, delayMillis = 80, once = true)) { Description(info.description) } }
                     info.trailer?.takeIf { it.watchUrl != null }?.let { trailer ->
                         item(key = "trailer") { TrailerCard(trailer) }
                     }
@@ -1064,6 +1066,7 @@ private fun DetailHero(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(bannerHeight)
+                .posterMotionDestination(info.id, ArtworkMotionKind.SPOTLIGHT)
                 .then(
                     if (device.isTv) Modifier else Modifier
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -1156,7 +1159,7 @@ private fun DetailHero(
                         .padding(4.dp),
                 )
             }
-            Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
+            Column(Modifier.weight(1f).padding(bottom = 4.dp).balancedReveal(info.id, delayMillis = 60, once = true)) {
                 // A fixed height rather than wrapping the image, so the row does not jump when the
                 // bitmap lands; bottom-aligned so a short wordmark sits on the studio badge rather
                 // than floating mid-box.
