@@ -39,6 +39,16 @@ import com.anilili.ui.watch.findActivity
 import com.anilili.ui.watch.PlayerSeekBar
 import com.anilili.ui.watch.playerLiquidGlass
 import com.anilili.ui.watch.PlayerLiquidGlassTone
+import com.anilili.ui.dialogs.MidnightDialogHost
+import com.anilili.ui.dialogs.MidnightMediaHeader
+import com.anilili.ui.dialogs.MidnightDialogFooter
+import com.anilili.ui.dialogs.MidnightSectionLabel
+import com.anilili.ui.dialogs.MidnightSettingRow
+import com.anilili.ui.dialogs.MidnightInlineNotice
+import com.anilili.ui.dialogs.MidnightNoticeTone
+import com.anilili.ui.dialogs.MidnightStatusRow
+import com.anilili.ui.dialogs.MidnightConfirmDialog
+import com.anilili.ui.dialogs.midnightInitialFocus
 import com.anilili.ui.dialogs.popupGlass
 import com.anilili.ui.dialogs.rememberPopupBackdrop
 import com.anilili.ui.home.HomeHeroAction
@@ -245,24 +255,106 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     }
     manageEntry?.let { entry ->
         val canonical = store.linkedCatalogue(entry.title)
-        AlertDialog(onDismissRequest = { manageEntry = null }, title = { Text(entry.title.title) },
-            text = { Column {
-                TextButton(onClick = { manageEntry = null; openSaved(entry, true) }) { Text("Continue reading") }
-                TextButton(onClick = { manageEntry = null; openSaved(entry, false) }) { Text("View details") }
-                if (canonical != null && tracking != null) TextButton(onClick = { manageEntry = null; accountTitle = canonical; accountDialog = true }) { Text("Change reading status") }
-                if (entry.chapterId != null && !store.hiddenFromContinue(entry.title)) TextButton(onClick = { store.hideFromContinue(entry.title); continueGeneration++; manageEntry = null }) { Text("Remove from Continue Reading", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = { manageEntry = null; collectionEdit = entry.title }) { Text("Reading collection") }
-                TextButton(onClick = { manageEntry = null; removeEntry = entry.title }) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
-            } }, confirmButton = { TextButton(onClick = { manageEntry = null }) { Text("Close") } })
+        val canTrack = canonical != null && tracking != null && account != null &&
+            (account != com.anilili.data.auth.AccountService.MAL || canonical.malId != null)
+        var current by remember(entry.title.identity(), tracking) { mutableStateOf<MangaAccountEntry?>(null) }
+        var checking by remember(entry.title.identity(), tracking) { mutableStateOf(canTrack) }
+        var busy by remember(entry.title.identity(), tracking) { mutableStateOf<String?>(null) }
+        var failed by remember(entry.title.identity(), tracking) { mutableStateOf(false) }
+        LaunchedEffect(entry.title.identity(), tracking, canTrack) {
+            if (canTrack && canonical != null && tracking != null) {
+                checking = true
+                resultOf { tracking.entry(canonical) }.onSuccess { current = it; failed = false }.onFailure { failed = true }
+                checking = false
+            }
+        }
+        val enabled = busy == null
+        val dismiss = { manageEntry = null }
+        MidnightDialogHost(
+            onDismiss = dismiss,
+            canDismiss = enabled,
+            header = { showClose ->
+                MidnightMediaHeader(
+                    kicker = if (entry.chapterId != null) "Continue reading" else "My list",
+                    title = entry.title.title,
+                    metadata = entry.readLabel(),
+                    artworkUrl = canonical?.coverUrl,
+                    onDismiss = dismiss.takeIf { showClose && enabled },
+                )
+            },
+            footer = { MidnightDialogFooter(quietText = "Close", onQuiet = dismiss, enabled = enabled) },
+        ) {
+            MidnightSectionLabel("This title")
+            if (entry.chapterId != null) MidnightSettingRow(title = "Continue reading", description = "Resume from your saved page", enabled = enabled,
+                modifier = Modifier.midnightInitialFocus(), onClick = { dismiss(); openSaved(entry, true) })
+            MidnightSettingRow(title = "Details", description = "Synopsis, chapters and providers", enabled = enabled,
+                modifier = if (entry.chapterId == null) Modifier.midnightInitialFocus() else Modifier,
+                onClick = { dismiss(); openSaved(entry, false) })
+            if (entry.chapterId != null && !store.hiddenFromContinue(entry.title)) MidnightSettingRow(
+                title = "Remove from Continue Reading", description = "Only from this row. Your reading progress and lists stay as they are", danger = true, enabled = enabled,
+                onClick = { store.hideFromContinue(entry.title); continueGeneration++; dismiss() })
+            if (canTrack && canonical != null && tracking != null && account != null) {
+                MidnightSectionLabel("Move on ${account.label}")
+                if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (failed) MidnightInlineNotice("Could not read or update your account. Open reading status to retry.", tone = MidnightNoticeTone.ERROR)
+                if (!checking && !failed) listDestinations.filter {
+                    account != com.anilili.data.auth.AccountService.MAL || it.status != "REPEATING"
+                }.forEach { destination ->
+                    MidnightStatusRow(
+                        label = mangaStatusLabel(destination.status),
+                        subtitle = when (destination.status) {
+                            "CURRENT" -> "Reading it now"
+                            "REPEATING" -> "Read it before; reading again"
+                            "COMPLETED" -> "Finished reading"
+                            else -> destination.hint
+                        },
+                        selected = current?.status == destination.status,
+                        busy = busy == destination.status,
+                        enabled = enabled,
+                        destructive = destination.status == "DROPPED",
+                        icon = destination.icon,
+                        claimInitialFocus = false,
+                        onSelect = {
+                            if (busy == null && current?.status != destination.status) {
+                                busy = destination.status
+                                scope.launch {
+                                    resultOf {
+                                        // Preserve the account's confirmed chapter count and score.
+                                        val remote = tracking.entry(canonical)
+                                        tracking.save(canonical, destination.status, remote?.progress ?: 0, null)
+                                    }.onSuccess {
+                                        if (destination.status != "CURRENT" && destination.status != "REPEATING") {
+                                            store.hideFromContinue(entry.title); continueGeneration++
+                                        }
+                                        accountRefresh++
+                                        dismiss()
+                                    }.onFailure { failed = true; busy = null }
+                                }
+                            }
+                        },
+                    )
+                }
+                MidnightSettingRow(title = "Reading status", description = "Edit progress and rating", enabled = enabled,
+                    onClick = { dismiss(); accountTitle = canonical; accountDialog = true })
+            } else {
+                MidnightSectionLabel("Your list")
+                MidnightInlineNotice(if (account == null) "Sign in to AniList or MyAnimeList to move this title between lists." else "This title needs an exact catalogue match for account tracking.")
+            }
+            MidnightSectionLabel("Local library")
+            MidnightSettingRow(title = "Reading collection", description = "Organize this title", enabled = enabled,
+                onClick = { dismiss(); collectionEdit = entry.title })
+            MidnightSettingRow(title = "Remove from My List", description = "Keep history and downloads", danger = true, enabled = enabled,
+                onClick = { dismiss(); removeEntry = entry.title })
+        }
     }
     removeEntry?.let { entry ->
-        AlertDialog(onDismissRequest = { removeEntry = null }, title = { Text("Remove from My List?") },
-            text = { Text("Remove ${entry.title} from this device's list? Reading history, downloads and your online account are kept.") },
-            confirmButton = { TextButton(onClick = {
+        MidnightConfirmDialog(kicker = "My list", title = "Remove from My List?",
+            body = "Remove ${entry.title} from this device's list? Reading history, downloads and your online account are kept.",
+            confirmText = "Remove", onConfirm = {
                 store.removeFromList(entry)
                 saved.filter { store.linkedCatalogue(it.title)?.id == entry.id && entry.sourceId == MangaDiscoverySource.ID }.forEach { store.removeFromList(it.title) }
                 saved = store.all(); removeEntry = null
-            }) { Text("Remove") } }, dismissButton = { TextButton(onClick = { removeEntry = null }) { Text("Cancel") } })
+            }, onDismiss = { removeEntry = null })
     }
     if (accountDialog && account != null && tracking != null) MangaAccountDialog(account, tracking, accountTitle,
         onDismiss = { accountDialog = false }, onOpen = { entry -> accountDialog = false; readImmediately = false; selected = entry },
