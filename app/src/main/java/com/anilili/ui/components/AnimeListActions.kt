@@ -223,7 +223,7 @@ fun AnimeListActionsDialog(
                 .onFailure { error ->
                     errorMessage = error.toFailure(
                         AnililiError.ACCOUNT_LIST_ENTRY_DELETE_FAILED,
-                        service.label,
+                        (error as? com.anilili.data.MiruroRepository.LinkedListUpdateException)?.failedServices?.joinToString(" & ") ?: destinationLabel,
                         attributes = mapOf(
                             "from" to kicker,
                             "service" to service.name,
@@ -277,10 +277,10 @@ fun AnimeListActionsDialog(
 
     if (confirmingDelete && service != null) {
         MidnightConfirmDialog(
-            kicker = "Remove from ${service.label}",
-            title = "Delete this from your list?",
-            body = "$title comes off your ${service.label} list completely — its status, episode " +
-                "count and score with it, and there is no undo on either service. It leaves this " +
+            kicker = "Remove from $destinationLabel",
+            title = if (linkedServices.size > 1) "Delete this from both lists?" else "Delete this from your list?",
+            body = "$title comes off $destinationLabel completely — its status, episode " +
+                "count and score with it, and there is no undo. It leaves this " +
                 "device's watchlist and Continue Watching too. Downloaded episodes stay.",
             confirmText = "Delete",
             onConfirm = {
@@ -298,6 +298,8 @@ fun AnimeListActionsDialog(
             cover = cover,
             metadata = metadata,
             service = service,
+            destinationLabel = destinationLabel,
+            canDelete = currentStatus != null || linkedServices.size > 1,
             currentStatus = currentStatus,
             busyStatus = busyStatus,
             deleting = deleting,
@@ -410,7 +412,7 @@ fun AnimeListActionsDialog(
             MidnightStatusRow(
                 label = currentScore?.let { "${formatListScore(it)} / 10" } ?: "Rate this season",
                 subtitle = if (currentScore == null) {
-                    "Sent to your ${service.label} list"
+                    "Sent to $destinationLabel"
                 } else {
                     listScoreLabel(currentScore.toInt()).takeIf { currentScore % 1.0 == 0.0 }
                 },
@@ -422,7 +424,7 @@ fun AnimeListActionsDialog(
             )
             MidnightStatusRow(
                 label = "Episodes watched",
-                subtitle = "Change the count on ${service.label}, up or down",
+                subtitle = "Change the count on $destinationLabel, up or down",
                 selected = false,
                 enabled = !busy,
                 claimInitialFocus = false,
@@ -430,10 +432,10 @@ fun AnimeListActionsDialog(
                 onSelect = { editingProgress = true },
             )
         }
-        if (currentStatus != null) {
+        if (currentStatus != null || linkedServices.size > 1) {
             MidnightSectionLabel("Remove entirely")
             MidnightStatusRow(
-                label = "Delete from ${service.label}",
+                label = "Delete from $destinationLabel",
                 selected = false,
                 busy = deleting,
                 enabled = !busy,
