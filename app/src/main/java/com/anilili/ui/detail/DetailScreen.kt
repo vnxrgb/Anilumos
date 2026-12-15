@@ -189,7 +189,7 @@ import com.anilili.ui.components.EpisodeClassificationBadge
 import com.anilili.ui.components.EpisodeNumberChip
 import com.anilili.ui.components.EpisodeWatchedToggle
 import com.anilili.ui.components.ErrorBox
-import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.posterMotionDestination
 import com.anilili.ui.components.NextEpisodeCountdown
 import com.anilili.ui.components.PullRefreshContainer
@@ -420,8 +420,10 @@ private fun DetailScreenBody(
             end = scaffoldPadding.calculateEndPadding(LayoutDirection.Ltr),
             bottom = maxOf(scaffoldPadding.calculateBottomPadding(), chromeBottom),
         )
+        LumosLoadingHandoff(loading = state is UiState.Loading,
+            loaderModifier = Modifier.padding(padding)) {
         when (val s = state) {
-            is UiState.Loading -> LoadingBox(Modifier.padding(padding))
+            is UiState.Loading -> Unit
             is UiState.Error -> ErrorBox(
                 failure = s.failure,
                 onRetry = { vm.load(animeId, force = true) },
@@ -478,6 +480,7 @@ private fun DetailScreenBody(
                     )
                 }
             }
+        }
         }
     }
 }
