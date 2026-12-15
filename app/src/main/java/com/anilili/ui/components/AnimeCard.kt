@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.anilili.data.DubIndex
 import com.anilili.data.model.Media
 import com.anilili.data.settings.PosterElement
@@ -74,6 +76,12 @@ fun AnimeCard(
 ) {
     val device = LocalAppDeviceProfile.current
     val poster = rememberPosterElements()
+    val context = LocalContext.current
+    val coverUrl = media.coverImage.large ?: media.coverImage.extraLarge
+    val animateCover = !device.isTv && rememberLumosMotionEnabled()
+    val coverRequest = remember(context, coverUrl, animateCover) {
+        ImageRequest.Builder(context).data(coverUrl).crossfade(if (animateCover) 180 else 0).build()
+    }
     val pressSource = remember { MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -149,7 +157,7 @@ fun AnimeCard(
             AsyncImage(
                 // AniList's `large` rendition is already larger than these poster cards. Avoid
                 // downloading `extraLarge` for every small rail/grid item on data-limited devices.
-                model = media.coverImage.large ?: media.coverImage.extraLarge,
+                model = coverRequest,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
