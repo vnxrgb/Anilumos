@@ -80,9 +80,9 @@ fun AnimeCard(
     val device = LocalAppDeviceProfile.current
     val poster = rememberPosterElements()
     val posterMotion = LocalPosterMotion.current
-    var posterBounds by remember(media.id) { mutableStateOf<Rect?>(null) }
+    val posterBounds = remember(media.id) { arrayOfNulls<Rect>(1) }
     val openPoster: () -> Unit = {
-        posterMotion?.start(media.id, media.coverImage.large ?: media.coverImage.extraLarge, posterBounds)
+        posterMotion?.start(media.id, media.coverImage.large ?: media.coverImage.extraLarge, posterBounds[0])
         onClick()
     }
     val context = LocalContext.current
@@ -160,7 +160,7 @@ fun AnimeCard(
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .aspectRatio(2f / 3f)
-                .then(if (posterMotion != null) Modifier.onGloballyPositioned { posterBounds = it.boundsInWindow() } else Modifier)
+                .then(if (posterMotion != null) Modifier.onGloballyPositioned { posterBounds[0] = it.boundsInWindow() } else Modifier)
                 .glassCard(RoundedCornerShape(18.dp)),
         ) {
             // Decorative: the title text below is part of the same merged semantics node.
