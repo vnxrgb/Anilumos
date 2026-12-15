@@ -200,11 +200,11 @@ object ProviderCatalog {
         // the fast list until it has been measured on a device.
         "rift",
         // Additional native providers: regular network requests, no Anivexa server.
-        "animedunya", "animenosub", "pahenime",
+        "animedunya", "animenosub", "pahenime", "anihq", "animesalt",
         // hstream (2026-10-03) sits with the other two adult servers, which every catalogue drops
         // while adult content is hidden. Its catalogue is the cached sitemap, so a lookup costs no
         // request once that is warm, and the stream is header-free DASH — see HStreamProvider.
-        "hanime", "hentaihaven", "hstream",
+        "hanime", "hentaihaven", "hstream", "mmani",
     )
 
     /**
@@ -289,7 +289,7 @@ object ProviderCatalog {
      * the server picker while "Hide adult content" is on, so a viewer who has not opted in is
      * never offered one — even on a title that happens to match by name.
      */
-    val adultProviders = setOf("hanime", "hentaihaven", "hstream")
+    val adultProviders = setOf("hanime", "hentaihaven", "hstream", "mmani")
 
     fun isAdultOnly(provider: String): Boolean = provider in adultProviders
 
@@ -637,6 +637,9 @@ object ProviderCatalog {
         "animedunya" -> "AnimeDunya"
         "animenosub" -> "AnimeNoSub"
         "pahenime" -> "Pahenime"
+        "anihq" -> "AniHQ"
+        "animesalt" -> "AnimeSalt"
+        "mmani" -> "MMani"
         "animeheaven" -> "AnimeHeaven"
         // The only provider here whose own name is in a script most of this app's viewers cannot
         // read, and "稀饭动漫 (XFDM)" tells them nothing about what they are choosing. Named in the

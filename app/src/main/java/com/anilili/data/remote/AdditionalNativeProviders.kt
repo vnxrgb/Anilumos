@@ -33,11 +33,15 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
     private val animeDunya = "https://anime-dunya.com"
     private val animeNoSub = "https://animenosub.to"
     private val pahenime = "https://pahenime.com"
+    private val aniHq = "https://anihq.cc"
+    private val animeSalt = "https://animesalt.cx"
+    private val mmani = "https://mmani.com"
 
-    private fun read(url: String, body: JsonObject? = null): String {
+    private fun read(url: String, body: JsonObject? = null, headers: Map<String, String> = emptyMap()): String {
         require(nativeHttps(url)) { "Invalid provider URL" }
         val request = Request.Builder().url(url)
             .header("Accept", if (body == null) "text/html,application/json" else "application/json")
+        headers.forEach { (name, value) -> request.header(name, value) }
         if (body != null) request.post(body.toString().toRequestBody("application/json".toMediaType()))
         return http.newCall(request.build()).execute().use { response ->
             check(response.isSuccessful) { "Provider HTTP ${response.code}" }
@@ -54,6 +58,9 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
         }
         "animenosub" -> EpisodeAvailability(noSubEpisodes(media, "sub").keys, noSubEpisodes(media, "dub").keys)
         "pahenime" -> EpisodeAvailability(paheEpisodes(media).keys, emptySet())
+        "anihq" -> EpisodeAvailability(hqEpisodes(media, "sub").keys, hqEpisodes(media, "dub").keys)
+        "animesalt" -> EpisodeAvailability(saltEpisodes(media).keys, emptySet())
+        "mmani" -> EpisodeAvailability(mmaniEpisodes(media).keys, emptySet())
         else -> error("Unknown additional native provider")
     }
 
@@ -78,7 +85,92 @@ internal class AdditionalNativeProviders(client: OkHttpClient, private val json:
             SourcesResult(listOf(nativeSource("$pahenime/player?id=${encodeNative(id)}", "embed",
                 "Pahenime", audio, "$pahenime/", true)), emptyList(), null, null)
         }
+        "anihq" -> {
+            val page = hqEpisodes(media, audio)[episode] ?: error("Episode not listed")
+            publishedPlayer(read(page), page, "AniHQ", audio)
+        }
+        "animesalt" -> {
+            require(audio == "sub")
+            val page = saltEpisodes(media)[episode] ?: error("Episode not listed")
+            publishedPlayer(read(page), page, "AnimeSalt", audio)
+        }
+        "mmani" -> {
+            require(audio == "sub")
+            val page = mmaniEpisodes(media)[episode] ?: error("Episode not listed")
+            publishedPlayer(read(page), page, "MMani", audio)
+        }
         else -> error("Unknown additional native provider")
+    }
+
+    private fun publishedPlayer(html: String, page: String, label: String, audio: String): SourcesResult {
+        val frames = ordinaryPlayerFrames(html, page)
+        check(frames.isNotEmpty()) { "No published HTTPS player frame" }
+        return SourcesResult(frames.mapIndexed { index, url ->
+            nativeSource(url, "embed", label, audio, page, index == 0)
+        }, emptyList(), null, null)
+    }
+
+    private fun hqEpisodes(media: Media, audio: String): Map<Int, String> {
+        require(audio in setOf("sub", "dub"))
+        val nonce = Regex("""search_actions\\?["']\s*:\s*\\?["']([A-Za-z0-9_-]+)""")
+            .find(read("$aniHq/"))?.groupValues?.get(1) ?: error("AniHQ search unavailable")
+        val expected = titles(media).map(::normalizedNoSubTitle).toSet()
+        val ajax = "$aniHq/wp-admin/admin-ajax.php"
+        val headers = mapOf("X-Requested-With" to "XMLHttpRequest", "Accept" to "application/json")
+        for (query in titles(media)) {
+            val q = encodeNative(query)
+            val token = encodeNative(nonce)
+            val root = json.parseToJsonElement(read("$ajax?action=instant_search&query=$q&nonce=$token",
+                headers = headers + ("Referer" to "$aniHq/"))) as? JsonObject ?: continue
+            if (root.text("success") != "true") continue
+            val html = (root["data"] as? JsonObject)?.text("html").orEmpty()
+            for (page in hqSeries(html, aniHq, expected, audio).take(2)) {
+                val detail = read(page)
+                val id = Regex("""\bpostid-(\d+)\b""").find(detail)?.groupValues?.get(1)
+                    ?: Regex("""\bdata-post-id=["'](\d+)["']""").find(detail)?.groupValues?.get(1)
+                    ?: continue
+                val episodes = linkedMapOf<Int, String>()
+                var maxPage = 1
+                var current = 1
+                while (current <= maxPage) {
+                    val response = json.parseToJsonElement(read("$ajax?action=get_episodes&anime_id=$id&page=$current&order=desc",
+                        headers = headers + ("Referer" to page))) as? JsonObject ?: error("Invalid AniHQ episodes")
+                    check(response.text("success") == "true") { "AniHQ episodes unavailable" }
+                    val data = response["data"] as? JsonObject ?: error("Invalid AniHQ episode data")
+                    if (current == 1) maxPage = (data.text("max_episodes_page")?.toIntOrNull() ?: 1).coerceIn(1, 10)
+                    episodes.putAll(hqEpisodeLinks(data, aniHq))
+                    current++
+                }
+                if (episodes.isNotEmpty()) return episodes
+            }
+        }
+        return emptyMap()
+    }
+
+    private fun saltEpisodes(media: Media): Map<Int, String> {
+        val expected = titles(media).map(NativeProviderParsers::normalize).toSet()
+        for (query in titles(media)) {
+            val q = encodeNative(query)
+            val html = read("$animeSalt/?s=$q")
+            for (page in saltSeries(html, animeSalt, expected).take(2)) {
+                val result = saltEpisodeLinks(read(page), animeSalt, titles(media))
+                if (result.isNotEmpty()) return result
+            }
+        }
+        return emptyMap()
+    }
+
+    private fun mmaniEpisodes(media: Media): Map<Int, String> {
+        // Only exact AniList matches and explicitly published episode links.
+        for (query in titles(media)) {
+            val q = encodeNative(query)
+            val html = read("$mmani/ajax.php?search&keyword=$q&page=1&limit=20")
+            for (page in mmaniSeries(html, mmani, media.id).take(2)) {
+                val result = mmaniEpisodeLinks(read(page), page)
+                if (result.isNotEmpty()) return result
+            }
+        }
+        return emptyMap()
     }
 
     private fun noSubEpisodes(media: Media, audio: String): Map<Int, String> {
@@ -258,3 +350,84 @@ internal fun paheEpisodeIds(root: JsonObject, anilistId: Int): Map<Int, String> 
         if (number > 0) number to id else null
     }.toMap()
 }
+
+
+internal fun ordinaryPlayerFrames(html: String, page: String): List<String> =
+    iframe.findAll(html).flatMap { row ->
+        sequenceOf("src", "data-src", "data-lazy-src", "data-aniturbo-src")
+            .map { NativeProviderParsers.attr(row.groupValues[1], it) }
+            .filter { it.isNotBlank() }
+            .mapNotNull { nativeUrl(page, it) }
+    }.filter { url ->
+        val uri = URI(url)
+        uri.path.orEmpty().contains(Regex("(?i)(?:^|/)(?:embed|player|play)(?:[/.]|$)"))
+    }.distinct().toList()
+
+internal fun hqSeries(html: String, base: String, expected: Set<String>, audio: String): List<String> =
+    anchors.findAll(html).mapNotNull { row ->
+        val page = sameSite(base, NativeProviderParsers.attr(row.groupValues[1], "href")) ?: return@mapNotNull null
+        val parts = URI(page).path.trim('/').split('/')
+        if (parts.size != 2 || parts[0] != "anime-show") return@mapNotNull null
+        val slug = parts[1]
+        val suffix = if (audio == "dub") "-english-dubbed" else "-english-subbed"
+        if (!slug.endsWith(suffix, true)) return@mapNotNull null
+        val names = listOf(slug, NativeProviderParsers.attr(row.groupValues[1], "title"))
+        page.takeIf { names.any { normalizedNoSubTitle(it) in expected } }
+    }.distinct().toList()
+
+internal fun hqEpisodeLinks(data: JsonObject, base: String): Map<Int, String> =
+    (data["episodes"] as? JsonArray).orEmpty().mapNotNull { element ->
+        val row = element as? JsonObject ?: return@mapNotNull null
+        val num = (row.text("meta_number") ?: row.text("number"))?.toIntOrNull() ?: return@mapNotNull null
+        val page = row.text("url")?.let { sameSite(base, it) } ?: return@mapNotNull null
+        if (num > 0 && URI(page).path.startsWith("/watch/")) num to page else null
+    }.toMap()
+
+internal fun saltSeries(html: String, base: String, expected: Set<String>): List<String> =
+    anchors.findAll(html).mapNotNull { row ->
+        val page = sameSite(base, NativeProviderParsers.attr(row.groupValues[1], "href")) ?: return@mapNotNull null
+        val parts = URI(page).path.trim('/').split('/')
+        if (parts.size != 2 || parts[0] != "series") return@mapNotNull null
+        val names = listOf(parts[1], NativeProviderParsers.attr(row.groupValues[1], "title"),
+            NativeProviderParsers.stripTags(row.groupValues[2]))
+        page.takeIf { names.any { NativeProviderParsers.normalize(it) in expected } }
+    }.distinct().toList()
+
+internal fun saltEpisodeLinks(html: String, base: String, titles: List<String>): Map<Int, String> {
+    val listed = anchors.findAll(html).mapNotNull { row ->
+        val page = sameSite(base, NativeProviderParsers.attr(row.groupValues[1], "href")) ?: return@mapNotNull null
+        val parts = URI(page).path.trim('/').split('/')
+        if (parts.size != 2 || parts[0] != "episode") return@mapNotNull null
+        val coord = Regex("""(?:^|-)(\d+)x(\d+)(?:-|$)""", RegexOption.IGNORE_CASE).find(parts[1])
+            ?: return@mapNotNull null
+        val season = coord.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+        val episode = coord.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+        if (episode > 0) Triple(season, episode, page) else null
+    }.distinct().toList()
+    val marked = titles.mapNotNull {
+        Regex("""(?i)\bseason\s+(\d+)\b""").find(it)?.groupValues?.get(1)?.toIntOrNull()
+    }.distinct()
+    if (marked.size > 1 || titles.any { Regex("""(?i)\b(?:part|cour|final season)\b""").containsMatchIn(it) }) return emptyMap()
+    val selected = marked.singleOrNull() ?: listed.map { it.first }.distinct().singleOrNull() ?: return emptyMap()
+    return listed.filter { it.first == selected }.associate { it.second to it.third }
+}
+
+internal fun mmaniSeries(html: String, base: String, id: Int): List<String> =
+    anchors.findAll(html).mapNotNull { row ->
+        val page = sameSite(base, NativeProviderParsers.attr(row.groupValues[1], "href")) ?: return@mapNotNull null
+        if (!URI(page).path.matches(Regex("/up/\\d+/?"))) return@mapNotNull null
+        val img = Regex("""<img\b([^>]*)>""", RegexOption.IGNORE_CASE).find(row.groupValues[2])
+            ?: return@mapNotNull null
+        val src = NativeProviderParsers.attr(img.groupValues[1], "src")
+        page.takeIf { reanimeCoverAniListId(src) == id }
+    }.distinct().toList()
+
+internal fun mmaniEpisodeLinks(html: String, series: String): Map<Int, String> =
+    anchors.findAll(html).mapNotNull { row ->
+        val page = sameSite(series, NativeProviderParsers.attr(row.groupValues[1], "href")) ?: return@mapNotNull null
+        val uri = URI(page)
+        if (uri.path.trimEnd('/') != URI(series).path.trimEnd('/') + "/watch") return@mapNotNull null
+        val episode = uri.rawQuery.orEmpty().split('&').firstOrNull { it.startsWith("slug=") }
+            ?.substringAfter('=')?.toIntOrNull() ?: return@mapNotNull null
+        if (episode > 0) episode to page else null
+    }.toMap()

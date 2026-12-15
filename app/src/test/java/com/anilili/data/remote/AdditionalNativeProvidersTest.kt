@@ -7,6 +7,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdditionalNativeProvidersTest {
+    @Test fun hqSeparatesExplicitAudioAndRejectsWrongTitle() {
+        val base = "https://example.test"
+        val html = """<a href="/anime-show/example-english-subbed/">Example</a><a href="/anime-show/example-english-dubbed/">Example</a><a href="/anime-show/example-season-2-english-subbed/">Other</a>"""
+        assertEquals(listOf("$base/anime-show/example-english-subbed/"), hqSeries(html, base, setOf("example"), "sub"))
+        assertEquals(listOf("$base/anime-show/example-english-dubbed/"), hqSeries(html, base, setOf("example"), "dub"))
+    }
+
+    @Test fun saltDoesNotGuessBetweenSeasons() {
+        val base = "https://example.test"
+        val html = """<a href="/episode/example-1x1/">One</a><a href="/episode/example-2x1/">Two</a>"""
+        assertTrue(saltEpisodeLinks(html, base, listOf("Example")).isEmpty())
+        assertEquals(mapOf(1 to "$base/episode/example-2x1/"), saltEpisodeLinks(html, base, listOf("Example Season 2")))
+    }
+
+    @Test fun mmaniRequiresExactCoverIdentityAndActualEpisodeLinks() {
+        val base = "https://example.test"
+        val html = """<a href="/up/7"><img src="https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx42-fixture.jpg"></a>"""
+        assertEquals(listOf("$base/up/7"), mmaniSeries(html, base, 42))
+        assertTrue(mmaniSeries(html, base, 43).isEmpty())
+        val links = """<a href="/up/7/watch/?slug=01">One</a><a href="/up/8/watch/?slug=02">Other</a>"""
+        assertEquals(mapOf(1 to "$base/up/7/watch/?slug=01"), mmaniEpisodeLinks(links, "$base/up/7"))
+    }
+
+    @Test fun publishedPlayerFramesIgnoreNonPlayerAndInsecureUrls() {
+        val html = """<iframe src="https://example.test/embed/fixture"></iframe><iframe src="http://example.test/embed/bad"></iframe><iframe src="https://example.test/ad"></iframe>"""
+        assertEquals(listOf("https://example.test/embed/fixture"), ordinaryPlayerFrames(html, "https://example.test/watch/1"))
+    }
+
     @Test fun dunyaCatalogueAndOrdinaryMedia() {
         val page = """<script>window.data={"episodes":[{"episodeNumber":1,"streamId":"fixture"},{"episodeNumber":2,"streamId":null}]}</script>"""
         assertEquals(setOf(1), dunyaEpisodes(page, Json))

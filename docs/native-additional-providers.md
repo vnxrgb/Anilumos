@@ -1,5 +1,12 @@
 # Native additional provider work
 
-This revision removes the optional hosted Anivexa adapter and its build configuration. Three additional routes use ordinary direct on-device catalogue and playback interfaces: AnimeDunya (standard HLS and subtitles, sub only), AnimeNoSub (published player embeds; strict title/audio matching, no offset guessing), and Pahenime (exact AniList identity, public player embed, sub only until audio behavior is verified).
+All six routes are registered through the existing Android/Kotlin architecture, without an Anivexa server or localhost process. These are initial implementations, not verified live integrations.
 
-No localhost service or separately hosted API is needed. No protected-media decoding or proxy is introduced. Fixture tests do not establish live playback. AniHQ, AnimeSalt and MMani remain unimplemented. Do not claim native playback, downloads, or full subtitle/audio parity for embed routes without device validation. 
+- AnimeDunya: standard HLS and subtitles, SUB only.
+- AnimeNoSub: published player embeds, explicit title/audio matching.
+- Pahenime: exact AniList identity, public player embed, SUB only.
+- AniHQ: explicit SUB/DUB catalogue variants, public player embeds, bounded pagination.
+- AnimeSalt: conservative title and season matching, listed episodes, public player embeds; no separate DUB route until verified.
+- MMani: exact AniList cover identity, only published episode links and player frames; SUB only, subject to the existing adult-provider filter until content policy is verified.
+
+Missing or ambiguous catalogue results fail closed. No custom protected-media decoding, anti-access-control retry, proxy or synthesized media URL is introduced. Some upstream sites may not return usable results through ordinary requests; the limited implementations must be verified before claiming working playback. Device playback, subtitle/audio fidelity, downloads, complete catalogue coverage and TV compatibility remain unverified.

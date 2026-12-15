@@ -987,7 +987,7 @@ class AnivexaClient(
         seedMedia?.let { mediaCache[request.anilistId] = it }
         val media = media(request.anilistId)
         return when (request.provider) {
-            "animedunya", "animenosub", "pahenime" -> runInterruptible(Dispatchers.IO) {
+            "animedunya", "animenosub", "pahenime", "anihq", "animesalt", "mmani" -> runInterruptible(Dispatchers.IO) {
                 additionalNative.sources(request.provider, media, request.audio, request.episode)
             }
             "animepahe" -> pahe.sources(media, request.audio, request.episode)
@@ -1286,7 +1286,7 @@ class AnivexaClient(
 
 
     private suspend fun providerAvailability(provider: String, media: Media, count: Int): EpisodeAvailability = when (provider) {
-        "animedunya", "animenosub", "pahenime" -> runInterruptible(Dispatchers.IO) {
+        "animedunya", "animenosub", "pahenime", "anihq", "animesalt", "mmani" -> runInterruptible(Dispatchers.IO) {
             additionalNative.availability(provider, media)
         }
         "animepahe" -> pahe.episodeAvailability(media)
