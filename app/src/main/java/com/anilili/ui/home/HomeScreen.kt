@@ -169,6 +169,7 @@ import com.anilili.ui.components.ContinueWatchingActionsDialog
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LumosLoadingHandoff
 import com.anilili.ui.components.balancedReveal
+import com.anilili.ui.components.HeroArtworkHandoff
 import androidx.compose.animation.animateContentSize
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.PullRefreshContainer
@@ -1345,14 +1346,10 @@ private fun HeroBackdrop(media: Media, topInset: Dp, modifier: Modifier = Modifi
     val enhanced = hdArtwork.takeUnless { hdFailed }
     val cover = if (portrait) enhanced ?: media.coverImage.best else media.coverImage.best
     if (portrait && cover != null) {
-        AsyncImage(
-            model = cover,
-            contentDescription = null,
-            onError = { if (enhanced != null) hdFailed = true },
+        HeroArtworkHandoff(
+            fallback = media.coverImage.best,
+            enhanced = hdArtwork,
             modifier = modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-            // Centred, so the crop takes an even slice off the top and the bottom rather than
-            // beheading the artwork at one end.
             alignment = Alignment.Center,
         )
         return
