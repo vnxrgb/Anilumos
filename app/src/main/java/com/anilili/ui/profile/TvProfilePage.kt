@@ -401,7 +401,6 @@ internal fun TvLibraryHero(
                         .padding(start = 18.dp),
                 ) {
                     TvKicker("My List")
-                    ConnectedListAccounts(onConnect, onDisconnect)
                     when (state) {
                         is UiState.Success -> {
                             Text(
@@ -606,6 +605,7 @@ internal fun TvProfilePage(
                         .padding(horizontal = device.pagePadding),
                     verticalArrangement = Arrangement.spacedBy(26.dp),
                 ) {
+                    ConnectedListAccounts(onConnect, onDisconnect)
                     when (state) {
                         is UiState.Success -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
