@@ -398,6 +398,27 @@ class AniListClient(
     }
 
     /** Exact anime adaptations only: never infer cross-media identity from title text. */
+    suspend fun animeSourceMaterial(id: Int): List<Media> {
+        require(id > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: ANIME) {
+                relations { edges { relationType node { type $mediaListFields } } }
+              }
+            }
+        """.trimIndent()
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList source-material response is missing data")
+        val edges = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("edges") as? JsonArray ?: JsonArray(emptyList())
+        return edges.mapNotNull { raw ->
+            val edge = raw as? JsonObject ?: return@mapNotNull null
+            if (edge["relationType"]?.jsonPrimitive?.contentOrNull != "SOURCE") return@mapNotNull null
+            val node = edge["node"] as? JsonObject ?: return@mapNotNull null
+            if (node["type"]?.jsonPrimitive?.contentOrNull != "MANGA" || node["isAdult"]?.jsonPrimitive?.booleanOrNull != false) return@mapNotNull null
+            json.decodeFromJsonElement(Media.serializer(), node)
+        }.distinctBy { it.id }
+    }
+
     suspend fun mangaAnimeAdaptations(id: Int): List<Media> {
         require(id > 0)
         val query = """

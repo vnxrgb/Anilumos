@@ -2336,6 +2336,8 @@ private fun AppNavHost(
 }
 
 private fun NavController.navigateTab(route: String) {
+    // Tapping Home while already at Home must not recreate its loading/brand composition.
+    if (currentDestination?.route == route) return
     // Already inside this tab, on a page stacked above it — an anime opened from My List: the tab
     // takes you back to its own page. Navigating instead restored the tab's saved stack, which is
     // the page already on screen, so the tap did nothing at all and My List could not be reached

@@ -2127,6 +2127,10 @@ class MiruroRepository(
      * [maxAgeMs]: see [AppCache.getOrFetch]. A settled title's tree record is still returned as is,
      * since nothing on it can change.
      */
+    suspend fun animeSourceMaterial(id: Int): List<Media> = if (id <= 0) emptyList() else
+        cache.getOrFetch(key = "anime-source-material:v1:$id", serializer = kotlinx.serialization.builtins.ListSerializer(Media.serializer()),
+            ttlMs = INFO_TTL) { aniList.animeSourceMaterial(id) }
+
     suspend fun animeInfo(id: Int, force: Boolean = false, maxAgeMs: Long? = null): Media? = if (isOnePaceMediaId(id)) {
         // Not on AniList at all: the record is built from One Pace's own catalogue.
         anivexa.onePaceMedia()

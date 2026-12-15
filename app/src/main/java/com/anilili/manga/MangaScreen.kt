@@ -482,7 +482,8 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 } },
                 onChapter = { chapter = it },
                 previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
-                nextChapter = distinct.getOrNull(index - 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } })
+                nextChapter = distinct.getOrNull(index - 1)?.takeIf { index >= 0 }?.let { entry -> { chapter = entry } },
+                upcomingChapter = distinct.getOrNull(index - 1)?.takeIf { index >= 0 })
         } else {
             MangaDetails(title, titleSource, store, saved.firstOrNull { it.title.identity() == title.identity() }, readImmediately, openChapters = discoveryParent != null, onBack = back,
                 onBookmark = { value -> store.bookmark(title, value); saved = store.all() },
@@ -1203,10 +1204,14 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
     }
 }
 
+private data class PreparedReaderChapter(val chapter: String, val at: Long, val pages: List<MangaPage>)
+
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaSource, store: MangaReadingStore, chapters: List<MangaChapter>, onBack: () -> Unit, onFinished: () -> Unit, onReaderBottomSpace: (androidx.compose.ui.unit.Dp) -> Unit, onChapter: (MangaChapter) -> Unit, previousChapter: (() -> Unit)? = null, nextChapter: (() -> Unit)? = null) {
+private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaSource, store: MangaReadingStore, chapters: List<MangaChapter>, onBack: () -> Unit, onFinished: () -> Unit, onReaderBottomSpace: (androidx.compose.ui.unit.Dp) -> Unit, onChapter: (MangaChapter) -> Unit, previousChapter: (() -> Unit)? = null, nextChapter: (() -> Unit)? = null, upcomingChapter: MangaChapter? = null) {
     val offlineStore = LocalMangaOffline.current
+    // At most one next-chapter manifest, held only for this reader/title. No bitmap prefetch.
+    var prepared by remember(title.identity(), source) { mutableStateOf<PreparedReaderChapter?>(null) }
     var pages by remember(chapter.id) { mutableStateOf<List<MangaPage>>(emptyList()) }
     var loading by remember(chapter.id) { mutableStateOf(true) }
     var error by remember(chapter.id) { mutableStateOf<String?>(null) }
@@ -1269,10 +1274,26 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     var bookmarkActions by remember { mutableStateOf(false) }
     var appearanceActions by remember { mutableStateOf(false) }
     var position by remember(chapter.id) { mutableIntStateOf(store.saved(title)?.takeIf { chapter.matchesSaved(it.chapterId) }?.page ?: 0) }
+    suspend fun loadPages(entry: MangaChapter): List<MangaPage> {
+        val local = offlineStore?.let { localStore -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { localStore.pages(offlineChapterKey(entry)) } }.orEmpty()
+        return if (local.isNotEmpty()) local else if (source is DownloadedMangaSource)
+            error("Downloaded files missing. Re-download the chapter.") else source.pages(entry.id)
+    }
     LaunchedEffect(chapter.id, retry) {
         loading = true; error = null
-        resultOf { val local = offlineStore?.let { localStore -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { localStore.pages(offlineChapterKey(chapter)) } }.orEmpty(); if (local.isNotEmpty()) local else if (source is DownloadedMangaSource) error("Downloaded files missing. Re-download the chapter.") else source.pages(chapter.id) }.onSuccess { pages = it; if (it.isNotEmpty()) position = position.coerceIn(0, it.lastIndex) }.onFailure { error = healthError(it) }
+        val cached = prepared?.takeIf { retry == 0 && it.chapter == chapter.id && android.os.SystemClock.elapsedRealtime() - it.at in 0..60_000L }
+        prepared = null
+        resultOf { cached?.pages ?: loadPages(chapter) }.onSuccess { pages = it; if (it.isNotEmpty()) position = position.coerceIn(0, it.lastIndex) }.onFailure { error = healthError(it) }
         loading = false
+    }
+    val nearEnd = !loading && pages.isNotEmpty() && position >= (pages.size * 0.75f).toInt()
+    LaunchedEffect(chapter.id, upcomingChapter?.id, nearEnd) {
+        if (nearEnd && upcomingChapter != null) {
+            val target = upcomingChapter
+            val manifest = resultOf { kotlinx.coroutines.withTimeoutOrNull(12_000L) { loadPages(target) } }.getOrNull()
+            if (!manifest.isNullOrEmpty() && manifest.size <= 500)
+                prepared = PreparedReaderChapter(target.id, android.os.SystemClock.elapsedRealtime(), manifest)
+        }
     }
     // Only report actual reading while the reader is visible. The session owner prevents
     // an old chapter's cleanup from clearing a newly opened chapter's presence.
@@ -1340,10 +1361,11 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             val list = rememberLazyListState(initialFirstVisibleItemIndex = position.coerceIn(0, pages.lastIndex))
             val pager = rememberPagerState(initialPage = groups.indexOfFirst { position in it }.coerceAtLeast(0), pageCount = { groups.size + if (nextChapter != null) 1 else 0 })
             var advancing by remember { mutableStateOf(false) }
+            var lastPageRendered by remember { mutableStateOf(false) }
             val advance: () -> Unit = {
                 if (!advancing && nextChapter != null) {
                     advancing = true
-                    if (!options.incognito && (position == pages.lastIndex ||
+                    if (!options.incognito && lastPageRendered && (position == pages.lastIndex ||
                             (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.lastOrNull().orEmpty() && pager.settledPage >= groups.lastIndex))) onFinished()
                     nextChapter.invoke()
                 }
@@ -1353,6 +1375,15 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 if (mode != ReadingMode.WEBTOON && nextChapter != null) {
                     snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { settled ->
                         if (settled == groups.size) currentAdvance()
+                    }
+                }
+            }
+            LaunchedEffect(list, mode, nextChapter != null) {
+                if (mode == ReadingMode.WEBTOON && nextChapter != null) {
+                    var moved = false
+                    snapshotFlow { list.isScrollInProgress to list.canScrollForward }.distinctUntilChanged().collect { (scrolling, forward) ->
+                        if (scrolling) moved = true
+                        if (moved && !scrolling && !forward && lastPageRendered) currentAdvance()
                     }
                 }
             }
@@ -1464,10 +1495,11 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 }
                 val pageModifier = Modifier.padding(horizontal = options.padding.dp)
                 if (mode == ReadingMode.WEBTOON) LazyColumn(Modifier.fillMaxHeight().widthIn(max = 760.dp).fillMaxWidth().then(pageModifier).then(if (ambient) Modifier.padding(horizontal = 12.dp) else Modifier), state = list, verticalArrangement = Arrangement.spacedBy(options.gap.dp)) {
-                    items(pages, key = { it.index }) { page -> ReaderImage(page, Modifier.fillMaxWidth(), fit = false, onTap = tapPage, magnifierActive = magnify, options = options, onLoaded = { Unit }) }
+                    items(pages, key = { it.index }) { page -> ReaderImage(page, Modifier.fillMaxWidth(), fit = false, onTap = tapPage, magnifierActive = magnify, options = options, onLoaded = { if (page == pages.last()) lastPageRendered = true }) }
                     if (nextChapter != null) item(key = "next-chapter") {
                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("End of " + chapter.label(), color = chromeInk)
+                            upcomingChapter?.let { Text("Next: " + it.label(), color = chromeInk) }
                             TextButton(onClick = advance) { Text("Next chapter") }
                         }
                     }
@@ -1478,6 +1510,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("End of " + chapter.label(), color = chromeInk)
+                                    upcomingChapter?.let { Text("Next: " + it.label(), color = chromeInk) }
                                     TextButton(onClick = advance) { Text("Next chapter") }
                                 }
                             }
@@ -1485,7 +1518,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                         val ordered = if ((mode == ReadingMode.RTL) xor options.reverseSpread) raw.reversed() else raw
                         Row(Modifier.fillMaxSize().then(pageModifier), horizontalArrangement = Arrangement.spacedBy(options.gap.dp), verticalAlignment = Alignment.CenterVertically) {
                             ordered.forEach { page ->
-                                ReaderImage(pages[page], Modifier.weight(1f).fillMaxHeight(), fit = true, onTap = tapPage, magnifierActive = magnify, options = options, onLoaded = { Unit })
+                                ReaderImage(pages[page], Modifier.weight(1f).fillMaxHeight(), fit = true, onTap = tapPage, magnifierActive = magnify, options = options, onLoaded = { if (page == pages.lastIndex) lastPageRendered = true })
                             }
                         }
                         }
@@ -1515,7 +1548,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            val finishAvailable = nextChapter == null && !options.incognito && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))
+                            val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))
                             val showBookmark = options.pageBookmarkShortcut || options.bookmarkShortcut
                             val buttonCount = 4 + (if (options.chapterShortcut) 1 else 0) + (if (showBookmark) 1 else 0) + (if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) 1 else 0) + (if (finishAvailable) 1 else 0)
                             val needsScroll = maxWidth < (buttonCount * 48).dp
@@ -1750,7 +1783,11 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
                 if (lowMemory) 2048 else 3072, if (lowMemory) 4096 else 8192, onLoaded)
         } else {
             var retry by remember(page.imageUrl) { mutableIntStateOf(0) }
-            val request = remember(context, page, retry) { ImageRequest.Builder(context).data(page.imageUrl).headers(page.headers.toHeaders()).build() }
+            val request = remember(context, page, retry, measured.width, measured.height, fit) {
+                ImageRequest.Builder(context).data(page.imageUrl).headers(page.headers.toHeaders())
+                    .size(measured.width.takeIf { it > 0 }?.coerceAtMost(3072) ?: 1080, if (fit) measured.height.takeIf { it > 0 }?.coerceAtMost(4096) ?: 1920 else 8192)
+                    .build()
+            }
             SubcomposeAsyncImage(
                 model = request, imageLoader = MangaNetwork.imageLoader(context),
                 onSuccess = { loaded() }, contentDescription = "Page ${page.index + 1}",

@@ -2723,9 +2723,17 @@ private fun FuzzyDate?.display(): String? {
 @Composable
 private fun AnimeSourceMaterial(info: Media) {
     val open = com.anilili.manga.LocalOpenMangaDetails.current ?: return
-    val sources = remember(info) {
+    val known = remember(info) {
         info.relations.edges.filter { it.relationType == "SOURCE" }
             .mapNotNull { it.node }.filter { it.format in setOf("MANGA", "NOVEL", "ONE_SHOT") && !it.isAdult }.distinctBy { it.id }
+    }
+    var sources by remember(info.id, known) { mutableStateOf(known) }
+    LaunchedEffect(info.id, known) {
+        if (info.id > 0 && known.isEmpty()) {
+            runCatching { AppGraph.repository.animeSourceMaterial(info.id) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .onSuccess { sources = it }
+        }
     }
     if (sources.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
