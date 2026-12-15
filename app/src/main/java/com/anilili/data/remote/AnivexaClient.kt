@@ -243,6 +243,48 @@ internal fun anikotoDomainOrder(preferred: String?): List<String> =
     if (preferred in ANIKOTO_SITE_DOMAINS) listOfNotNull(preferred) + ANIKOTO_SITE_DOMAINS.filterNot { it == preferred }
     else ANIKOTO_SITE_DOMAINS
 
+/** Candidate origins supplied by the maintainer. The retired .to origin is not retried. */
+internal val REANIME_SITE_DOMAINS = listOf(
+    "https://reanime.cz",
+    "https://reanime.wtf",
+    "https://reanime.bz",
+)
+
+internal fun reanimeDomainOrder(preferred: String?): List<String> =
+    if (preferred in REANIME_SITE_DOMAINS) listOfNotNull(preferred) + REANIME_SITE_DOMAINS.filterNot { it == preferred }
+    else REANIME_SITE_DOMAINS
+
+/** Keep native streams and their own subtitle metadata together; retain embed-only fallback. */
+internal fun reanimeResultRank(hasHls: Boolean, hasSubtitles: Boolean, hasStreams: Boolean, audio: String): Int =
+    when {
+        !hasStreams -> 0
+        !hasHls -> 1
+        hasSubtitles || audio.equals("dub", ignoreCase = true) -> 3
+        else -> 2
+    }
+
+internal suspend fun <T> reanimeDomainFallback(
+    preferred: String?,
+    maximumRank: Int,
+    rank: (T) -> Int,
+    resolve: suspend (String) -> T,
+): Pair<String, T>? {
+    var best: Pair<String, T>? = null
+    var bestRank = 0
+    for (base in reanimeDomainOrder(preferred)) {
+        val candidate = withTimeoutOrNull(12_000L) {
+            runProviderCatching { resolve(base) }.getOrNull()
+        } ?: continue
+        val candidateRank = rank(candidate)
+        if (candidateRank > bestRank) {
+            best = base to candidate
+            bestRank = candidateRank
+        }
+        if (candidateRank >= maximumRank) return best
+    }
+    return best
+}
+
 /** A response alone is not a success; keep streams and their own tracks together. */
 internal fun anikotoResultRank(hasHls: Boolean, hasSubtitles: Boolean, audio: String): Int =
     when {
@@ -251,17 +293,17 @@ internal fun anikotoResultRank(hasHls: Boolean, hasSubtitles: Boolean, audio: St
         else -> 1
     }
 
-private class AniKotoRateLimited : IOException("HTTP 429: AniKoto request paused")
-private class AniKotoRequestScope : AbstractCoroutineContextElement(Key) {
+private class AniKotoRateLimited(site: String) : IOException("HTTP 429: $site request paused")
+private class AniKotoRequestScope(val site: String) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AniKotoRequestScope>
     val limited = AtomicBoolean(false)
 }
 
-private suspend fun <T> withAniKotoRateLimitGuard(block: suspend () -> T): T {
-    val scope = AniKotoRequestScope()
+private suspend fun <T> withAniKotoRateLimitGuard(site: String = "AniKoto", block: suspend () -> T): T {
+    val scope = AniKotoRequestScope(site)
     return withContext(scope) {
         val result = block()
-        if (scope.limited.get()) throw AniKotoRateLimited()
+        if (scope.limited.get()) throw AniKotoRateLimited(scope.site)
         result
     }
 }
@@ -503,6 +545,7 @@ class AnivexaClient(
 
     private val megaPlayRouteCache = ConcurrentHashMap<String, MegaPlayRouteSet>()
     @Volatile private var anikotoPreferredDomain: String? = null
+    @Volatile private var reanimePreferredDomain: String? = null
 
     /**
      * A device that should not be asked to solve a proof of work for a stream.
@@ -1286,8 +1329,16 @@ class AnivexaClient(
         EpisodeAvailability.counts(subCount, dubCount)
     }
 
-    private suspend fun reanimeAvailability(media: Media): EpisodeAvailability {
-        val base = "https://reanime.to"
+    private suspend fun reanimeAvailability(media: Media): EpisodeAvailability = withAniKotoRateLimitGuard("ReAnime") {
+        val (base, result) = reanimeDomainFallback(reanimePreferredDomain, maximumRank = 1,
+            rank = { value -> if (value.sub.isNotEmpty() || value.dub.isNotEmpty()) 1 else 0 },
+        ) { origin -> reanimeAvailabilityAt(origin, media) }
+            ?: error("ReAnime has no available episodes on configured domains")
+        reanimePreferredDomain = base
+        result
+    }
+
+    private suspend fun reanimeAvailabilityAt(base: String, media: Media): EpisodeAvailability {
         val results = titles(media).flatMap { query ->
             val root = runProviderCatching {
                 getJson("$base/api/v1/search?q=${enc(query)}&limit=20&offset=0") as? JsonObject
@@ -1761,7 +1812,18 @@ class AnivexaClient(
         if (audio == "dub" && (media.id to episode) in REANIME_BAD_DUB_MUXES) {
             error("ReAnime episode $episode DUB has a known unsynchronized audio track")
         }
-        val base = "https://reanime.to"
+        return withAniKotoRateLimitGuard("ReAnime") {
+            val (base, result) = reanimeDomainFallback(reanimePreferredDomain, maximumRank = 3,
+                rank = { value -> reanimeResultRank(value.streams.any(StreamItem::isHls), value.subtitles.isNotEmpty(), value.streams.isNotEmpty(), audio) },
+            ) { origin -> reanimeAt(origin, media, audio, episode) }
+                ?: error("ReAnime episode $episode has no ${audio.uppercase()} servers on configured domains")
+            reanimePreferredDomain = base
+            DiagnosticsLog.event("ReAnime resolved base=$base")
+            result
+        }
+    }
+
+    private suspend fun reanimeAt(base: String, media: Media, audio: String, episode: Int): SourcesResult {
         val flix = runProviderCatching { getJson("$base/api/flix/${media.id}/$episode") as? JsonObject }.getOrNull()
         val links = (flix?.get("servers") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val accepted = if (audio == "dub") setOf("dub", "s-dub") else setOf("sub", "s-sub")
@@ -2141,7 +2203,7 @@ class AnivexaClient(
         suspendCancellableCoroutine { continuation ->
             val scope = continuation.context[AniKotoRequestScope]
             if (scope?.limited?.get() == true) {
-                continuation.resumeWith(Result.failure(AniKotoRateLimited()))
+                continuation.resumeWith(Result.failure(AniKotoRateLimited(scope.site)))
                 return@suspendCancellableCoroutine
             }
             val builder = Request.Builder().url(url)
@@ -2160,7 +2222,7 @@ class AnivexaClient(
                         val body = response.use {
                             if (response.code == 429 && scope != null) {
                                 scope.limited.set(true)
-                                throw AniKotoRateLimited()
+                                throw AniKotoRateLimited(scope.site)
                             }
                             if (!response.isSuccessful) {
                                 throw IOException("HTTP ${response.code} fetching $url")
