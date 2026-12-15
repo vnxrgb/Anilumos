@@ -795,6 +795,7 @@ private fun DetailContent(
                         item(key = "trailer") { TrailerCard(trailer) }
                     }
                     item { MetadataCard(info) }
+                    if (!device.isTv) item(key = "source-material") { AnimeSourceMaterial(info) }
                 }
 
                 DetailTab.EPISODES -> {
@@ -922,6 +923,7 @@ private fun DetailContent(
                     if (watchOrder.isNotEmpty()) item(key = "franchise-guide") {
                         FranchiseProgressCard(watchOrder, completedFranchiseIds) { franchiseOpen = true }
                     }
+                    if (!device.isTv) item(key = "source-material-related") { AnimeSourceMaterial(info) }
                     val suggestions = data.suggestions
                     val shelves = WatchOrderGroup.entries.associateWith { group ->
                         watchOrder.filter { it.group == group }
@@ -2715,3 +2717,29 @@ private fun FuzzyDate?.display(): String? {
 }
 
 /** How long the download dialog waits on a settled choice before resolving a server to check it. */
+
+/** Source links use the explicit AniList relation, not an approximate title match. */
+@Composable
+private fun AnimeSourceMaterial(info: Media) {
+    val open = com.anilili.manga.LocalOpenMangaDetails.current ?: return
+    val sources = remember(info) {
+        info.relations.edges.filter { it.relationType == "SOURCE" }
+            .mapNotNull { it.node }.filter { it.format in setOf("MANGA", "NOVEL", "ONE_SHOT") && !it.isAdult }.distinctBy { it.id }
+    }
+    if (sources.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Source material", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(sources, key = { it.id }) { source ->
+                Column(Modifier.width(LocalAppDeviceProfile.current.posterWidth).clickable { open(source.id) }) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glassCard(RoundedCornerShape(18.dp))) {
+                        AsyncImage(model = source.coverImage.best, contentDescription = source.title.preferred, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        source.averageScore?.let { RatingBadge(it, Modifier.align(Alignment.TopEnd).padding(5.dp)) }
+                    }
+                    Text(source.title.preferred, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                    Text(if (source.format == "NOVEL") "Light novel" else "Manga", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
