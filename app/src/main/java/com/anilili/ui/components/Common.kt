@@ -1,6 +1,9 @@
 package com.anilili.ui.components
 
 import com.anilili.ui.theme.appCanvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,7 +42,7 @@ import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import com.anilili.ui.adaptive.rememberFocusFill
 
 @Composable
-fun LoadingBox(modifier: Modifier = Modifier, message: String? = null) {
+fun LoadingBox(modifier: Modifier = Modifier, message: String? = null, loading: Boolean = true) {
     Box(
         modifier
             .fillMaxSize()
@@ -51,7 +56,7 @@ fun LoadingBox(modifier: Modifier = Modifier, message: String? = null) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            LumosOrbitIndicator(tileSize = 88.dp)
+            LumosOrbitIndicator(tileSize = 88.dp, loading = loading)
             if (message != null) {
                 Text(
                     text = message,
@@ -61,6 +66,43 @@ fun LoadingBox(modifier: Modifier = Modifier, message: String? = null) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Keeps only the loader artwork alive for a short exit over already-composed content.
+ * Data and navigation never wait on the animation. A new load cancels the previous exit.
+ */
+@Composable
+internal fun LumosLoadingHandoff(
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+    loaderModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val motion = rememberLumosMotionEnabled()
+    var visible by remember { mutableStateOf(loading) }
+    val opacity = remember { Animatable(if (loading) 1f else 0f) }
+    LaunchedEffect(loading, motion) {
+        if (loading) {
+            opacity.snapTo(1f)
+            visible = true
+        } else if (visible) {
+            if (motion) {
+                // Return starts immediately; the content underneath is already live.
+                opacity.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+            } else opacity.snapTo(0f)
+            visible = false
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        content()
+        if (loading || visible && motion) {
+            LoadingBox(
+                modifier = loaderModifier.graphicsLayer { alpha = if (loading) 1f else opacity.value },
+                loading = loading,
+            )
         }
     }
 }
