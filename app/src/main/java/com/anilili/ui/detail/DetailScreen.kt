@@ -190,6 +190,7 @@ import com.anilili.ui.components.EpisodeNumberChip
 import com.anilili.ui.components.EpisodeWatchedToggle
 import com.anilili.ui.components.ErrorBox
 import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.posterMotionDestination
 import com.anilili.ui.components.NextEpisodeCountdown
 import com.anilili.ui.components.PullRefreshContainer
 import com.anilili.ui.components.ScrollAwareTopBar
@@ -1136,7 +1137,7 @@ private fun DetailHero(
                 AsyncImage(
                     model = info.coverImage.best,
                     contentDescription = info.title.preferred,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().posterMotionDestination(info.id),
                     contentScale = ContentScale.Crop,
                 )
                 Icon(
