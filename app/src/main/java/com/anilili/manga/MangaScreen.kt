@@ -93,6 +93,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -1267,6 +1268,33 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
         loading = true; error = null
         resultOf { val local = offlineStore?.let { localStore -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { localStore.pages(offlineChapterKey(chapter)) } }.orEmpty(); if (local.isNotEmpty()) local else if (source is DownloadedMangaSource) error("Downloaded files missing. Re-download the chapter.") else source.pages(chapter.id) }.onSuccess { pages = it; if (it.isNotEmpty()) position = position.coerceIn(0, it.lastIndex) }.onFailure { error = healthError(it) }
         loading = false
+    }
+    // Only report actual reading while the reader is visible. The session owner prevents
+    // an old chapter's cleanup from clearing a newly opened chapter's presence.
+    val presenceSession = remember(title.identity(), chapter.id) { java.util.UUID.randomUUID().toString() }
+    val richPresenceEnabled by com.anilili.data.settings.SettingsStore.discordRichPresence.collectAsState()
+    val discordConnected by com.anilili.data.discord.DiscordAuthManager.loggedIn.collectAsState()
+    val presenceCatalogue = remember(title, store) {
+        if (title.sourceId == MangaDiscoverySource.ID) title else store.linkedCatalogue(title)
+    }
+    val readerLifecycle = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+    LaunchedEffect(presenceSession, readerLifecycle, richPresenceEnabled, discordConnected, loading, error, pages.size) {
+        if (readerLifecycle == null || !richPresenceEnabled || !discordConnected || loading || error != null || pages.isEmpty()) return@LaunchedEffect
+        readerLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            try {
+                snapshotFlow { position.coerceIn(0, pages.lastIndex) }.distinctUntilChanged().collect { page ->
+                    com.anilili.data.discord.DiscordPresence.reading(
+                        session = presenceSession, title = presenceCatalogue?.title ?: title.title,
+                        chapterNumber = chapter.chapterNumber, chapterTitle = chapter.label(),
+                        page = page + 1, totalPages = pages.size,
+                        cover = presenceCatalogue?.coverUrl?.takeIf { it.startsWith("https://") },
+                        anilistId = presenceCatalogue?.id?.toIntOrNull() ?: 0,
+                    )
+                }
+            } finally {
+                com.anilili.data.discord.DiscordPresence.stopReading(presenceSession)
+            }
+        }
     }
     if (chapterMenu) MangaChapterPicker(chapters, chapter, store, title, onDismiss = { chapterMenu = false }, onSelect = { chapterMenu = false; onChapter(it) })
     if (modeMenu) MangaReaderSettings(mode, background, ambient, fullscreen, magnify, awake, brightness, ambientStrength, options,
