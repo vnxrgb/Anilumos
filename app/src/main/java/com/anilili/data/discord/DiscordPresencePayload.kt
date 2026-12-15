@@ -19,6 +19,9 @@ data class DiscordWatching(
     val positionMs: Long,
     val durationMs: Long,
     val paused: Boolean,
+    val readingSession: String? = null,
+    val readingPage: Int? = null,
+    val readingPageCount: Int? = null,
 ) {
     /**
      * The identity of the *thing being watched*, with the clock deliberately left out. Two updates
@@ -31,7 +34,9 @@ data class DiscordWatching(
      * card published in between would otherwise keep the bare number for the whole episode.
      */
     val cardIdentity: String
-        get() = "$anilistId/$seriesTitle/$episodeNumber/$episodeTitle/$paused"
+        get() = "$anilistId/$seriesTitle/$episodeNumber/$episodeTitle/$paused/$readingSession/$readingPage/$readingPageCount"
+
+    val isReading: Boolean get() = readingSession != null
 }
 
 /**
@@ -112,8 +117,8 @@ internal fun buildPresencePayload(
     nowMs: Long,
 ): JSONObject {
     val activity = JSONObject()
-        .put("name", presenceActivityName(watching.seriesTitle, appName))
-        .put("type", DiscordActivityType.WATCHING)
+        .put("name", if (watching.isReading) appName.take(MAX_TEXT) else presenceActivityName(watching.seriesTitle, appName))
+        .put("type", if (watching.isReading) DiscordActivityType.PLAYING else DiscordActivityType.WATCHING)
         // A number rather than a string. Snowflakes are usually quoted in Discord's REST
         // payloads, but op 3 is the Social SDK's own path and the shape that is known to be
         // accepted there is the numeric one; an int64 survives it exactly.
@@ -121,17 +126,17 @@ internal fun buildPresencePayload(
         .put("platform", "android")
 
     presenceText(watching.seriesTitle)?.let { series ->
-        activity.put("details", series)
+        activity.put("details", if (watching.isReading) ("Reading $series").take(MAX_TEXT) else series)
         // Request the dynamic activity name in the status line as well as the card.
         // Discord may substitute the registered application name on some surfaces.
         activity.put("status_display_type", DiscordStatusDisplayType.NAME)
     }
-    presenceText(stateLine(watching))?.let { activity.put("state", it) }
+    presenceText(if (watching.isReading) readingStateLine(watching) else stateLine(watching))?.let { activity.put("state", it) }
 
     // A paused episode gets no timestamps at all. Discord has no way to hold a progress bar
     // still, so the choice is between a bar that keeps advancing while nothing plays and no bar
     // at all — and a card that lies about where a viewer is is worse than one that stays quiet.
-    if (!watching.paused) {
+    if (!watching.paused && !watching.isReading) {
         timestamps(watching, nowMs)?.let { activity.put("timestamps", it) }
     }
 
@@ -163,6 +168,17 @@ internal fun buildPresencePayload(
 
     return sessionPresence(status, nowMs).put("activities", JSONArray().put(activity))
 }
+
+/** Pages are discrete positions, not a ticking video clock. */
+internal fun readingStateLine(reading: DiscordWatching): String =
+    listOfNotNull(
+        reading.episodeNumber?.takeIf { it.isNotBlank() }?.let { "Chapter $it" }
+            ?: reading.episodeTitle?.takeIf { it.isNotBlank() } ?: "Reading",
+        reading.readingPage?.takeIf { it > 0 }?.let { page ->
+            val total = reading.readingPageCount?.takeIf { it >= page }
+            if (total != null) "Page $page/$total" else "Page $page"
+        },
+    ).joinToString(" · ")
 
 /** The payload that takes the card down while leaving the connection up. */
 internal fun clearedPresencePayload(status: String = "online", nowMs: Long = 0L): JSONObject =
