@@ -31,6 +31,26 @@ jobs:
           echo "Catalogue and source resolution are not playback verification." >> "$GITHUB_STEP_SUMMARY"
           echo "Authorized device playback and subtitle checks remain manual release gates." >> "$GITHUB_STEP_SUMMARY"
 
+  anivexa-registry:
+    name: Review Anivexa provider registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare upstream registry without importing provider code
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision="$(git ls-remote https://github.com/walterwhite-69/Anivexa-API.git refs/heads/main | cut -f1)"
+          test -n "$revision"
+          curl --fail --silent --show-error --max-time 30 "https://raw.githubusercontent.com/walterwhite-69/Anivexa-API/$revision/README.md" -o "$RUNNER_TEMP/anivexa-readme.md"
+          echo "Upstream revision: $revision" >> "$GITHUB_STEP_SUMMARY"
+          python3 infrastructure/diagnostics-space/review_anivexa_registry.py "$RUNNER_TEMP/anivexa-readme.md" app/src/main/java/com/anilili/data/ProviderCatalog.kt >> "$GITHUB_STEP_SUMMARY"
+
   prepare-review:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

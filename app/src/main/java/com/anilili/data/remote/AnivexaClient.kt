@@ -275,6 +275,10 @@ internal fun reanimeIdentityScore(
     return titleScore.takeIf { it >= 0.85 }
 }
 
+/** Empty aliases cannot establish episode availability, regardless of identity rank. */
+internal fun reanimePopulatedCatalogueScore(identityScore: Double?, sub: Int, dub: Int): Double? =
+    identityScore?.takeIf { sub > 0 || dub > 0 }
+
 internal fun reanimeDomainOrder(preferred: String?): List<String> =
     if (preferred in REANIME_SITE_DOMAINS) listOfNotNull(preferred) + REANIME_SITE_DOMAINS.filterNot { it == preferred }
     else REANIME_SITE_DOMAINS
@@ -1376,7 +1380,7 @@ class AnivexaClient(
                 getJson("$base/api/v1/search?q=${enc(query)}&limit=20&offset=0") as? JsonObject
             }.getOrNull()
             (root?.get("results") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        }.distinctBy { it.string("anime_id") }
+        }
         val chosen = results.mapNotNull { item ->
             val title = item["title"] as? JsonObject
             val titleScore = titles(media).maxOfOrNull { expected ->
@@ -1394,8 +1398,12 @@ class AnivexaClient(
             val candidateMalId = item.string("mal_id")?.toIntOrNull()
             val score = reanimeIdentityScore(media.id, media.idMal, candidateId, candidateMalId, coverId, titleScore)
                 ?: return@mapNotNull null
-            item to score
-        }.maxByOrNull { it.second }?.first ?: error("ReAnime catalogue identity not confirmed")
+            val sub = item.number("subbed")?.toInt() ?: 0
+            val dub = item.number("dubbed")?.toInt() ?: 0
+            val populatedScore = reanimePopulatedCatalogueScore(score, sub, dub)
+                ?: return@mapNotNull null
+            item to populatedScore
+        }.maxByOrNull { it.second }?.first ?: error("ReAnime populated catalogue identity not confirmed")
         val sub = chosen.number("subbed")?.toInt() ?: 0
         val dub = chosen.number("dubbed")?.toInt() ?: 0
         val availability = EpisodeAvailability.counts(sub, dub)

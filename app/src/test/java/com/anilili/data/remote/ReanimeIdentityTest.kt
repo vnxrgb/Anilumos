@@ -5,6 +5,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReanimeIdentityTest {
+    @Test fun `empty duplicate cannot outrank populated catalogue`() {
+        assertNull(reanimePopulatedCatalogueScore(3.0, 0, 0))
+        assertNull(reanimePopulatedCatalogueScore(null, 12, 12))
+        assertEquals(2.0, reanimePopulatedCatalogueScore(2.0, 12, 0)!!, 0.0)
+        assertEquals(3.0, reanimePopulatedCatalogueScore(3.0, 0, 12)!!, 0.0)
+        assertNull(reanimePopulatedCatalogueScore(3.0, -1, 0))
+    }
+
     @Test fun `confirmed AniList identity ranks above title and MAL only`() {
         assertEquals(3.0, reanimeIdentityScore(100, 200, 100, null, null, 0.2)!!, 0.0)
         assertEquals(2.0, reanimeIdentityScore(100, 200, null, 200, null, 0.2)!!, 0.0)
