@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +43,7 @@ import kotlin.math.sin
 internal const val LumosIgnitionMillis = 1400
 internal const val LumosOrbitExitMillis = 420
 internal const val LumosOrbitPeriodMillis = 1550
+internal const val LumosOrbitReturnMillis = 300
 private val Purple = Color(0xFF6D3DF2)
 private val Gold = Color(0xFFFFD23F)
 private val RestDot = Offset(90f, 104f)
@@ -145,15 +148,21 @@ internal fun LumosIgnitionMark(progress: State<Float>, modifier: Modifier = Modi
  * The frame clock and coroutine are cancelled with the loading composition.
  */
 @Composable
-fun LumosOrbitIndicator(modifier: Modifier = Modifier, tileSize: Dp = 88.dp, loading: Boolean = true) {
+fun LumosOrbitIndicator(modifier: Modifier = Modifier, tileSize: Dp = 88.dp, loading: Boolean = true, onReturned: () -> Unit = {}) {
     val enabled = rememberLumosMotionEnabled()
     val emerge = remember { Animatable(0f) }
     val turn = remember { Animatable(0f) }
     val returning = remember { Animatable(0f) }
+    val latestOnReturned = rememberUpdatedState(onReturned)
     LaunchedEffect(enabled, loading) {
         if (!loading) {
-            if (enabled) returning.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
-            else returning.snapTo(1f)
+            val leftLogo = emerge.value > .01f
+            if (enabled && leftLogo) {
+                returning.animateTo(1f, tween(LumosOrbitReturnMillis, easing = FastOutSlowInEasing))
+                // Let the fully restored mark be drawn before its parent starts fading.
+                withFrameNanos { }
+            } else returning.snapTo(1f)
+            latestOnReturned.value()
             return@LaunchedEffect
         }
         returning.snapTo(0f)
