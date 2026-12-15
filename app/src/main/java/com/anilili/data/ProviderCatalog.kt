@@ -251,9 +251,14 @@ object ProviderCatalog {
 
     fun declaredLanguage(provider: String): String? = declaredLanguages[provider.lowercase()]
 
-    /** The server that is in [language], if one is declared; see [declaredLanguage]. */
-    fun providerForLanguage(language: String?): String? =
-        language?.let { wanted -> declaredLanguages.entries.firstOrNull { it.value.equals(wanted, ignoreCase = true) }?.key }
+    /** All registered servers in the requested language, in catalogue preference order. */
+    fun providersForLanguage(language: String?): List<String> =
+        language?.let { wanted ->
+            declaredLanguages.entries.filter { it.value.equals(wanted, ignoreCase = true) }.map { it.key }
+        }.orEmpty()
+
+    /** The first declared language server, for existing single-provider callers. */
+    fun providerForLanguage(language: String?): String? = providersForLanguage(language).firstOrNull()
 
     /**
      * Providers whose catalogue only ever covers one country of origin, and the country it covers.
