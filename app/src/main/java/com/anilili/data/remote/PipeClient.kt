@@ -27,6 +27,7 @@ class PipeClient(
      * it without a network.
      */
     private val embedResolver: MiruroEmbedResolver? = null,
+    private val hiyori: HiyoriClient? = null,
 ) {
     @Volatile private var config: Pair<Long, List<MiruroCatalog.ProviderConfig>>? = null
     private val titles = ConcurrentHashMap<Int, MiruroCatalog.Title>()
@@ -42,6 +43,19 @@ class PipeClient(
     // ---- episodes ----
 
     suspend fun getEpisodes(anilistId: Int): EpisodesResult {
+        val original = try {
+            primaryEpisodes(anilistId)
+        } catch (e: IOException) {
+            if (hiyori == null || !hiyoriTemporaryFailure(e)) throw e
+            DiagnosticsLog.event("Miruro temporary catalogue failure; trying secondary id=$anilistId")
+            return hiyori.getEpisodes(anilistId)
+        }
+        if (!original.isEmpty || hiyori == null) return original
+        DiagnosticsLog.event("Miruro empty catalogue; trying secondary id=$anilistId")
+        return hiyori.getEpisodes(anilistId)
+    }
+
+    private suspend fun primaryEpisodes(anilistId: Int): EpisodesResult {
         val providerConfig = providerConfig()
         val title = title(anilistId) ?: return EpisodesResult(emptyList())
         val episodes = episodeList(title.id)
@@ -61,6 +75,30 @@ class PipeClient(
     // ---- sources ----
 
     suspend fun getSources(
+        pipeId: String,
+        provider: String,
+        variant: SourceVariant,
+        anilistId: Int,
+    ): SourcesResult {
+        if (pipeId.startsWith(HiyoriClient.ID_PREFIX)) {
+            return (hiyori ?: throw IOException("Secondary API not configured"))
+                .getSources(pipeId, provider, variant, anilistId)
+        }
+        return try {
+            primarySources(pipeId, provider, variant, anilistId)
+        } catch (e: IOException) {
+            val secondary = hiyori
+            val episode = MiruroCatalog.parseEpisodeId(pipeId)?.second?.toDoubleOrNull()
+            if (secondary == null || episode == null || !hiyoriTemporaryFailure(e)) throw e
+            // Resolve only a published episode ID for the same title, provider and audio.
+            val row = secondary.getEpisodes(anilistId).provider(provider)?.episodes(variant.category)
+                ?.firstOrNull { it.number == episode } ?: throw e
+            DiagnosticsLog.event("Miruro temporary source failure; trying secondary provider=$provider id=$anilistId")
+            secondary.getSources(row.pipeId, provider, variant, anilistId)
+        }
+    }
+
+    private suspend fun primarySources(
         pipeId: String,
         provider: String,
         variant: SourceVariant,
