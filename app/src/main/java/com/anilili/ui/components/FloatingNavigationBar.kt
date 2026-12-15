@@ -11,6 +11,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
@@ -122,7 +123,7 @@ fun FloatingNavigationBar(
         val compact = collapsed && compactRoutes.size == 2
         val fold by animateFloatAsState(
             targetValue = if (compact) 1f else 0f,
-            animationSpec = spring(dampingRatio = 1f, stiffness = 180f, visibilityThreshold = .001f),
+            animationSpec = spring(dampingRatio = 1f, stiffness = 280f, visibilityThreshold = .001f),
             label = "dockFold",
         )
         val progress = fold.coerceIn(0f, 1f)
@@ -269,7 +270,7 @@ private fun FloatingNavIcon(
     // A persistent, animated neutral selection wash; accent is reserved for the soft rim.
     val selectionAlpha by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "navSelectionWash",
     )
     Box(
