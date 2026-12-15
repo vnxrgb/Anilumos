@@ -334,8 +334,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                                 scope.launch {
                                     resultOf {
                                         // Preserve the account's confirmed chapter count and score.
-                                        val remote = tracking.entry(canonical)
-                                        tracking.save(canonical, destination.status, remote?.progress ?: 0, null)
+                                        tracking.saveLinked(canonical, destination.status, null, null)
                                     }.onSuccess {
                                         if (destination.status != "CURRENT" && destination.status != "REPEATING") {
                                             store.hideFromContinue(entry.title); continueGeneration++
