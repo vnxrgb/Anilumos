@@ -1396,6 +1396,10 @@ class MiruroRepository(
      * Try each connected destination even when the other is unavailable. Never report a
      * partial write as success. Read-only profile data still comes from the primary service.
      */
+    class LinkedListUpdateException(val failedServices: List<String>) : Exception(
+        "List update incomplete: ${failedServices.joinToString(", ")} could not be updated",
+    )
+
     private suspend fun writeLinkedAnimeLists(action: suspend (AccountService) -> Unit) {
         val sessions = AccountService.linked.mapNotNull { service -> service.syncSession()?.let { service to it } }
         if (sessions.isEmpty()) AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
@@ -1412,7 +1416,7 @@ class MiruroRepository(
                 failed += service.label
             }
         }
-        check(failed.isEmpty()) { "List update incomplete: ${failed.joinToString(", ")} could not be updated" }
+        if (failed.isNotEmpty()) throw LinkedListUpdateException(failed.toList())
     }
 
     /** Move one title on every connected anime-list service. */
