@@ -116,6 +116,8 @@ fun AnimeListActionsDialog(
     totalEpisodes: Int? = null,
 ) {
     val service = AccountService.active
+    val linkedServices = AccountService.linked
+    val destinationLabel = linkedServices.joinToString(" & ") { it.label }
     val remoteStatuses by LibraryStore.remoteStatuses.collectAsState()
     val watchlist by LibraryStore.watchlist.collectAsState()
     val savedEntry = watchlist.firstOrNull { it.anilistId == anilistId }
@@ -159,7 +161,7 @@ fun AnimeListActionsDialog(
     }
 
     fun moveTo(status: String) {
-        if (service == null || busy || status == currentStatus) return
+        if (service == null || busy || (status == currentStatus && linkedServices.size < 2)) return
         busyStatus = status
         errorMessage = null
         DiagnosticsLog.event(
@@ -191,14 +193,18 @@ fun AnimeListActionsDialog(
                 .onFailure { error ->
                     errorMessage = error.toFailure(
                         AnililiError.ACCOUNT_LIST_UPDATE_FAILED,
-                        service.label,
+                        destinationLabel,
                         attributes = mapOf(
                             "from" to kicker,
                             "service" to service.name,
                             "anilistId" to anilistId,
                             "status" to status,
                         ),
-                    ).withCode()
+                    ).withCode().let { generic ->
+                        (error as? com.anilili.data.MiruroRepository.LinkedListUpdateException)?.let { failure ->
+                            "Couldn't update ${failure.failedServices.joinToString(" & ")} · ACC-05"
+                        } ?: generic
+                    }
                     busyStatus = null
                 }
         }
@@ -375,7 +381,7 @@ fun AnimeListActionsDialog(
             CustomListRows(customLists, anilistId, toggleList, onNew = { namingList = true })
             return@MidnightDialogHost
         }
-        MidnightHelper("Move on ${service.label} to")
+        MidnightHelper("Move on $destinationLabel to")
         // On a television the cursor is placed on the status the title already holds, so the first
         // OK press confirms what is on screen (§31). A title that is on no list has no such row —
         // and with nothing claiming the cursor the remote opens onto a menu it cannot move in — so
