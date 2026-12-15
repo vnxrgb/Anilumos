@@ -1,6 +1,5 @@
 package com.anilili.data.discord
 
-import com.anilili.BuildConfig
 import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,10 +63,10 @@ private const val MAX_TEXT = 128
 private const val MAX_BUTTON_LABEL = 32
 private const val MAX_BUTTON_URL = 512
 
-/** The card's one button, which opens the project's Discord server (Settings > About's link). */
-internal const val WATCH_BUTTON_LABEL = "Get Anilife"
-internal val WATCH_BUTTON_URL: String?
-    get() = validatedDiscordInviteUrl(BuildConfig.DISCORD_INVITE_URL)
+/** Public official website, as linked by the project's README. */
+internal const val ANILUMOS_WEBSITE = "https://anilumos.onrender.com"
+internal const val GET_ANILUMOS_BUTTON = "Get AniLumos"
+internal const val ANILIST_BUTTON = "View on AniList"
 
 /** Accept only Discord's documented HTTPS invite forms; never turn a bad value into another link. */
 internal fun validatedDiscordInviteUrl(raw: String): String? {
@@ -156,15 +155,19 @@ internal fun buildPresencePayload(
     }
     if (assets.length() > 0) activity.put("assets", assets)
 
-    // The button sends whoever sees the card to the project rather than to the series: there are no
-    // per-title pages to link, and a viewer who wants the series can find it once they have the app.
-    WATCH_BUTTON_URL?.let { inviteUrl ->
-        activity.put("buttons", JSONArray().put(WATCH_BUTTON_LABEL.take(MAX_BUTTON_LABEL)))
-        activity.put(
-            "metadata",
-            JSONObject().put("button_urls", JSONArray().put(inviteUrl.take(MAX_BUTTON_URL))),
-        )
+    // Discord supports two buttons. Only exact, positive catalogue IDs receive a media link;
+    // provider-only titles still get the official app website, never an invented catalogue URL.
+    val buttons = JSONArray()
+    val urls = JSONArray()
+    if (watching.anilistId > 0) {
+        val kind = if (watching.isReading) "manga" else "anime"
+        buttons.put(ANILIST_BUTTON.take(MAX_BUTTON_LABEL))
+        urls.put("https://anilist.co/$kind/${watching.anilistId}".take(MAX_BUTTON_URL))
     }
+    buttons.put(GET_ANILUMOS_BUTTON.take(MAX_BUTTON_LABEL))
+    urls.put(ANILUMOS_WEBSITE.take(MAX_BUTTON_URL))
+    activity.put("buttons", buttons)
+    activity.put("metadata", JSONObject().put("button_urls", urls))
 
     return sessionPresence(status, nowMs).put("activities", JSONArray().put(activity))
 }
