@@ -51,6 +51,36 @@ class DiscordPresencePayloadTest {
     private fun JSONObject.activity(): JSONObject = getJSONArray("activities").getJSONObject(0)
 
     @Test
+    fun `active presence prefers the registered Resonance GIF`() = kotlinx.coroutines.runBlocking {
+        val resolved = resolvePresenceBadge(false, { "mp:external/example/resonance.gif" }, { error("Static asset should not be requested") })
+        assertEquals("mp:external/example/resonance.gif", resolved)
+        assertEquals(resolved, payload(watching(), smallImage = resolved).activity().getJSONObject("assets").getString("small_image"))
+        assertEquals(resolved, payload(watching().copy(readingSession = "reader"), smallImage = resolved).activity().getJSONObject("assets").getString("small_image"))
+    }
+
+    @Test
+    fun `failed GIF registration falls back to the static icon`() = kotlinx.coroutines.runBlocking {
+        for (unavailable in listOf(null, "invalid-reference")) {
+            assertEquals(ICON_ASSET_ID, resolvePresenceBadge(false, { unavailable }, { key ->
+                assertEquals(APP_ICON_ASSET_KEY, key)
+                ICON_ASSET_ID
+            }))
+        }
+        assertNull(resolvePresenceBadge(false, { null }, { null }))
+    }
+
+    @Test
+    fun `paused video preserves pause asset without fetching GIF`() = kotlinx.coroutines.runBlocking {
+        assertEquals(PAUSED_ASSET_ID, resolvePresenceBadge(true, { error("Paused video should not fetch GIF") }, { key ->
+            assertEquals(PAUSED_ASSET_KEY, key)
+            PAUSED_ASSET_ID
+        }))
+        assertEquals(ICON_ASSET_ID, resolvePresenceBadge(true, { null }, { key ->
+            if (key == PAUSED_ASSET_KEY) null else ICON_ASSET_ID
+        }))
+    }
+
+    @Test
     fun `the card names the series and the episode`() {
         val activity = payload(watching()).activity()
 
