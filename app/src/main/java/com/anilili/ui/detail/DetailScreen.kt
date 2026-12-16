@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -2235,35 +2236,9 @@ internal fun FranchiseWatchOrderDialog(
     val visible = orderedEntries.filter { groupName == null || it.group.name == groupName }
     val accent = MaterialTheme.colorScheme.primary
     val next = orderedEntries.firstOrNull { it.media.id !in completedIds && it.media.id !in optionalIds }
-    val guideContent: @Composable () -> Unit = {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere().balancedReveal(info.id, travelDp = 8f).then(if (device.isTv) Modifier else Modifier.systemBarsPadding())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text("Franchise Watch Order", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
-                IconButton(onClick = { showSources = true }) {
-                    Icon(Icons.Default.Info, contentDescription = "Sources and credits")
-                }
-            }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item(key = "franchise-hero") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp).clip(RoundedCornerShape(24.dp))) {
-                        AsyncImage(model = info.bannerImage ?: info.coverImage.best, contentDescription = null,
-                            modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
-                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f)))))
-                        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
-                            Text(info.title.preferred, color = Color.White, style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${activeOrder?.name ?: "Release order"} • ${orderedEntries.size} entries", color = Color.White.copy(alpha = .85f),
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                item(key = "franchise-summary") {
-                    val progressPanel: @Composable () -> Unit = {
+    val progressPanel: @Composable (Dp) -> Unit = { inset ->
                     val done = orderedEntries.count { it.media.id in completedIds }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 6.dp)
                         .tourTarget(TourTarget.FRANCHISE_GUIDE).glassCard(RoundedCornerShape(20.dp)).padding(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Franchise progress", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -2283,9 +2258,9 @@ internal fun FranchiseWatchOrderDialog(
                             }
                         }
                     }
-                }
-                    val controlsPanel: @Composable () -> Unit = {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
+    }
+    val orderPanel: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Viewing order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp)
                             .glassCard(RoundedCornerShape(22.dp))
@@ -2307,6 +2282,11 @@ internal fun FranchiseWatchOrderDialog(
                             TextButton(onClick = { showSources = true }) { Text("Credits") }
                         }
                         if (activeOrder != null && orderedEntries.size < activeOrder.steps.size) Text("Some entries could not be displayed.", style = MaterialTheme.typography.bodySmall)
+
+        }
+    }
+    val modePanel: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(true to "Timeline", false to "Watch order").forEach { (value, label) ->
                                 val selected = timeline == value
@@ -2332,19 +2312,11 @@ internal fun FranchiseWatchOrderDialog(
                                     style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                    }
-                }
-                    if (device.isTablet && device.widthDp / device.uiScale >= 900f) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                            Column(Modifier.weight(.42f)) { progressPanel() }
-                            Column(Modifier.weight(.58f)) { controlsPanel() }
-                        }
-                    } else {
-                        Column { progressPanel(); controlsPanel() }
-                    }
-                }
+        }
+    }
+    val watchRows: LazyListScope.(Dp) -> Unit = { inset ->
                 itemsIndexed(visible, key = { _, entry -> entry.media.id }) { index, entry ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = pad).height(IntrinsicSize.Min).animateItem(fadeInSpec = tween(180), placementSpec = tween(260, easing = FastOutSlowInEasing), fadeOutSpec = tween(140)), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(IntrinsicSize.Min).animateItem(fadeInSpec = tween(180), placementSpec = tween(260, easing = FastOutSlowInEasing), fadeOutSpec = tween(140)), verticalAlignment = Alignment.CenterVertically) {
                         if (timeline) {
                             Box(Modifier.width(20.dp).fillMaxHeight().drawBehind {
                                 val x = size.width / 2f
@@ -2357,6 +2329,91 @@ internal fun FranchiseWatchOrderDialog(
                             WatchOrderRow(entry, onOpen = { onOpen(entry.media.id) }, onWatch = { onWatch(entry.media.id) },
                                 completed = entry.media.id in completedIds, optional = entry.media.id in optionalIds, horizontalPadding = 0.dp)
                         }
+                    }
+                }
+    }
+    val compactHero: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().glassCard(RoundedCornerShape(22.dp)).padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val artwork = info.coverImage.best ?: entries.firstOrNull()?.media?.coverImage?.best ?: info.bannerImage
+            Box(Modifier.width(84.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                if (artwork != null) AsyncImage(model = artwork, contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Icon(Icons.Default.PlayArrow, contentDescription = null, tint = accent)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(info.title.preferred, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text("${activeOrder?.name ?: "Release order"} • ${orderedEntries.size} entries",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    val guideContent: @Composable () -> Unit = {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere().balancedReveal(info.id, travelDp = 8f).then(if (device.isTv) Modifier else Modifier.systemBarsPadding())) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Text("Franchise Watch Order", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
+                IconButton(onClick = { showSources = true }) {
+                    Icon(Icons.Default.Info, contentDescription = "Sources and credits")
+                }
+            }
+
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val split = !inlineDemo && device.isTablet && maxWidth >= 760.dp && maxWidth > maxHeight
+                if (split) {
+                    Row(
+                        Modifier.widthIn(max = 1240.dp).fillMaxSize().padding(horizontal = pad, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        Column(Modifier.weight(.39f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            compactHero()
+                            progressPanel(0.dp)
+                            Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(20.dp)).padding(14.dp)) { orderPanel() }
+                        }
+                        Column(Modifier.weight(.61f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Watch order", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("${visible.size} entries", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            modePanel()
+                            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                                watchRows(0.dp)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(Modifier.then(if (device.isTablet) Modifier.widthIn(max = 900.dp) else Modifier).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        item(key = "franchise-hero") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp).clip(RoundedCornerShape(24.dp))) {
+                        AsyncImage(model = info.bannerImage ?: info.coverImage.best, contentDescription = null,
+                            modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f)))))
+                        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+                            Text(info.title.preferred, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${activeOrder?.name ?: "Release order"} • ${orderedEntries.size} entries", color = Color.White.copy(alpha = .85f),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                        }
+                        item(key = "franchise-summary") {
+                            Column {
+                                progressPanel(pad)
+                                Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
+                                    orderPanel()
+                                    modePanel()
+                                }
+                            }
+                        }
+                        watchRows(pad)
                     }
                 }
             }
