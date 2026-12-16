@@ -20,10 +20,13 @@ import com.anilili.data.translation.translationLanguageName
 
 @Composable
 internal fun TranslationAttribution(modifier: Modifier = Modifier) {
-    Text("Powered by Google Translate", modifier = modifier
-        .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(8.dp))
-        .padding(horizontal = 8.dp, vertical = 3.dp),
-        color = Color.White, style = MaterialTheme.typography.labelSmall)
+    // The supplied official graphic has white lettering on transparent pixels.
+    // Use a compact dark backing, never the white rectangle that hid the wordmark.
+    Box(modifier.background(Color.Black.copy(alpha = .72f), RoundedCornerShape(6.dp))
+        .padding(horizontal = 6.dp, vertical = 4.dp)) {
+        Image(painterResource(R.drawable.google_translate_attribution), "Powered by Google Translate",
+            Modifier.width(144.dp).aspectRatio(11f), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+    }
 }
 
 @Composable

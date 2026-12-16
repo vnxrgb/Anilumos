@@ -1573,7 +1573,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             }
             val currentTurn by rememberUpdatedState(turn)
             val horizontalReverse = (mode == ReadingMode.RTL) xor (LocalLayoutDirection.current == LayoutDirection.Rtl)
-            val instantTurn = if (mode != ReadingMode.WEBTOON && options.transition == ReaderTransition.INSTANT && !magnify) Modifier.readerInstantSwipe(mode == ReadingMode.VERTICAL, horizontalReverse) { currentTurn(it) } else Modifier
+            val instantTurn = if (mode != ReadingMode.WEBTOON && options.transition == ReaderTransition.INSTANT && !magnify && !zoomGate.zoomed) Modifier.readerInstantSwipe(mode == ReadingMode.VERTICAL, horizontalReverse) { currentTurn(it) } else Modifier
             DisposableEffect(options.volume, modeMenu, chapterMenu, pageMenu, bookmarksMenu, bookmarkActions, appearanceActions) {
                 if (options.volume && !modeMenu && !chapterMenu && !pageMenu && !bookmarksMenu && !bookmarkActions && !appearanceActions) ReaderVolumeKeys.turn = { currentTurn(it) }
                 onDispose { ReaderVolumeKeys.turn = null }
@@ -1665,7 +1665,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                                     ReaderImage(pages[pageIndex], Modifier.fillMaxSize(), fit = true,
                                         onTap = { x, y -> tapPage((if (left) x else 1f + x) / 2f, y) },
                                         magnifierActive = false, options = options, interactive = groupIndex == bookState.current && !bookState.moving,
-                                        onLoaded = { if (pageIndex == pages.lastIndex) lastPageRendered = true },
+                                        onLoaded = { if (pageIndex == pages.lastIndex && groupIndex == bookState.current) lastPageRendered = true },
                                         alignment = if (left) Alignment.CenterEnd else Alignment.CenterStart)
                                 } else if (raw == null && left == !rtl) {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1917,6 +1917,8 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
     var measured by remember(page) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val tap by rememberUpdatedState(onTap)
     val loaded by rememberUpdatedState(onLoaded)
+    var imageReady by remember(page) { mutableStateOf(false) }
+    LaunchedEffect(imageReady, interactive) { if (imageReady && interactive) loaded() }
     val context = LocalContext.current
     val gate = LocalReaderZoomGate.current
     LaunchedEffect(page, magnifierActive, interactive) { if (magnifierActive || !interactive) { zoom = 1f; pan = Offset.Zero; gate?.update(page, false) } }
@@ -1979,7 +1981,7 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
             val lowMemory = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
             EnginePageBitmap(page, contentModifier, if (fit) options.scale.scale else ContentScale.FillWidth,
                 if (fit) { if (lowMemory) 1600 else 2048 } else { if (lowMemory) 2048 else 3072 },
-                if (fit) { if (lowMemory) 3000 else 4096 } else { if (lowMemory) 4096 else 8192 }, onLoaded, alignment, interactive)
+                if (fit) { if (lowMemory) 3000 else 4096 } else { if (lowMemory) 4096 else 8192 }, { imageReady = true }, alignment, interactive)
         } else {
             var retry by remember(page.imageUrl) { mutableIntStateOf(0) }
             val lowMemory = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
@@ -1990,7 +1992,7 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
             }
             SubcomposeAsyncImage(
                 model = request, imageLoader = MangaNetwork.imageLoader(context),
-                onSuccess = { loaded() }, contentDescription = "Page ${page.index + 1}",
+                onSuccess = { imageReady = true }, contentDescription = "Page ${page.index + 1}",
                 modifier = contentModifier, contentScale = if (fit) options.scale.scale else ContentScale.FillWidth, alignment = alignment,
                 loading = { Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
                 error = { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { Button(onClick = { retry++ }, enabled = interactive) { Text("Retry page") } } },

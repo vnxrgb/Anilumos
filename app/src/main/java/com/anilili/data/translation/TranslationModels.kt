@@ -29,7 +29,7 @@ internal fun translationSourceHint(language: String, label: String = ""): String
     val alternate = mapOf("ger" to "de", "fre" to "fr", "chi" to "zh", "dut" to "nl", "may" to "ms", "rum" to "ro")
     alternate[code]?.takeIf { it in translationLanguages }?.let { return it }
     if (code.length == 3) translationLanguages.firstOrNull {
-        runCatching { java.util.Locale.forLanguageTag(it).isO3Language.equals(code, ignoreCase = true) }.getOrDefault(false)
+        runCatching { java.util.Locale.forLanguageTag(it).getISO3Language().equals(code, ignoreCase = true) }.getOrDefault(false)
     }?.let { return it }
     val cleanLabel = label.substringBefore('(').substringBefore('·').trim()
     return translationLanguages.firstOrNull { translationLanguageName(it).equals(cleanLabel, ignoreCase = true) ||
