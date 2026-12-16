@@ -2627,9 +2627,12 @@ private fun LazyListScope.relatedPosterRows(
     val count = columns.coerceAtLeast(2)
     itemsIndexed(media.chunked(count), key = { _, row -> "$prefix-${row.first().id}" }) { index, row ->
         val device = LocalAppDeviceProfile.current
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = device.pagePadding)) {
+        val spacing = if (device.isTv) 16.dp else 9.dp
+        val tileWidth = minOf(device.posterWidth, ((maxWidth - spacing * (count - 1)) / count).coerceAtLeast(1.dp))
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = device.pagePadding, vertical = 5.dp)
+                .padding(vertical = 5.dp)
                 .balancedReveal("$prefix-${row.first().id}", delayMillis = (index.coerceAtMost(2) * 40), once = true),
             horizontalArrangement = Arrangement.spacedBy(if (device.isTv) 16.dp else 9.dp),
         ) {
@@ -2637,11 +2640,12 @@ private fun LazyListScope.relatedPosterRows(
                 AnimeCard(
                     media = item,
                     onClick = { onAnimeClick(item.id) },
-                    modifier = if (device.isTablet) Modifier.width(device.posterWidth) else Modifier.weight(1f),
+                    modifier = if (device.isTablet) Modifier.width(tileWidth) else Modifier.weight(1f),
                     current = item.id == currentId,
                 )
             }
             if (!device.isTablet) repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+        }
         }
     }
 }
