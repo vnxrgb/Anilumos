@@ -83,7 +83,8 @@ class AniListClient(
     @Volatile private var rateRemaining = UNKNOWN_RATE_REMAINING
     @Volatile private var rateResetMs = 0L
     @Volatile private var rateLimit = DEFAULT_RATE_LIMIT
-    private val studioMediaIdCache = ConcurrentHashMap<Int, List<Int>>()
+    private val studioLookupGate = Mutex()
+    private val studioMediaIdCache = LinkedHashMap<Int, Pair<Long, List<Int>>>(48, .75f, true)
 
     /** Reserve the next request slot, spacing bursts and backing off as the budget nears zero. */
     private suspend fun awaitRateSlot() {
@@ -626,37 +627,47 @@ class AniListClient(
     }
 
     /**
-     * AniList has no studio argument on Page.media. Resolve a studio's media IDs through its
-     * connection once, then use Page.media's id_in so every other Browse filter remains server-side.
-     * Twenty 25-item aliases match AniList's public 500-result pagination ceiling in one request.
+     * AniList has no studio argument on Page.media. Resolve the studio's media IDs via ordinary
+     * connection pagination, then keep all other Browse filters server-side using id_in.
+     * Do not ask for 20 aliases including pages that do not exist: a single oversized request
+     * can fail the entire studio lookup. Stop at the server's last page and cache only success.
      */
-    private suspend fun mediaIdsForStudio(studioId: Int): List<Int> {
-        studioMediaIdCache[studioId]?.let { return it }
-        val pageFields = (1..MAX_STUDIO_MEDIA_PAGES).joinToString("\n") { page ->
-            "p$page: media(page: $page, perPage: $STUDIO_MEDIA_PAGE_SIZE) { nodes { id } }"
-        }
+    private suspend fun mediaIdsForStudio(studioId: Int): List<Int> = studioLookupGate.withLock {
+        studioMediaIdCache[studioId]?.takeIf { System.currentTimeMillis() - it.first in 0L..STUDIO_CACHE_TTL_MS }
+            ?.let { return@withLock it.second }
         val gql = """
-            query (${'$'}studioId: Int) {
+            query (${'$'}studioId: Int, ${'$'}page: Int) {
               Studio(id: ${'$'}studioId) {
-                $pageFields
+                media(page: ${'$'}page, perPage: $STUDIO_MEDIA_PAGE_SIZE, sort: [ID]) {
+                  pageInfo { hasNextPage }
+                  nodes { id }
+                }
               }
             }
         """.trimIndent()
-        val vars = buildJsonObject { put("studioId", studioId) }
-        val root = json.parseToJsonElement(post(gql, vars)).jsonObject
-        val data = root["data"] as? JsonObject
-        val studio = data?.get("Studio") as? JsonObject
-        val ids = (1..MAX_STUDIO_MEDIA_PAGES)
-            .flatMap { page ->
-                val connection = studio?.get("p$page") as? JsonObject
-                val nodes = connection?.get("nodes") as? JsonArray
-                nodes.orEmpty().mapNotNull { node ->
-                    (node as? JsonObject)?.get("id")?.jsonPrimitive?.intOrNull
-                }
-            }
-            .distinct()
-        studioMediaIdCache.putIfAbsent(studioId, ids)
-        return studioMediaIdCache[studioId].orEmpty()
+        val ids = linkedSetOf<Int>()
+        for (page in 1..MAX_STUDIO_MEDIA_PAGES) {
+            currentCoroutineContext().ensureActive()
+            val vars = buildJsonObject { put("studioId", studioId); put("page", page) }
+            val root = json.parseToJsonElement(post(gql, vars)).jsonObject
+            val studio = (root["data"] as? JsonObject)?.get("Studio") as? JsonObject
+                ?: throw IOException("AniList studio details unavailable")
+            val connection = studio["media"] as? JsonObject
+                ?: throw IOException("AniList studio media unavailable")
+            val nodes = connection["nodes"] as? JsonArray
+                ?: throw IOException("AniList studio media missing")
+            val hasNext = ((connection["pageInfo"] as? JsonObject)?.get("hasNextPage") as? JsonPrimitive)?.booleanOrNull
+                ?: throw IOException("AniList studio pagination missing")
+            val pageIds = nodes.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.intOrNull?.takeIf { id -> id > 0 } }
+            val before = ids.size
+            ids.addAll(pageIds)
+            if (!hasNext) break
+            if (ids.size == before) throw IOException("AniList studio pagination made no progress")
+        }
+        val result = ids.toList()
+        studioMediaIdCache[studioId] = System.currentTimeMillis() to result
+        while (studioMediaIdCache.size > 48) studioMediaIdCache.remove(studioMediaIdCache.keys.first())
+        result
     }
 
     /** Studio suggestions for Browse. AniList media filtering requires the selected studio ID. */
@@ -1713,8 +1724,9 @@ class AniListClient(
             setOf("CURRENT", "REPEATING", "PLANNING", "PAUSED", "COMPLETED", "DROPPED")
         /** AniList recommends across media types; these formats mark the ones we cannot play. */
         private val READING_FORMATS = setOf("MANGA", "NOVEL", "ONE_SHOT")
-        private const val MAX_STUDIO_MEDIA_PAGES = 20
-        private const val STUDIO_MEDIA_PAGE_SIZE = 25
+        private const val MAX_STUDIO_MEDIA_PAGES = 10
+        private const val STUDIO_MEDIA_PAGE_SIZE = 50
+        private const val STUDIO_CACHE_TTL_MS = 10 * 60_000L
         private const val MAX_RATE_LIMIT_RETRIES = 2
         private const val DEFAULT_RETRY_AFTER_SECONDS = 10L
         private const val MAX_FAVOURITE_PAGES = 40

@@ -172,6 +172,45 @@ class AniListClientTest {
         assertNull(counts[1])
     }
 
+    @Test
+    fun `studio browsing follows pagination and reuses cached IDs with other filters`() = runBlocking {
+        server.enqueue(graphQlBody("""{"data":{"Studio":{"media":{"pageInfo":{"hasNextPage":true},"nodes":[{"id":101},{"id":102}]}}}}"""))
+        server.enqueue(graphQlBody("""{"data":{"Studio":{"media":{"pageInfo":{"hasNextPage":false},"nodes":[{"id":102},{"id":103}]}}}}"""))
+        server.enqueue(graphQlBody("""{"data":{"Page":{"pageInfo":{"hasNextPage":false},"media":[{"id":103}]}}}"""))
+        val filters = com.anilili.data.model.DiscoverFilters(studioId = 56, studioName = "Example", year = 2020)
+        assertEquals(listOf(103), client.discover(filters).items.map { it.id })
+        val first = server.takeRequest().body.readUtf8()
+        val second = server.takeRequest().body.readUtf8()
+        val browse = server.takeRequest().body.readUtf8()
+        assertTrue(first.contains("pageInfo { hasNextPage }"))
+        assertTrue(first.contains("\"page\":1"))
+        assertTrue(second.contains("\"page\":2"))
+        assertTrue(browse.contains("\"mediaIds\":[101,102,103]"))
+        assertTrue(browse.contains("\"year\":2020"))
+        server.enqueue(graphQlBody("""{"data":{"Page":{"media":[{"id":101}]}}}"""))
+        assertEquals(listOf(101), client.discover(filters.copy(year = null)).items.map { it.id })
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test
+    fun `studio lookup does not cache a failed response as an empty catalogue`() = runBlocking {
+        val filters = com.anilili.data.model.DiscoverFilters(studioId = 56, studioName = "Example")
+        server.enqueue(graphQlBody("""{"data":{"Studio":null}}"""))
+        assertTrue(runCatching { client.discover(filters) }.isFailure)
+        server.enqueue(graphQlBody("""{"data":{"Studio":{"media":{"pageInfo":{"hasNextPage":false},"nodes":[{"id":101}]}}}}"""))
+        server.enqueue(graphQlBody("""{"data":{"Page":{"media":[{"id":101}]}}}"""))
+        assertEquals(listOf(101), client.discover(filters).items.map { it.id })
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `empty studio result never broadens to unfiltered catalogue`() = runBlocking {
+        val filters = com.anilili.data.model.DiscoverFilters(studioId = 56, studioName = "Example")
+        server.enqueue(graphQlBody("""{"data":{"Studio":{"media":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}"""))
+        assertTrue(client.discover(filters).items.isEmpty())
+        assertEquals(1, server.requestCount)
+    }
+
     private fun dayWindows(days: Int): List<LongRange> =
         (0 until days).map { it * DAY_SEC until (it + 1) * DAY_SEC }
 
