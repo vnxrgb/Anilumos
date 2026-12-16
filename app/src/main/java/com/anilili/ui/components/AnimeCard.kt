@@ -388,8 +388,8 @@ internal fun continueCardWidth(): androidx.compose.ui.unit.Dp {
     val device = LocalAppDeviceProfile.current
     return when {
         device.isTv -> 240.dp
+        device.isTablet -> if (device.isExpanded) 192.dp else 168.dp
         device.isExpanded -> 220.dp
-        device.isTablet -> 200.dp
         else -> 156.dp
     }
 }

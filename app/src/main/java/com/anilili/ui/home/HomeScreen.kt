@@ -1388,7 +1388,8 @@ private fun HeroBackdrop(media: Media, topInset: Dp, modifier: Modifier = Modifi
                     drawContent()
                     drawRect(brush = HERO_BANNER_FADE, blendMode = BlendMode.DstIn)
                 },
-            contentScale = ContentScale.Crop,
+            contentScale = if (device.isTablet) ContentScale.Fit else ContentScale.Crop,
+            alignment = if (device.isTablet) Alignment.TopCenter else Alignment.Center,
         )
     }
 }
@@ -1864,14 +1865,14 @@ private fun ContinueRail(
                 ) {
                     Box(
                         Modifier.fillMaxWidth()
-                            .aspectRatio(if (device.isTv) 16f / 9f else 1.4f)
+                            .aspectRatio(if (device.isTv || device.isTablet) 16f / 9f else 1.4f)
                             .glassCard(RoundedCornerShape(18.dp)),
                     ) {
                         // Each card frosts its own thumbnail under its corner buttons: a source
                         // this small is cheap to record, and the buttons never need the feed.
                         val thumbnail = if (homeGlass) remember { HazeState() } else null
                         Box(Modifier.fillMaxSize().then(if (thumbnail != null) Modifier.hazeSource(thumbnail) else Modifier)) {
-                            AsyncImage(model = entry.cover, contentDescription = "Resume ${entry.title}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            AsyncImage(model = entry.cover, contentDescription = "Resume ${entry.title}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = if (device.isTablet) Alignment.TopCenter else Alignment.Center)
                             Box(Modifier.fillMaxSize().background(Color.Black.copy(.16f)))
                         }
                         Box(

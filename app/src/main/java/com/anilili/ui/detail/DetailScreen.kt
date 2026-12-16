@@ -699,7 +699,8 @@ private fun DetailContent(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val actualDetailWidth = maxWidth.coerceAtMost(if (device.isTablet) 1240.dp else if (device.isTv) 1200.dp else maxWidth)
         if (!device.useLowCostTvEffects) {
             val coverTint = remember(info.id, info.coverImage.color) {
                 info.coverImage.color?.let { hex ->
@@ -988,7 +989,7 @@ private fun DetailContent(
                     val titlesOnly = relatedLayout == RelatedLayout.TITLES
                     val spacing = if (device.isTv) 16.dp else 9.dp
                     val pageWidth = (device.widthDp.dp / device.uiScale).coerceAtMost(if (device.isTablet) 1240.dp else if (device.isTv) 1200.dp else device.widthDp.dp)
-                    val columns = device.homePosterColumns(pageWidth - device.pagePadding * 2f, spacing)
+                    val columns = device.homePosterColumns((if (device.isTablet) actualDetailWidth else pageWidth) - device.pagePadding * 2f, spacing)
                     if (active != RelatedFilter.SUGGESTIONS) {
                         val shelf = active.group
                         val entries = if (shelf == null) watchOrder else shelves[shelf].orEmpty()
@@ -2636,11 +2637,11 @@ private fun LazyListScope.relatedPosterRows(
                 AnimeCard(
                     media = item,
                     onClick = { onAnimeClick(item.id) },
-                    modifier = Modifier.weight(1f),
+                    modifier = if (device.isTablet) Modifier.width(device.posterWidth) else Modifier.weight(1f),
                     current = item.id == currentId,
                 )
             }
-            repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+            if (!device.isTablet) repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -2842,13 +2843,14 @@ private fun AnimeSourceMaterial(info: Media) {
         }
     }
     if (sources.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val device = LocalAppDeviceProfile.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (device.isTablet) device.pagePadding else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Source material", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(sources, key = { it.id }) { source ->
                 Column(Modifier.width(LocalAppDeviceProfile.current.posterWidth).clickable { open(source.id) }) {
                     Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glassCard(RoundedCornerShape(18.dp))) {
-                        AsyncImage(model = source.coverImage.best, contentDescription = source.title.preferred, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        AsyncImage(model = source.coverImage.best ?: source.bannerImage, contentDescription = source.title.preferred, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         source.averageScore?.let { RatingBadge(it, Modifier.align(Alignment.TopEnd).padding(5.dp)) }
                     }
                     Text(source.title.preferred, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))

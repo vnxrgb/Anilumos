@@ -239,6 +239,7 @@ import com.anilili.ui.components.FloatingNavItem
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.anilili.ui.components.FloatingNavigationBar
+import com.anilili.ui.components.FloatingTabletNavigationRail
 import com.anilili.ui.components.LaunchSplashFadeMillis
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.LocalAppChromeReveal
@@ -1153,6 +1154,7 @@ private fun MiruroRoot(
             // A sign-in page drawn over the tab keeps the layout beneath it as it was and only
             // loses the capsule, its blur and the tab swipe — see [AppChromeTakeover].
             val showPhoneCapsule = hasPhoneBottomBar && !chromeTakeover.active
+            val showTabletCapsule = deviceProfile.isTablet && !deviceProfile.isTv && deviceProfile.useNavigationRail && showPhoneNavigation && !chromeTakeover.active
             // The capsule floats over the content rather than displacing it — lists reserve its
             // height once, via LocalAppChromeBottomInset, and keep it. Tab content also draws
             // behind the system navigation area for a fully edge-to-edge viewport; non-tab screens
@@ -1188,7 +1190,7 @@ private fun MiruroRoot(
                         TvHomeUpAction.TOP -> { tvHomeTopRequest.request(); true }
                     }
                 }) {
-                Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if (showPhoneCapsule && !deviceProfile.isTv && !inPictureInPicture && Build.VERSION.SDK_INT >= 31) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
+                Box((if ((showPhoneCapsule || showTabletCapsule) && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if ((showPhoneCapsule || showTabletCapsule) && !deviceProfile.isTv && !inPictureInPicture && Build.VERSION.SDK_INT >= 31) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
                     Row(
                         Modifier
                             .fillMaxSize()
@@ -1196,7 +1198,9 @@ private fun MiruroRoot(
                                 bottom = if (hasPhoneBottomBar || (!deviceProfile.isTv && deviceProfile.useNavigationRail && showPhoneNavigation)) 0.dp else innerPadding.calculateBottomPadding(),
                             ),
                     ) {
-                        if (!chromeTakeover.active && showPhoneNavigation &&
+                        if (showTabletCapsule) {
+                            Spacer(Modifier.width(80.dp))
+                        } else if (!chromeTakeover.active && showPhoneNavigation &&
                             (deviceProfile.useNavigationRail && !deviceProfile.isTv ||
                                 deviceProfile.isTv && cinema)) {
                             AppNavigationRail(
@@ -1254,6 +1258,15 @@ private fun MiruroRoot(
                         )
                     }
                 }
+                    if (showTabletCapsule) {
+                        FloatingTabletNavigationRail(
+                            items = railTabs.map { tab -> FloatingNavItem(tab.route, tab.navigationLabel(menuLanguage, cinema), tab.navigationIcon(cinema)) },
+                            selectedRoute = currentRoute,
+                            onSelect = { route -> chromeVisible = true; dockCollapsed = false; nav.navigateTab(route) },
+                            backdrop = navBackdrop,
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
+                    }
                     if (showTvTopNavigation) {
                         AppTvTopNavigation(
                             currentRoute = currentRoute,

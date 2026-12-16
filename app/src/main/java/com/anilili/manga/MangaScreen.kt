@@ -1026,7 +1026,7 @@ private fun MangaContinueCard(entry: MangaSaved, modifier: Modifier, onMenu: () 
     Column(modifier.focusHighlight(CaptionedCardShape)
         .dpadClickable(onClick = onClick, onLongClick = onMenu)
         .combinedClickable(onClickLabel = "Resume ${entry.title.title}", onLongClickLabel = "Manage Continue Reading", onClick = onClick, onLongClick = onMenu)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (device.isTv) 16f / 9f else 1.4f).glassCard(RoundedCornerShape(18.dp))) {
+        Box(Modifier.fillMaxWidth() .aspectRatio(if (device.isTv || device.isTablet) 16f / 9f else 1.4f).glassCard(RoundedCornerShape(18.dp))) {
             MangaArtwork(entry.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(.16f)))
             Box(Modifier.align(Alignment.Center).size(32.dp).clip(CircleShape)

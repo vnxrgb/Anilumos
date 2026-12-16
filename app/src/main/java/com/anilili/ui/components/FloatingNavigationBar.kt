@@ -4,6 +4,11 @@ import com.anilili.ui.tour.TourTarget
 import com.anilili.ui.tour.tourTarget
 
 import android.os.Build
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
@@ -207,6 +212,39 @@ fun FloatingNavigationBar(
                         val center = expandedCenter * (1f - progress) + compactCenter * progress
                         placeable.place((center - placeable.width / 2f).roundToInt(), 0,
                             zIndex = if (route in compactRoutes) 1f else 0f)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The tablet's vertical version of the phone capsule; never part of the recorded backdrop. */
+@Composable
+fun FloatingTabletNavigationRail(
+    items: List<FloatingNavItem>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: HazeState? = null,
+) {
+    BoxWithConstraints(
+        modifier = modifier.width(80.dp).fillMaxHeight()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 7.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val itemHeight = ((maxHeight - 12.dp) / items.size.coerceAtLeast(1)).coerceIn(44.dp, 58.dp)
+        val shape = RoundedCornerShape(32.dp)
+        Box(Modifier.fillMaxWidth().opticalGlass(shape, enabled = backdrop != null, navigation = true)) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                items.forEach { item ->
+                    Box(Modifier.fillMaxWidth().height(itemHeight), contentAlignment = Alignment.Center) {
+                        FloatingNavIcon(item, item.route == selectedRoute, 62.dp, itemHeight >= 52.dp,
+                            onClick = { onSelect(item.route) })
                     }
                 }
             }
