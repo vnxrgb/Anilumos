@@ -130,6 +130,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.anilili.ui.dialogs.MidnightWideModal
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.coerceAtMost
@@ -2355,9 +2356,13 @@ internal fun FranchiseWatchOrderDialog(
             }
         }
     }
-    val guideContent: @Composable () -> Unit = {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere().balancedReveal(info.id, travelDp = 8f).then(if (device.isTv) Modifier else Modifier.systemBarsPadding())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val guideContent: @Composable (Boolean) -> Unit = { floating ->
+        val contentPad = if (floating) 4.dp else pad
+        Column(Modifier.fillMaxSize().then(
+            if (floating) Modifier else Modifier.background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere()
+                .balancedReveal(info.id, travelDp = 8f).then(if (device.isTv) Modifier else Modifier.systemBarsPadding())
+        )) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (floating) 0.dp else 12.dp, vertical = if (floating) 0.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
@@ -2368,10 +2373,10 @@ internal fun FranchiseWatchOrderDialog(
             }
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                val split = !inlineDemo && device.isTablet && maxWidth >= 760.dp && maxWidth > maxHeight
+                val split = !inlineDemo && device.isTablet && maxWidth >= 700.dp && maxWidth > maxHeight
                 if (split) {
                     Row(
-                        Modifier.widthIn(max = 1240.dp).fillMaxSize().padding(horizontal = pad, vertical = 4.dp),
+                        Modifier.widthIn(max = 1240.dp).fillMaxSize().padding(horizontal = contentPad, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         Column(Modifier.weight(.39f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
@@ -2397,7 +2402,7 @@ internal fun FranchiseWatchOrderDialog(
                 } else {
                     LazyColumn(Modifier.then(if (device.isTablet) Modifier.widthIn(max = 900.dp) else Modifier).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                         item(key = "franchise-hero") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp).clip(RoundedCornerShape(24.dp))) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = contentPad, vertical = 8.dp).clip(RoundedCornerShape(24.dp))) {
                         AsyncImage(model = info.bannerImage ?: info.coverImage.best, contentDescription = null,
                             modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f)))))
@@ -2411,20 +2416,30 @@ internal fun FranchiseWatchOrderDialog(
                         }
                         item(key = "franchise-summary") {
                             Column {
-                                progressPanel(pad)
-                                Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
+                                progressPanel(contentPad)
+                                Column(Modifier.fillMaxWidth().padding(horizontal = contentPad, vertical = 8.dp)) {
                                     orderPanel(false)
                                     modePanel()
                                 }
                             }
                         }
-                        watchRows(pad)
+                        watchRows(contentPad)
                     }
                 }
             }
         }
     }
-    if (inlineDemo) guideContent() else Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !device.isTv)) { guideContent() }
+    if (inlineDemo) {
+        guideContent(false)
+    } else if (device.isTablet && !device.isTv) {
+        MidnightWideModal(onDismiss = onDismiss, modifier = Modifier.fillMaxHeight(.94f)) {
+            guideContent(true)
+        }
+    } else {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !device.isTv)) {
+            guideContent(false)
+        }
+    }
     if (showOrders && !inlineDemo) {
         Dialog(onDismissRequest = { showOrders = false }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).appCanvas()

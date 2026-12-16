@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -389,6 +390,22 @@ fun MidnightModal(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
+) = MidnightModalFrame(onDismiss, modifier, 620.dp, content)
+
+/** A larger centered window for tablet workflows with their own bounded scroll panes. */
+@Composable
+internal fun MidnightWideModal(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) = MidnightModalFrame(onDismiss, modifier, 1120.dp, content)
+
+@Composable
+private fun MidnightModalFrame(
+    onDismiss: () -> Unit,
+    modifier: Modifier,
+    tabletMaxWidth: Dp,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val device = LocalAppDeviceProfile.current
     Dialog(
@@ -412,7 +429,7 @@ fun MidnightModal(
             val width = if (device.isTv) {
                 (maxWidth * 0.46f).coerceIn(320.dp, 560.dp)
             } else if (device.isTablet) {
-                maxWidth.coerceAtMost(620.dp)
+                maxWidth.coerceAtMost(tabletMaxWidth)
             } else {
                 maxWidth
             }
