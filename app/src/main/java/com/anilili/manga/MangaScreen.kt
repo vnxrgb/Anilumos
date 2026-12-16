@@ -451,6 +451,33 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         }
         return
     }
+    // All catalogue entry points converge here. A saved provider link can contain only an ID,
+    // name and cover; never render it as the final details page. Resume via the original provider
+    // remains unchanged, including its exact chapter ID and saved page.
+    val catalogueSelection = selected?.takeIf { it.sourceId == MangaDiscoverySource.ID && !it.catalogueDetailsLoaded }
+    var catalogueRetry by remember(selected?.identity()) { mutableIntStateOf(0) }
+    var catalogueFailed by remember(selected?.identity()) { mutableStateOf(false) }
+    LaunchedEffect(catalogueSelection?.identity(), catalogueRetry) {
+        val candidate = catalogueSelection ?: return@LaunchedEffect
+        catalogueFailed = false
+        val catalogue = provider as? MangaDiscoverySource ?: return@LaunchedEffect
+        resultOf { catalogue.completeDetails(candidate) }
+            .onSuccess { complete ->
+                if (selected?.identity() == candidate.identity()) selected = complete
+            }
+            .onFailure { if (selected?.identity() == candidate.identity()) catalogueFailed = true }
+    }
+    if (catalogueSelection != null) {
+        SideEffect { onHeroUnderBarsChanged(false) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (catalogueFailed) MangaError("Could not load full manga details") { catalogueRetry++ }
+                else LoadingBox()
+                TextButton(onClick = back) { Text("Back") }
+            }
+        }
+        return
+    }
     val title = selected
     val activeChapter = chapter
     SideEffect { if (title?.sourceId == MangaDiscoverySource.ID) restoreCatalogueId = title.id.toIntOrNull() }

@@ -292,6 +292,7 @@ class AniListClient(
                   id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
                   genres status chapters averageScore popularity startDate { year month day } siteUrl
+                  externalLinks { site url type }
                 }
               }
             }

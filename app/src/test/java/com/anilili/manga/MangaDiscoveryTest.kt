@@ -86,4 +86,26 @@ class MangaDiscoveryTest {
         assertNull(officialCatalogueLink("https://user@www.viz.com/read","Bad"))
         assertEquals("Heading", cleanMangaDescription("**Heading**"))
     }
+
+    @Test fun savedCatalogueReferenceLoadsExactFullDetails() = kotlinx.coroutines.runBlocking {
+        val stub = MangaTitle(MangaDiscoverySource.ID, "42", "Example", "", null)
+        val full = stub.copy(description = "Synopsis", kind = MangaKind.MANGA, genres = listOf("Action"),
+            year = 1987, status = "FINISHED", knownChapterCount = 407, averageScore = 78,
+            popularity = 15711, publicationDate = "1987-08-19", alternativeTitles = listOf("Alternate"))
+        val result = resolveCatalogueDetails(stub) { id -> assertEquals(42, id); full }
+        assertEquals(full.copy(catalogueDetailsLoaded = true), result)
+        assertEquals(result, resolveCatalogueDetails(result) { error("Already complete") })
+    }
+
+    @Test fun unavailableOrMismatchedCatalogueReferenceCannotBecomeComplete() = kotlinx.coroutines.runBlocking {
+        val stub = MangaTitle(MangaDiscoverySource.ID, "42", "Example", "", null)
+        assertTrue(runCatching { resolveCatalogueDetails(stub) { null } }.isFailure)
+        assertTrue(runCatching { resolveCatalogueDetails(stub) { stub.copy(id = "43") } }.isFailure)
+        assertTrue(runCatching { resolveCatalogueDetails(stub) { stub.copy(sourceId = "engine:example") } }.isFailure)
+    }
+
+    @Test fun providerResumeRetainsOriginalIdentityAndDoesNotFetchCatalogue() = kotlinx.coroutines.runBlocking {
+        val provider = MangaTitle("engine:example", "provider-title", "Example", "", null)
+        assertEquals(provider, resolveCatalogueDetails(provider) { error("Provider resume must not load catalogue") })
+    }
 }

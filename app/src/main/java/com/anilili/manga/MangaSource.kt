@@ -66,6 +66,8 @@ data class MangaTitle(
     val bannerUrl: String? = null,
     val publicationDate: String? = null,
     val malId: Int? = null,
+    // Transient marker: true only for a full catalogue response, not persisted reading stubs.
+    val catalogueDetailsLoaded: Boolean = false,
 )
 
 data class MangaOfficialLink(val label: String, val url: String)
