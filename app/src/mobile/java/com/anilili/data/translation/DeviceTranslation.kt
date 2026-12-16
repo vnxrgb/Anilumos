@@ -11,7 +11,7 @@ import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
-import com.google.mlkit.nl.translate.TranslationRemoteModel
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -77,7 +77,7 @@ internal object DeviceTranslation {
                 val manager = RemoteModelManager.getInstance()
                 var missing = false
                 for (language in listOf(source, target).distinct().filter { it != TranslateLanguage.ENGLISH }) {
-                    if (!manager.isModelDownloaded(TranslationRemoteModel.Builder(language).build()).finish()) missing = true
+                    if (!manager.isModelDownloaded(TranslateRemoteModel.Builder(language).build()).finish()) missing = true
                 }
                 if (missing && !allowMobileData) {
                     val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

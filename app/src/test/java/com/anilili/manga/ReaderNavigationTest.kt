@@ -4,6 +4,30 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReaderNavigationTest {
+    @Test fun bookModeUsesRealHingeAndAdaptsToNarrowWindows() {
+        val panes = readerBookPanes(1000f, 430f, 470f, 10f, 8f)
+        assertEquals(true, panes.hingeAware)
+        assertEquals(40f, panes.gapPx, .001f)
+        assertEquals(420f / 980f, panes.leftWeight, .001f)
+        assertEquals(520f / 980f, panes.rightWeight, .001f)
+        assertEquals(false, readerBookPanes(1000f, 10f, 20f, 0f, 8f).hingeAware)
+        assertEquals(false, readerBookIsSpread(390f, 800f, false))
+        assertEquals(true, readerBookIsSpread(700f, 400f, false))
+        assertEquals(true, readerBookIsSpread(550f, 700f, true))
+    }
+
+    @Test fun curlGeometryKeepsContinuityAcrossPagerMidpointAndCancellation() {
+        assertEquals(.49f, readerCurlTravel(3, .49f, 3), .001f)
+        assertEquals(.51f, readerCurlTravel(4, -.49f, 3), .001f)
+        assertEquals(-.51f, readerCurlTravel(2, .49f, 3), .001f)
+        assertEquals(0f, readerCurlTravel(3, 0f, 3), .001f)
+        assertEquals(1f, readerCurlGeometry(0f, false).edge, .001f)
+        assertEquals(0f, readerCurlGeometry(1f, false).edge, .001f)
+        assertEquals(0f, readerCurlGeometry(0f, false).band, .001f)
+        assertEquals(0f, readerCurlGeometry(1f, false).band, .001f)
+        assertEquals(true, readerCurlGeometry(.5f, true).band < readerCurlGeometry(.5f, false).band)
+    }
+
     @Test fun unzoomedSwipesBelongToPagerAndWebtoonList() {
         assertEquals(false, readerOwnsTransform(1, 1f))
         assertEquals(true, readerOwnsTransform(2, 1f))
