@@ -8,7 +8,7 @@ import androidx.compose.ui.geometry.Size
 import java.lang.ref.WeakReference
 
 /** The visible image rect, not the viewport, with deliberate scaling and crop preserved. */
-internal fun readerArtworkRect(source: Size, viewport: Size, scale: ReaderScale, horizontal: Float = .5f): Rect {
+internal fun readerArtworkUnclipped(source: Size, viewport: Size, scale: ReaderScale, horizontal: Float = .5f): Rect {
     if (source.width <= 0f || source.height <= 0f || viewport.width <= 0f || viewport.height <= 0f) return Rect.Zero
     val sx = viewport.width / source.width
     val sy = viewport.height / source.height
@@ -23,7 +23,13 @@ internal fun readerArtworkRect(source: Size, viewport: Size, scale: ReaderScale,
     val h = if (scale == ReaderScale.STRETCH) viewport.height else source.height * factor
     val x = (viewport.width - w) * horizontal.coerceIn(0f, 1f)
     val y = (viewport.height - h) / 2f
-    return Rect(x.coerceAtLeast(0f), y.coerceAtLeast(0f), (x + w).coerceAtMost(viewport.width), (y + h).coerceAtMost(viewport.height))
+    return Rect(x, y, x + w, y + h)
+}
+
+internal fun readerArtworkRect(source: Size, viewport: Size, scale: ReaderScale, horizontal: Float = .5f): Rect {
+    val raw = readerArtworkUnclipped(source, viewport, scale, horizontal)
+    return Rect(raw.left.coerceAtLeast(0f), raw.top.coerceAtLeast(0f),
+        raw.right.coerceAtMost(viewport.width), raw.bottom.coerceAtMost(viewport.height))
 }
 
 internal class ReaderArtworkRegistry {

@@ -50,15 +50,21 @@ internal fun Modifier.drawCurl(
         return@drawWithCache drawOnlyContent()
     }
 
-    // Find the intersection of the curl line ([posA, posB]) and top and bottom sides, so that we may clip and mirror
-    // content correctly
+    // Map the viewport gesture to the true artwork edges, rather than letterbox edges.
+    val artwork = artworkBounds?.invoke(size)?.takeIf { it.width > 0f && it.height > 0f }
+    fun onPaper(point: Offset): Offset = if (artwork == null) point else Offset(
+        artwork.left + point.x / size.width.coerceAtLeast(1f) * artwork.width,
+        artwork.top + point.y / size.height.coerceAtLeast(1f) * artwork.height
+    )
+    val edgeA = onPaper(posA)
+    val edgeB = onPaper(posB)
     val topIntersection = lineLineIntersection(
         Offset(0f, 0f), Offset(size.width, 0f),
-        posA, posB
+        edgeA, edgeB
     )
     val bottomIntersection = lineLineIntersection(
         Offset(0f, size.height), Offset(size.width, size.height),
-        posA, posB
+        edgeA, edgeB
     )
 
     // Should not really happen, but in case there is not intersection (curl line is horizontal), just draw the full
@@ -74,7 +80,7 @@ internal fun Modifier.drawCurl(
     // That is the easy part, prepare a lambda to draw the content clipped by the curl line
     val drawClippedContent = prepareClippedContent(topCurlOffset, bottomCurlOffset)
     // That is the tricky part, prepare a lambda to draw the back-page with the shadow
-    val drawCurl = prepareCurl(config, topCurlOffset, bottomCurlOffset, artworkBounds?.invoke(size))
+    val drawCurl = prepareCurl(config, topCurlOffset, bottomCurlOffset, artwork)
 
     onDrawWithContent {
         drawClippedContent()

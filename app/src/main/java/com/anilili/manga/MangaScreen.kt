@@ -1663,6 +1663,14 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                                 state = bookState, rtl = rtl, modifier = Modifier.fillMaxSize().then(pageModifier),
                                 gap = spacing, leftWeight = leftWeight, rightWeight = rightWeight,
                                 background = pageBackground, canTurn = !zoomGate.zoomed,
+                                scale = options.scale,
+                                filter = if (options.grayscale || options.invert || options.warm != 0f) options.matrix().values else null,
+                                bitmapFor = { group, left ->
+                                    val raw = groups.getOrNull(group - leading).orEmpty()
+                                    val pageIndex = readerBookPage(raw, left, rtl, options.reverseSpread,
+                                        cover = options.shift && group == leading)
+                                    pageIndex?.let(pages::getOrNull)?.let(artwork::bitmap)
+                                },
                                 onEmptyTap = { controls = !controls },
                             ) { groupIndex, left ->
                                 val raw = groups.getOrNull(groupIndex - leading)

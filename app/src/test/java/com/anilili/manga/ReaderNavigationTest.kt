@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReaderNavigationTest {
+    @Test fun bookBendStartsAndEndsFlatAndVariesAcrossSheet() {
+        assertEquals(0f, readerBookBendAngle(0f, 0f, 0f), .001f)
+        assertEquals(0f, readerBookBendAngle(0f, 1f, 1f), .001f)
+        assertEquals(kotlin.math.PI.toFloat(), readerBookBendAngle(1f, 0f, 0f), .001f)
+        assertEquals(kotlin.math.PI.toFloat(), readerBookBendAngle(1f, 1f, 1f), .001f)
+        assertEquals(true, readerBookBendAngle(.5f, 0f, .5f) < readerBookBendAngle(.5f, 1f, .5f))
+    }
+
     @Test fun artworkGeometryExcludesLetterboxingAndHonorsScale() {
         val source = androidx.compose.ui.geometry.Size(600f, 900f)
         val viewport = androidx.compose.ui.geometry.Size(1200f, 900f)

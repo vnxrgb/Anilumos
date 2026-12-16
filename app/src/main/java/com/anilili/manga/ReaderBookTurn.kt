@@ -9,6 +9,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import android.graphics.Bitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -43,14 +47,17 @@ internal class ReaderBookTurnState(initial: Int, private val count: Int) {
         private set
     var progress by mutableFloatStateOf(0f)
         private set
+    var grabY by mutableFloatStateOf(.5f)
+        private set
     var settling by mutableStateOf(false)
         private set
     val moving: Boolean get() = direction != 0
     val target: Int get() = (current + direction).coerceIn(0, (count - 1).coerceAtLeast(0))
 
-    fun begin(step: Int): Boolean {
+    fun begin(step: Int, touchY: Float = .5f): Boolean {
         if (moving || settling || step !in listOf(-1, 1) || current + step !in 0 until count) return false
         direction = step
+        grabY = touchY.coerceIn(0f, 1f)
         progress = 0f
         return true
     }
@@ -98,6 +105,9 @@ internal fun ReaderBookTurn(
     rightWeight: Float,
     background: Color,
     canTurn: Boolean = true,
+    scale: ReaderScale,
+    filter: FloatArray?,
+    bitmapFor: (group: Int, left: Boolean) -> Bitmap?,
     onEmptyTap: () -> Unit,
     page: @Composable (group: Int, left: Boolean) -> Unit,
 ) {
@@ -122,7 +132,7 @@ internal fun ReaderBookTurn(
                         val movingLeft = readerBookMovesLeft(step, rtl)
                         // Grab the outer half of the appropriate physical sheet.
                         val correctHalf = if (movingLeft) first.position.x <= size.width / 2f else first.position.x >= size.width / 2f
-                        if (!correctHalf || !state.begin(step)) break
+                        if (!correctHalf || !state.begin(step, first.position.y / size.height.coerceAtLeast(1))) break
                         captured = true
                         initial = dx
                     }
@@ -153,6 +163,25 @@ internal fun ReaderBookTurn(
         val fromLeft = readerBookMovesLeft(state.direction, rtl)
         val target = state.target
         val p = state.progress
+        val density = LocalDensity.current
+        val leftPx = with(density) { leftWidth.toPx() }
+        val rightPx = with(density) { rightWidth.toPx() }
+        val gapPx = with(density) { gap.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        // Freeze both textures at the start of a turn. No per-frame bitmap copying.
+        val textures = remember(moving, state.current, target, fromLeft, leftPx, rightPx, gapPx, heightPx, scale) {
+            if (!moving) null else {
+                val front = bitmapFor(state.current, fromLeft)?.let {
+                    prepareReaderBookTexture(it, if (fromLeft) leftPx else rightPx, heightPx,
+                        if (fromLeft) 0f else leftPx + gapPx, fromLeft, scale)
+                }
+                val back = bitmapFor(target, !fromLeft)?.let {
+                    prepareReaderBookTexture(it, if (fromLeft) rightPx else leftPx, heightPx,
+                        if (fromLeft) leftPx + gapPx else 0f, !fromLeft, scale)
+                }
+                if (front != null && back != null) ReaderBookTextures(front, back) else null
+            }
+        }
         // Every physical face has one stable identity. Compose both faces throughout
         // the turn; only their visibility/transform changes at the spine.
         val faces = if (moving) listOf(state.current, target).distinct().sorted() else listOf(state.current)
@@ -173,19 +202,26 @@ internal fun ReaderBookTurn(
                         transformOrigin = TransformOrigin(if (left) 1f + halfGap else -halfGap, .5f)
                         rotationY = angle
                         cameraDistance = (size.width * 6f).coerceAtLeast(1f)
-                        alpha = if (visible) 1f else 0f
+                        alpha = if (visible && !(rotating && textures != null)) 1f else 0f
                         clip = false
                     }
-                    .background(background)
-                    .then(if (rotating) Modifier.drawWithContent {
+                    // Page margins stay transparent: only the image should turn.
+                    .then(if (rotating && textures == null) Modifier.drawWithContent {
                         drawContent()
                         val strength = (.20f * sin(p * Math.PI).toFloat()).coerceIn(0f, .20f)
                         val shades = listOf(Color.Black.copy(alpha = strength), Color.Transparent)
-                        drawRect(Brush.horizontalGradient(if (left) shades.reversed() else shades))
+                        val bitmap = bitmapFor(group, left)
+                        if (bitmap != null) {
+                            val rect = readerArtworkRect(Size(bitmap.width.toFloat(), bitmap.height.toFloat()), size, scale, if (left) 1f else 0f)
+                            clipRect(rect.left, rect.top, rect.right, rect.bottom) {
+                                drawRect(Brush.horizontalGradient(if (left) shades.reversed() else shades))
+                            }
+                        }
                     } else Modifier)
                     .then(if (!moving && group == state.current) Modifier.pointerInput(Unit) { detectTapGestures { emptyTap() } } else Modifier),
                 contentAlignment = Alignment.Center,
             ) { page(group, left) }
         }
+        if (textures != null) ReaderBookMesh(textures, fromLeft, p, state.grabY, filter, Modifier.matchParentSize().zIndex(3f))
     }
 }
