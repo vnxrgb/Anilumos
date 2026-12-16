@@ -9,6 +9,8 @@ import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -34,6 +36,7 @@ internal fun Modifier.drawCurl(
     config: PageCurlConfig,
     posA: Offset,
     posB: Offset,
+    artworkBounds: ((Size) -> Rect?)? = null,
 ): Modifier = drawWithCache {
     // Fast-check if curl is in left most position (gesture is fully completed)
     // In such case do not bother and draw nothing
@@ -71,7 +74,7 @@ internal fun Modifier.drawCurl(
     // That is the easy part, prepare a lambda to draw the content clipped by the curl line
     val drawClippedContent = prepareClippedContent(topCurlOffset, bottomCurlOffset)
     // That is the tricky part, prepare a lambda to draw the back-page with the shadow
-    val drawCurl = prepareCurl(config, topCurlOffset, bottomCurlOffset)
+    val drawCurl = prepareCurl(config, topCurlOffset, bottomCurlOffset, artworkBounds?.invoke(size))
 
     onDrawWithContent {
         drawClippedContent()
@@ -118,6 +121,7 @@ private fun CacheDrawScope.prepareCurl(
     config: PageCurlConfig,
     topCurlOffset: Offset,
     bottomCurlOffset: Offset,
+    artwork: Rect?,
 ): ContentDrawScope.() -> Unit {
     // Build a quadrilateral of the part of the page which should be mirrored as the back-page
     // In all cases polygon should have 4 points, even when back-page is only a small "corner" (with 3 points) due to
@@ -155,13 +159,16 @@ private fun CacheDrawScope.prepareCurl(
         }.toList()
     )
 
+    val paper = if (artwork == null) polygon else Polygon(clipPaperPolygon(polygon.vertices, artwork))
+    if (paper.vertices.size < 3) return { }
+
     // Calculate the angle in radians between X axis and the curl line, this is used to rotate mirrored content to the
     // right position of the curled back-page
     val lineVector = topCurlOffset - bottomCurlOffset
     val angle = Math.PI.toFloat() - atan2(lineVector.y, lineVector.x) * 2
 
     // Prepare a lambda to draw the shadow of the back-page
-    val drawShadow = prepareShadow(config, polygon, angle)
+    val drawShadow = prepareShadow(config, paper, angle)
 
     return result@{
         withTransform({
@@ -174,7 +181,7 @@ private fun CacheDrawScope.prepareCurl(
             this@result.drawShadow()
 
             // And finally draw the back-page with an overlay with alpha
-            clipPath(polygon.toPath()) {
+            clipPath(paper.toPath()) {
                 this@result.drawContent()
 
                 val overlayAlpha = 1f - config.backPageContentAlpha
@@ -266,4 +273,33 @@ private fun CacheDrawScope.prepareShadowImage(
             it.nativeCanvas.drawBitmap(bitmap, -2 * radius, -2 * radius, null)
         }
     }
+}
+
+/** Clip the moving paper and its shadow to the visible artwork, not its letterbox. */
+private fun clipPaperPolygon(points: List<Offset>, rect: Rect): List<Offset> {
+    var result = points
+    for (edge in 0..3) {
+        if (result.isEmpty()) break
+        val input = result
+        val out = mutableListOf<Offset>()
+        fun distance(p: Offset): Float = when (edge) {
+            0 -> p.x - rect.left
+            1 -> rect.right - p.x
+            2 -> p.y - rect.top
+            else -> rect.bottom - p.y
+        }
+        var prior = input.last()
+        for (point in input) {
+            val a = distance(prior)
+            val b = distance(point)
+            if ((a >= 0f) != (b >= 0f)) {
+                val t = a / (a - b)
+                out.add(prior + (point - prior) * t)
+            }
+            if (b >= 0f) out.add(point)
+            prior = point
+        }
+        result = out
+    }
+    return result.distinct()
 }

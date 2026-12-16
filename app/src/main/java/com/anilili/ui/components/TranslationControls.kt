@@ -1,6 +1,13 @@
 package com.anilili.ui.components
 
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import com.anilili.ui.theme.LocalAppColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -34,14 +41,7 @@ internal fun TranslationLanguageChoice(label: String, selected: String, language
     enabled: Boolean, onChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelMedium)
-                Text(translationLanguageName(selected), style = MaterialTheme.typography.bodyLarge)
-            }
-            Text("▾")
-        }
+        TranslationChoiceRow(label, translationLanguageName(selected), enabled) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 300.dp)) {
             languages.forEach { language ->
                 DropdownMenuItem(text = { Text(translationLanguageName(language)) }, onClick = { expanded = false; onChange(language) })
@@ -51,19 +51,51 @@ internal fun TranslationLanguageChoice(label: String, selected: String, language
 }
 
 @Composable
+private fun TranslationChoiceRow(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(.5.dp, colors.outlineVariant)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+            }
+            Icon(Icons.Default.ArrowDropDown, "Choose $label", tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun <T> TranslationTrackChoice(label: String, selected: T?, choices: List<T>, name: (T) -> String, enabled: Boolean, onChange: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        TranslationChoiceRow(label, selected?.let(name) ?: "No supported subtitles", enabled && choices.isNotEmpty()) { expanded = true }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 300.dp)) {
+            choices.forEach { track -> DropdownMenuItem(text = { Text(name(track)) }, onClick = { expanded = false; onChange(track) },
+                trailingIcon = { if (selected == track) Icon(Icons.Default.Check, "Selected") }) }
+        }
+    }
+}
+
+@Composable
 internal fun TranslationDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit,
     confirm: @Composable () -> Unit, dismiss: (@Composable () -> Unit)? = null) {
-    val colors = MaterialTheme.colorScheme
+    val colors = LocalAppColors.current.scheme
+    MaterialTheme(colorScheme = colors) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxWidth(.94f).fillMaxHeight(.96f), contentAlignment = Alignment.Center) {
-            Surface(Modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = maxHeight),
+            Surface(Modifier.widthIn(max = 840.dp).fillMaxWidth().heightIn(max = maxHeight),
                 shape = RoundedCornerShape(24.dp), color = colors.surface, contentColor = colors.onSurface) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-                    HorizontalDivider()
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                        IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Close $title") }
+                    }
+                    HorizontalDivider(color = colors.outlineVariant)
                     Box(Modifier.weight(1f, fill = false).fillMaxWidth()) { content() }
                     HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                         dismiss?.invoke()
                         confirm()
                     }
@@ -71,12 +103,13 @@ internal fun TranslationDialog(title: String, onDismiss: () -> Unit, content: @C
             }
         }
     }
+    }
 }
 
 @Composable
 internal fun TranslationMobileData(allowed: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Checkbox(checked = allowed, onCheckedChange = onChange, enabled = enabled, colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.onSurface, checkmarkColor = MaterialTheme.colorScheme.surface, uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant))
-        Text("Allow language model downloads over mobile data", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Checkbox(checked = allowed, onCheckedChange = onChange, enabled = enabled, colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary, checkmarkColor = MaterialTheme.colorScheme.onPrimary, uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant))
+        Text("Download language models over mobile data", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
     }
 }

@@ -54,11 +54,21 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
     TranslationDialog(title = "Translate page", onDismiss = onDismiss,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Translate this page on your device without changing the original artwork.", color = MaterialTheme.colorScheme.onSurface)
-                TranslationLanguageChoice("Page language", from, sourceLanguages, !busy) { from = it; results = emptyList(); notice = null; failed = false; prefs.edit().putString("manga_source", it).apply() }
-                TranslationLanguageChoice("Translate to", to, translationLanguages, !busy) { to = it; results = emptyList(); notice = null; failed = false; prefs.edit().putString("manga_target", it).apply() }
+                Text("On-device translation. Original artwork is preserved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val original: @Composable () -> Unit = {
+                        TranslationLanguageChoice("Page language", from, sourceLanguages, !busy) { from = it; results = emptyList(); notice = null; failed = false; prefs.edit().putString("manga_source", it).apply() }
+                    }
+                    val destination: @Composable () -> Unit = {
+                        TranslationLanguageChoice("Translate to", to, translationLanguages, !busy) { to = it; results = emptyList(); notice = null; failed = false; prefs.edit().putString("manga_target", it).apply() }
+                    }
+                    if (maxWidth >= 440.dp) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { original() }
+                        Box(Modifier.weight(1f)) { destination() }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { original(); destination() }
+                }
                 TranslationMobileData(mobileData, !busy) { mobileData = it; prefs.edit().putBoolean("mobile_data", it).apply() }
-                Button(colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface), enabled = !busy, onClick = {
+                Button(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
                     busy = true; notice = null; results = emptyList(); failed = false; progress = 0 to 0; stage = "Loading page image"
                     job = scope.launch {
                         var owned: Bitmap? = null
@@ -91,7 +101,7 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
                             owned?.recycle(); busy = false
                         }
                     }
-                }) { Text(if (failed) "Retry translation" else "Translate with Google", color = MaterialTheme.colorScheme.surface) }
+                }) { Text(if (failed) "Retry translation" else "Translate with Google") }
                 if (busy) {
                     if (progress.second > 0) LinearProgressIndicator(progress = { progress.first.toFloat() / progress.second }, modifier = Modifier.fillMaxWidth())
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -102,10 +112,10 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
                 val preview = image
                 if (preview != null && results.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show translated overlay", Modifier.weight(1f))
+                        Text("Show translated overlay", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Switch(showOverlay, onCheckedChange = { showOverlay = it })
                     }
-                    BoxWithConstraints(Modifier.fillMaxWidth().height(380.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 480.dp).height(420.dp)) {
                         val ratio = preview.width.toFloat() / preview.height.coerceAtLeast(1)
                         val width = minOf(maxWidth, maxHeight * ratio)
                         val height = width / ratio

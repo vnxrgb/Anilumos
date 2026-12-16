@@ -18,6 +18,7 @@ import com.anilili.ui.components.TranslationAttribution
 import com.anilili.ui.components.TranslationLanguageChoice
 import com.anilili.ui.components.TranslationDialog
 import com.anilili.ui.components.TranslationMobileData
+import com.anilili.ui.components.TranslationTrackChoice
 import java.io.File
 import kotlinx.coroutines.*
 
@@ -51,17 +52,22 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
     TranslationDialog(title = "Translate subtitles", onDismiss = onClose,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Choose a subtitle track and language. Translation stays on this device; original subtitles remain available.", color = MaterialTheme.colorScheme.onSurface)
-                choices.forEach { track ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RadioButton(selected == track, onClick = { reset(); selected = track }, enabled = !busy)
-                        TextButton(onClick = { reset(); selected = track }, enabled = !busy) { Text(track.label, color = MaterialTheme.colorScheme.onSurface) }
+                Text("On-device translation. Original subtitles remain available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TranslationTrackChoice("Subtitle track", selected, choices, { it.label }, !busy) { reset(); selected = it }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val original: @Composable () -> Unit = {
+                        TranslationLanguageChoice("Original language", from, sourceLanguages, !busy) { reset(); from = it; prefs.edit().putString("subtitle_source", it).apply() }
                     }
+                    val destination: @Composable () -> Unit = {
+                        TranslationLanguageChoice("Translate to", target, translationLanguages, !busy) { reset(); target = it; prefs.edit().putString("subtitle_target", it).apply() }
+                    }
+                    if (maxWidth >= 440.dp) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { original() }
+                        Box(Modifier.weight(1f)) { destination() }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { original(); destination() }
                 }
-                TranslationLanguageChoice("Original language", from, sourceLanguages, !busy) { reset(); from = it; prefs.edit().putString("subtitle_source", it).apply() }
-                TranslationLanguageChoice("Translate to", target, translationLanguages, !busy) { reset(); target = it; prefs.edit().putString("subtitle_target", it).apply() }
                 TranslationMobileData(mobileData, !busy) { mobileData = it; prefs.edit().putBoolean("mobile_data", it).apply() }
-                Button(colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface), enabled = !busy && selected != null && from != target, onClick = {
+                Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && selected != null && from != target, onClick = {
                     val track = selected ?: return@Button
                     reset(); busy = true; progress = 0 to 0; stage = "Loading subtitle track"
                     job = scope.launch {
@@ -91,7 +97,7 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
                             busy = false
                         }
                     }
-                }) { Text(if (failed) "Retry translation" else "Translate with Google", color = MaterialTheme.colorScheme.surface) }
+                }) { Text(if (failed) "Retry translation" else "Translate with Google") }
                 if (busy) {
                     if (progress.second > 0) LinearProgressIndicator(progress = { progress.first.toFloat() / progress.second }, modifier = Modifier.fillMaxWidth())
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -106,12 +112,12 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
             }
         },
         confirm = {
-            TextButton(enabled = !busy && pending != null, onClick = {
-                val file = pending ?: return@TextButton
-                if (profile != Profiles.activeId.value || selected !in currentChoices) return@TextButton
+            Button(enabled = !busy && pending != null, onClick = {
+                val file = pending ?: return@Button
+                if (profile != Profiles.activeId.value || selected !in currentChoices) return@Button
                 pending = null
                 onAttach(AttachedSubtitle(SubtitleItem(Uri.fromFile(file).toString(), "Google Translate · " + translationLanguageName(target), target, MimeTypes.APPLICATION_SUBRIP)))
                 onClose()
-            }) { Text("Use translated captions", color = if (!busy && pending != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)) }
+            }) { Text("Use translated captions", style = MaterialTheme.typography.labelLarge) }
         }, dismiss = { TextButton(onClick = onClose) { Text("Close", color = MaterialTheme.colorScheme.onSurface) } })
 }

@@ -12,6 +12,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import eu.wewox.pagecurl.ExperimentalPageCurlApi
 import eu.wewox.pagecurl.config.PageCurlConfig
 import eu.wewox.pagecurl.config.rememberPageCurlConfig
@@ -33,6 +35,7 @@ public fun PageCurl(
     state: PageCurlState = rememberPageCurlState(),
     config: PageCurlConfig = rememberPageCurlConfig(),
     gestureEnabled: Boolean = true,
+    artworkBounds: ((Int, Size) -> Rect?)? = null,
     content: @Composable (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -85,8 +88,8 @@ public fun PageCurl(
                 if (index !in 0 until state.max) continue
                 key(index) {
                     val effect = when (index) {
-                        updatedCurrent -> internalState.forward.value.let { Modifier.drawCurl(updatedConfig, it.top, it.bottom) }
-                        updatedCurrent - 1 -> internalState.backward.value.let { Modifier.drawCurl(updatedConfig, it.top, it.bottom) }
+                        updatedCurrent -> internalState.forward.value.let { Modifier.drawCurl(updatedConfig, it.top, it.bottom, artworkBounds?.let { bounds -> { size -> bounds(index, size) } }) }
+                        updatedCurrent - 1 -> internalState.backward.value.let { Modifier.drawCurl(updatedConfig, it.top, it.bottom, artworkBounds?.let { bounds -> { size -> bounds(index, size) } }) }
                         else -> Modifier
                     }
                     Box(effect) { content(index) }

@@ -4,6 +4,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReaderNavigationTest {
+    @Test fun artworkGeometryExcludesLetterboxingAndHonorsScale() {
+        val source = androidx.compose.ui.geometry.Size(600f, 900f)
+        val viewport = androidx.compose.ui.geometry.Size(1200f, 900f)
+        val fit = readerArtworkRect(source, viewport, ReaderScale.FIT)
+        assertEquals(300f, fit.left, .001f)
+        assertEquals(900f, fit.right, .001f)
+        assertEquals(0f, fit.top, .001f)
+        assertEquals(900f, fit.bottom, .001f)
+        assertEquals(600f, readerArtworkRect(source, viewport, ReaderScale.FIT, 0f).right, .001f)
+        assertEquals(600f, readerArtworkRect(source, viewport, ReaderScale.FIT, 1f).left, .001f)
+        assertEquals(1200f, readerArtworkRect(source, viewport, ReaderScale.WIDTH).width, .001f)
+        assertEquals(900f, readerArtworkRect(source, viewport, ReaderScale.STRETCH).height, .001f)
+    }
+
     @Test fun physicalBookPagesAndDirection() {
         val pair = listOf(4, 5)
         assertEquals(4, readerBookPage(pair, true, false, false, false))
