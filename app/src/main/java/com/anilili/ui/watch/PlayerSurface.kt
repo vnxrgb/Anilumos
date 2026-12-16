@@ -356,7 +356,6 @@ fun PlayerSurface(
     }
     var selectedAttachedSubtitleUrl by remember(animeId, episode) { mutableStateOf<String?>(null) }
     var openSubtitlesVisible by remember(animeId, episode) { mutableStateOf(false) }
-    var translationVisible by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
     val translationAvailable = remember(context) { com.anilili.data.translation.DeviceTranslation.available(context) }
     var sourcesPanelExpanded by remember(animeId, episode) { mutableStateOf(false) }
     val allSubtitles = remember(subtitles, attachedSubtitles) {
@@ -446,6 +445,7 @@ fun PlayerSurface(
     val currentOnFinalProgress by rememberUpdatedState(onFinalProgress)
     val perStream = remember(stream.url) { PlayerStreamState(stream, startPositionMs) }
     var activeStream by perStream.activeStream
+    var translationVisible by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
     // Shared by the media listener and the Up Next controls, across compiled sections.
     val latestEnded by rememberUpdatedState(onEnded)
     var suppressEndAdvance by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
