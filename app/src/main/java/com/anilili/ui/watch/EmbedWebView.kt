@@ -578,6 +578,13 @@ fun EmbedWebView(
         currentOnPlaybackActiveChanged?.invoke(embedHasSomethingToShow)
     }
 
+    // Recover chrome when a web player becomes controllable or returns from PiP.
+    LaunchedEffect(activeUrl, touchControlsActive, fallbackControlsActive, inPictureInPicture) {
+        if (!inPictureInPicture && !screenLocked) {
+            if (touchControlsActive) { touchControlsVisible = true; touchControlsInteraction++ }
+            else if (fallbackControlsActive) { fallbackControlsVisible = true; fallbackInteraction++ }
+        }
+    }
     LaunchedEffect(touchControlsActive, touchControlsVisible, touchControlsInteraction, webIsPlaying) {
         if (!touchControlsActive || !touchControlsVisible || !webIsPlaying) return@LaunchedEffect
         delay(4_000)

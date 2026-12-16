@@ -459,7 +459,8 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             SideEffect { onHeroUnderBarsChanged(false) }
             AppChromeTakeoverEffect()
             val distinct = if (openedFromDownloads) availableChapters.filter { it.language == activeChapter.language }.distinctBy { it.id } else availableChapters.distinctBy { it.chapterNumber ?: it.id }
-            val index = distinct.indexOfFirst { it.id == activeChapter.id || it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
+            val index = distinct.indexOfFirst { it.id == activeChapter.id }.takeIf { it >= 0 }
+                ?: distinct.indexOfFirst { it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
             DisposableEffect(activeChapter, offline) {
                 val key = offlineChapterKey(activeChapter)
                 MangaSmartDownloads.openKey = key
@@ -1361,23 +1362,32 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             key(chapter.id, mode, double, options.shift) {
             Column(Modifier.fillMaxSize()) {
             val scope = rememberCoroutineScope()
-            val list = rememberLazyListState(initialFirstVisibleItemIndex = position.coerceIn(0, pages.lastIndex))
-            val pager = rememberPagerState(initialPage = groups.indexOfFirst { position in it }.coerceAtLeast(0), pageCount = { groups.size + if (nextChapter != null) 1 else 0 })
+            val leading = if (previousChapter != null) 1 else 0
+            val list = rememberLazyListState(initialFirstVisibleItemIndex = position.coerceIn(0, pages.lastIndex) + leading)
+            val pager = rememberPagerState(initialPage = groups.indexOfFirst { position in it }.coerceAtLeast(0) + leading, pageCount = { groups.size + leading + if (nextChapter != null) 1 else 0 })
             var advancing by remember { mutableStateOf(false) }
             var lastPageRendered by remember { mutableStateOf(false) }
             val advance: () -> Unit = {
                 if (!advancing && nextChapter != null) {
                     advancing = true
                     if (!options.incognito && lastPageRendered && (position == pages.lastIndex ||
-                            (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.lastOrNull().orEmpty() && pager.settledPage >= groups.lastIndex))) onFinished()
+                            (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.lastOrNull().orEmpty() && pager.settledPage - leading >= groups.lastIndex))) onFinished()
                     nextChapter.invoke()
                 }
             }
+            val retreat: () -> Unit = {
+                if (!advancing && previousChapter != null) {
+                    advancing = true
+                    previousChapter.invoke()
+                }
+            }
             val currentAdvance by rememberUpdatedState(advance)
-            LaunchedEffect(pager, mode, nextChapter != null) {
-                if (mode != ReadingMode.WEBTOON && nextChapter != null) {
+            val currentRetreat by rememberUpdatedState(retreat)
+            LaunchedEffect(pager, mode, leading, nextChapter != null) {
+                if (mode != ReadingMode.WEBTOON) {
                     snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { settled ->
-                        if (settled == groups.size) currentAdvance()
+                        if (leading == 1 && settled == 0) currentRetreat()
+                        else if (nextChapter != null && settled == groups.size + leading) currentAdvance()
                     }
                 }
             }
@@ -1400,8 +1410,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             }
             val jump: (Int) -> Unit = { target -> scope.launch {
                 val index = target.coerceIn(0, pages.lastIndex)
-                if (mode == ReadingMode.WEBTOON) list.scrollToItem(index) else {
-                    val group = groups.indexOfFirst { index in it }.coerceAtLeast(0)
+                if (mode == ReadingMode.WEBTOON) list.scrollToItem(index + leading) else {
+                    val group = groups.indexOfFirst { index in it }.coerceAtLeast(0) + leading
                     if (options.animate && kotlin.math.abs(group - pager.currentPage) == 1) pager.animateScrollToPage(group) else pager.scrollToPage(group)
                 }
                 position = index
@@ -1459,16 +1469,19 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     dismissButton = { TextButton(onClick = { pageMenu = false; bookmarksMenu = true }) { Text("Bookmarks") } })
             }
             LaunchedEffect(list, pager, mode) {
-                snapshotFlow { if (mode == ReadingMode.WEBTOON) list.firstVisibleItemIndex else groups.getOrNull(pager.settledPage)?.firstOrNull() ?: pages.lastIndex }.distinctUntilChanged().collect { index ->
+                snapshotFlow { if (mode == ReadingMode.WEBTOON) list.firstVisibleItemIndex - leading else groups.getOrNull(pager.settledPage - leading)?.firstOrNull() ?: -1 }.distinctUntilChanged().collect { index ->
                     if (index !in pages.indices) return@collect
                     position = index; if (!options.incognito) store.progress(title, chapter.id, index, chapter.chapterNumber, pages.size)
                 }
             }
             val turn: (Int) -> Unit = { direction ->
                 if (mode == ReadingMode.WEBTOON) {
-                    if (direction > 0 && position == pages.lastIndex) advance() else jump(position + direction)
-                } else if (direction > 0 && pager.currentPage >= groups.lastIndex) advance()
-                else groups.getOrNull(pager.currentPage + direction)?.firstOrNull()?.let(jump)
+                    if (direction > 0 && position == pages.lastIndex) advance()
+                    else if (direction < 0 && position == 0 && previousChapter != null) retreat()
+                    else jump(position + direction)
+                } else if (direction > 0 && pager.currentPage - leading >= groups.lastIndex) advance()
+                else if (direction < 0 && pager.currentPage <= leading && previousChapter != null) retreat()
+                else groups.getOrNull(pager.currentPage - leading + direction)?.firstOrNull()?.let(jump)
             }
             val currentTurn by rememberUpdatedState(turn)
             DisposableEffect(options.volume, modeMenu, chapterMenu, pageMenu, bookmarksMenu, bookmarkActions, appearanceActions) {
@@ -1498,6 +1511,11 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 }
                 val pageModifier = Modifier.padding(horizontal = options.padding.dp)
                 if (mode == ReadingMode.WEBTOON) LazyColumn(Modifier.fillMaxHeight().widthIn(max = 760.dp).fillMaxWidth().then(pageModifier).then(if (ambient) Modifier.padding(horizontal = 12.dp) else Modifier), state = list, verticalArrangement = Arrangement.spacedBy(options.gap.dp)) {
+                    if (previousChapter != null) item(key = "previous-chapter") {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = retreat) { Text("Previous chapter", color = chromeInk) }
+                        }
+                    }
                     items(pages, key = { it.index }) { page -> ReaderImage(page, Modifier.fillMaxWidth(), fit = false, onTap = tapPage, magnifierActive = magnify, options = options, onLoaded = { if (page == pages.last()) lastPageRendered = true }) }
                     if (nextChapter != null) item(key = "next-chapter") {
                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1508,8 +1526,12 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     }
                 } else {
                     val spread: @Composable (Int) -> Unit = { index ->
-                        val raw = groups.getOrNull(index)
-                        if (raw == null) {
+                        val raw = groups.getOrNull(index - leading)
+                        if (leading == 1 && index == 0) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                TextButton(onClick = retreat) { Text("Previous chapter", color = chromeInk) }
+                            }
+                        } else if (raw == null) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("End of " + chapter.label(), color = chromeInk)
@@ -1543,22 +1565,22 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     var scrub by remember { mutableStateOf<Long?>(null) }
                     CompositionLocalProvider(LocalContentColor provides ink) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) 1 else -1) }, enabled = if (mode == ReadingMode.RTL) pager.currentPage < groups.lastIndex || nextChapter != null else if (mode == ReadingMode.WEBTOON) position > 0 else pager.currentPage > 0) { Icon(Icons.Default.ChevronLeft, if (mode == ReadingMode.RTL) "Next page" else "Previous page") }
+                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) 1 else -1) }, enabled = if (mode == ReadingMode.RTL) pager.currentPage - leading < groups.lastIndex || nextChapter != null else if (mode == ReadingMode.WEBTOON) (position > 0 || previousChapter != null) else pager.currentPage > leading || previousChapter != null) { Icon(Icons.Default.ChevronLeft, if (mode == ReadingMode.RTL) "Next page" else "Previous page") }
                             PlayerSeekBar(positionMs = position * 1000L, durationMs = pages.lastIndex * 1000L,
                                 bufferedPositionMs = position * 1000L, onSeek = { jump((it / 1000f).roundToInt()) },
                                 onScrubChange = { scrub = it }, modifier = Modifier.weight(1f), touchHeight = 28.dp, trackInk = chromeInk, accentOverride = MaterialTheme.colorScheme.primary, reversed = mode == ReadingMode.RTL)
-                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) -1 else 1) }, enabled = if (mode == ReadingMode.RTL) pager.currentPage > 0 else if (mode == ReadingMode.WEBTOON) position < pages.lastIndex || nextChapter != null else pager.currentPage < groups.lastIndex || nextChapter != null) { Icon(Icons.Default.ChevronRight, if (mode == ReadingMode.RTL) "Previous page" else "Next page") }
+                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) -1 else 1) }, enabled = if (mode == ReadingMode.RTL) pager.currentPage > leading || previousChapter != null else if (mode == ReadingMode.WEBTOON) position < pages.lastIndex || nextChapter != null else pager.currentPage - leading < groups.lastIndex || nextChapter != null) { Icon(Icons.Default.ChevronRight, if (mode == ReadingMode.RTL) "Previous page" else "Next page") }
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage).orEmpty()))
+                            val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage - leading).orEmpty()))
                             val showBookmark = options.pageBookmarkShortcut || options.bookmarkShortcut
                             val buttonCount = 4 + (if (translationAvailable) 1 else 0) + (if (options.chapterShortcut) 1 else 0) + (if (showBookmark) 1 else 0) + (if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) 1 else 0) + (if (finishAvailable) 1 else 0)
                             val needsScroll = maxWidth < (buttonCount * 48).dp
                             Row(Modifier.fillMaxWidth().then(if (needsScroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
                                 horizontalArrangement = if (needsScroll) Arrangement.spacedBy(4.dp) else Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically) {
-                                ReaderGlassButton(Icons.Default.SkipPrevious, "Previous chapter", ink, enabled = previousChapter != null) { previousChapter?.invoke() }
+                                ReaderGlassButton(Icons.Default.SkipPrevious, "Previous chapter", ink, enabled = previousChapter != null) { retreat() }
                                 if (options.chapterShortcut) ReaderGlassButton(Icons.Default.List, "Chapters", ink) { chapterMenu = true }
                                 ReaderGlassButton(Icons.Default.Tune, "Reader settings", ink) { modeMenu = true }
                                 if (translationAvailable) ReaderGlassButton(Icons.Default.Translate, "Translate current page", ink) { translatingPage = pages.getOrNull(position) }

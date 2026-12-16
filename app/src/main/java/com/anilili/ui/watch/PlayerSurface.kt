@@ -1481,6 +1481,12 @@ fun PlayerSurface(
         phoneControlsVisible = false
     }
     CompiledSeparately {
+    LaunchedEffect(activeStream.url, inPictureInPicture, controller != null, device.isTv) {
+        if (!device.isTv && !inPictureInPicture && !screenLocked && controller != null) {
+            phoneControlsVisible = true
+            phoneControlsInteraction++
+        }
+    }
     LaunchedEffect(phoneControlsVisible, phoneControlsInteraction, playbackIsPlaying, device.isTv) {
         if (device.isTv || !phoneControlsVisible || !playbackIsPlaying) return@LaunchedEffect
         delay(4_000)

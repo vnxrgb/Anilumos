@@ -10,6 +10,10 @@ import com.anilili.data.settings.FormFactorPreference
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslationRemoteModel
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -56,18 +60,34 @@ internal object DeviceTranslation {
     }
 
     suspend fun translate(context: Context, texts: List<String>, from: String, to: String,
+        allowMobileData: Boolean = false,
+        onStage: (String) -> Unit = {},
         onProgress: (Int, Int) -> Unit = { _, _ -> }): List<String> = withContext(Dispatchers.IO) {
         validateTranslationInput(texts)
         initialize(context)
-        val source = TranslateLanguage.fromLanguageTag(from) ?: error("Unsupported source language")
+        val actualFrom = if (from == "auto") detectTranslationScript(texts.joinToString(" ")) ?: error("Source language unclear") else from
+        val source = TranslateLanguage.fromLanguageTag(actualFrom) ?: error("Unsupported source language")
         val target = TranslateLanguage.fromLanguageTag(to) ?: error("Unsupported target language")
         if (source == target || texts.isEmpty()) return@withContext texts
         gate.withLock {
             val client = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build())
             try {
-                // The UI makes this first-use download explicit. Already downloaded models work offline.
-                client.downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build()).finish()
+                withContext(Dispatchers.Main.immediate) { onStage("Preparing language models") }
+                // Already installed models need no network. Do not wait indefinitely for Wi-Fi.
+                val manager = RemoteModelManager.getInstance()
+                var missing = false
+                for (language in listOf(source, target).distinct().filter { it != TranslateLanguage.ENGLISH }) {
+                    if (!manager.isModelDownloaded(TranslationRemoteModel.Builder(language).build()).finish()) missing = true
+                }
+                if (missing && !allowMobileData) {
+                    val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    val wifi = runCatching { network?.getNetworkCapabilities(network.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }.getOrNull()
+                    if (wifi == false) error("Wi-Fi required for language models")
+                }
+                val conditions = DownloadConditions.Builder().apply { if (!allowMobileData) requireWifi() }.build()
+                client.downloadModelIfNeeded(conditions).finish()
                 currentCoroutineContext().ensureActive()
+                withContext(Dispatchers.Main.immediate) { onStage("Translating") }
                 var characters = 0L
                 val translated = ArrayList<String>(texts.size)
                 withContext(Dispatchers.Main.immediate) { onProgress(0, texts.size) }
@@ -89,6 +109,19 @@ internal object DeviceTranslation {
     suspend fun recognize(context: Context, bitmap: Bitmap, language: String): List<TranslationRegion> = withContext(Dispatchers.IO) {
         initialize(context)
         require(bitmap.width > 0 && bitmap.height > 0 && bitmap.width.toLong() * bitmap.height <= 12_000_000L)
+        if (language == "auto") {
+            // Try scripts sequentially, not concurrently; keep only one bounded result.
+            val candidates = listOf("ja", "ko", "zh", "hi", "en")
+            var best = emptyList<TranslationRegion>()
+            for (candidate in candidates) {
+                currentCoroutineContext().ensureActive()
+                val regions = recognize(context, bitmap, candidate)
+                val detected = detectTranslationScript(regions.joinToString(" ") { it.original })
+                if (regions.isNotEmpty() && detected == candidate) return@withContext regions
+                if (regions.sumOf { it.original.length } > best.sumOf { it.original.length }) best = regions
+            }
+            return@withContext best
+        }
         gate.withLock {
             val recognizer = when (language) {
                 "ja" -> TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())

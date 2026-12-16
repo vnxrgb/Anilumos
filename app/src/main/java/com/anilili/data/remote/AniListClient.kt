@@ -403,7 +403,7 @@ class AniListClient(
         val query = """
             query (${'$'}id: Int) {
               Media(id: ${'$'}id, type: ANIME) {
-                relations { edges { relationType node { type $mediaListFields } } }
+                relations { edges { relationType(version: 3) node { type $mediaListFields } } }
               }
             }
         """.trimIndent()
@@ -424,7 +424,7 @@ class AniListClient(
         val query = """
             query (${'$'}id: Int) {
               Media(id: ${'$'}id, type: MANGA) {
-                relations { edges { relationType node { type $mediaListFields } } }
+                relations { edges { relationType(version: 3) node { type $mediaListFields } } }
               }
             }
         """.trimIndent()

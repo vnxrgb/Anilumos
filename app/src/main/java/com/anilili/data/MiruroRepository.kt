@@ -2128,7 +2128,7 @@ class MiruroRepository(
      * since nothing on it can change.
      */
     suspend fun animeSourceMaterial(id: Int): List<Media> = if (id <= 0) emptyList() else
-        cache.getOrFetch(key = "anime-source-material:v1:$id", serializer = kotlinx.serialization.builtins.ListSerializer(Media.serializer()),
+        cache.getOrFetch(key = "anime-source-material:v2:$id", serializer = kotlinx.serialization.builtins.ListSerializer(Media.serializer()),
             ttlMs = INFO_TTL) { aniList.animeSourceMaterial(id) }
 
     suspend fun animeInfo(id: Int, force: Boolean = false, maxAgeMs: Long? = null): Media? = if (isOnePaceMediaId(id)) {

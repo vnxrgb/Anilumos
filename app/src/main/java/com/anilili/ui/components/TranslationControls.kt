@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -28,7 +29,27 @@ internal fun TranslationLanguageChoice(label: String, selected: String, language
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         languages.forEach { language ->
             FilterChip(selected = selected == language, onClick = { onChange(language) },
-                enabled = enabled, label = { Text(translationLanguageName(language)) })
+                enabled = enabled, label = { Text(translationLanguageName(language), color = if (selected == language) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) })
         }
+    }
+}
+
+@Composable
+internal fun TranslationDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit,
+    confirm: @Composable () -> Unit, dismiss: (@Composable () -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    AlertDialog(onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(.94f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        containerColor = colors.surface, titleContentColor = colors.onSurface, textContentColor = colors.onSurface,
+        title = { Text(title, color = colors.onSurface) }, text = content,
+        confirmButton = confirm, dismissButton = dismiss)
+}
+
+@Composable
+internal fun TranslationMobileData(allowed: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Checkbox(checked = allowed, onCheckedChange = onChange, enabled = enabled)
+        Text("Allow language model downloads over mobile data", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
     }
 }
