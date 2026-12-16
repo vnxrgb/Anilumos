@@ -291,7 +291,7 @@ private fun LandscapeDiscover(
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BoxWithConstraints(Modifier.weight(.40f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            val cardHeight = min(maxHeight - 12.dp, min(maxWidth - 12.dp, 300.dp) * CardAspect)
+            val cardHeight = min(maxHeight - 12.dp, min(maxWidth - 12.dp, if (LocalAppDeviceProfile.current.isTablet) 300.dp else MaxCardWidth) * CardAspect)
                 .coerceAtLeast(1.dp)
             CardStack(state, swipe, onSkip, onOpen,
                 modifier = Modifier.size(width = cardHeight / CardAspect, height = cardHeight),

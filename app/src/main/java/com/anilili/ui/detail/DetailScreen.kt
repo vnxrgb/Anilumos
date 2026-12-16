@@ -2260,7 +2260,8 @@ internal fun FranchiseWatchOrderDialog(
                         }
                     }
                 }
-                item(key = "franchise-progress") {
+                item(key = "franchise-summary") {
+                    val progressPanel: @Composable () -> Unit = {
                     val done = orderedEntries.count { it.media.id in completedIds }
                     Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp)
                         .tourTarget(TourTarget.FRANCHISE_GUIDE).glassCard(RoundedCornerShape(20.dp)).padding(12.dp)) {
@@ -2283,7 +2284,7 @@ internal fun FranchiseWatchOrderDialog(
                         }
                     }
                 }
-                item(key = "franchise-controls") {
+                    val controlsPanel: @Composable () -> Unit = {
                     Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
                         Text("Viewing order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth().padding(top = 8.dp)
@@ -2331,6 +2332,15 @@ internal fun FranchiseWatchOrderDialog(
                                     style = MaterialTheme.typography.labelLarge)
                             }
                         }
+                    }
+                }
+                    if (device.isTablet && device.widthDp / device.uiScale >= 900f) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                            Column(Modifier.weight(.42f)) { progressPanel() }
+                            Column(Modifier.weight(.58f)) { controlsPanel() }
+                        }
+                    } else {
+                        Column { progressPanel(); controlsPanel() }
                     }
                 }
                 itemsIndexed(visible, key = { _, entry -> entry.media.id }) { index, entry ->

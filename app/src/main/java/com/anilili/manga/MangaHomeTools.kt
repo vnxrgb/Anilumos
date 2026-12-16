@@ -177,6 +177,7 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
     BoxWithConstraints(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.popupGlass(backdrop) else Modifier)
         .background(Color.Black.copy(alpha = if (backdrop != null) .65f else .88f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
         val landscape = maxWidth > maxHeight
+        val tabletLandscape = landscape && LocalAppDeviceProfile.current.isTablet
         val card: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier, contentAlignment = Alignment.Center) {
                 if (!busy && title == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -185,7 +186,7 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
                 } else MangaDiscoverCardStack(
                     RandomAnimeState(pick = title?.discoveryCard(), upNext = next?.discoveryCard(), rolling = busy),
                     loader, skip, { id -> deck.firstOrNull { it.id == id.toString() }?.let(onChoose) },
-                    Modifier.fillMaxSize(), posterOnly = landscape
+                    Modifier.fillMaxSize(), posterOnly = tabletLandscape
                 )
             }
         }
@@ -196,14 +197,17 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
             }
             if (landscape) Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(Modifier.weight(.46f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    val width = minOf(maxWidth, maxHeight / 1.5f, 300.dp).coerceAtLeast(1.dp)
+                    val width = minOf(maxWidth, maxHeight / 1.5f, if (tabletLandscape) 300.dp else 380.dp).coerceAtLeast(1.dp)
                     card(Modifier.width(width).aspectRatio(2f / 3f))
                 }
-                Column(Modifier.weight(.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tabletLandscape) Column(Modifier.weight(.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         filters()
                         title?.let { LandscapeDiscoverInfo(it.discoveryCard()) }
                     }
+                    buttons()
+                } else Column(Modifier.weight(.54f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    filters()
                     buttons()
                 }
             } else {

@@ -1345,7 +1345,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     val density = androidx.compose.ui.platform.LocalDensity.current
     var measuredPanelHeight by remember { mutableStateOf(0.dp) }
     val reserve = if (!loading && error == null && pages.isNotEmpty()) {
-        maxOf(measuredPanelHeight, if (controls) 120.dp else 0.dp) + 8.dp
+        (if (controls) measuredPanelHeight.takeIf { it > 0.dp } ?: 120.dp else 0.dp) + 8.dp
     } else 8.dp
     SideEffect { onReaderBottomSpace(reserve) }
     val lightReaderChrome = pageBackground.luminance() > .5f
@@ -1770,14 +1770,16 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 measuredPanelHeight = with(density) { size.height.toDp() }
             }) {
                 val ink = chromeInk
+                val tabletReader = LocalAppDeviceProfile.current.isTablet
                 Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = 1000.dp).fillMaxWidth()
+                    .widthIn(max = if (tabletReader) 1120.dp else 1000.dp).fillMaxWidth()
                     .padding(horizontal = if (double) 36.dp else 10.dp, vertical = if (LocalAppDeviceProfile.current.isTablet) 2.dp else 6.dp)
                     .then(if (lightReaderChrome) Modifier.glassCard(RoundedCornerShape(28.dp), Color.White)
                         else Modifier.playerLiquidGlass(RoundedCornerShape(28.dp), PlayerLiquidGlassTone.DOCK))
                     .padding(horizontal = 10.dp, vertical = 4.dp)) {
                     var scrub by remember { mutableStateOf<Long?>(null) }
                     CompositionLocalProvider(LocalContentColor provides ink) {
+                        val seekControls: @Composable () -> Unit = {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { turn(if (mode == ReadingMode.RTL) 1 else -1) }, enabled = if (mode == ReadingMode.RTL) currentGroup() - leading < groups.lastIndex || nextChapter != null else if (mode == ReadingMode.WEBTOON) (position > 0 || previousChapter != null) else currentGroup() > leading || previousChapter != null) { Icon(Icons.Default.ChevronLeft, if (mode == ReadingMode.RTL) "Next page" else "Previous page") }
                             PlayerSeekBar(positionMs = position * 1000L, durationMs = pages.lastIndex * 1000L,
@@ -1786,6 +1788,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             IconButton(onClick = { turn(if (mode == ReadingMode.RTL) -1 else 1) }, enabled = if (mode == ReadingMode.RTL) currentGroup() > leading || previousChapter != null else if (mode == ReadingMode.WEBTOON) position < pages.lastIndex || nextChapter != null else currentGroup() - leading < groups.lastIndex || nextChapter != null) { Icon(Icons.Default.ChevronRight, if (mode == ReadingMode.RTL) "Previous page" else "Next page") }
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
+                        }
+                        val toolControls: @Composable () -> Unit = {
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = if (LocalAppDeviceProfile.current.isTablet) 0.dp else 4.dp)) {
                             val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(settledGroup() - leading).orEmpty()))
                             val showBookmark = options.pageBookmarkShortcut || options.bookmarkShortcut
@@ -1809,6 +1813,17 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                                     advance()
                                 }
                                 if (finishAvailable) ReaderGlassButton(Icons.Default.Check, "Mark chapter finished", ink) { onFinished() }
+                            }
+                        }
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (tabletReader && maxWidth >= 850.dp) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(.45f)) { seekControls() }
+                                    Box(Modifier.weight(.55f)) { toolControls() }
+                                }
+                            } else {
+                                Column(Modifier.fillMaxWidth()) { seekControls(); toolControls() }
                             }
                         }
                         if (magnify) Text("Touch and hold, then drag to magnify · swipe normally to read", color = ink.copy(alpha = .8f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(6.dp))
