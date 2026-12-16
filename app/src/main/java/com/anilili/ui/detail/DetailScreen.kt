@@ -719,7 +719,7 @@ private fun DetailContent(
         LazyColumn(
             state = detailListState,
             // Keep content above the floating navigation instead of covering the next card.
-            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet && railInset == 0.dp) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize(),
+            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet && railInset == 0.dp) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize().padding(bottom = if (!device.isTv && !device.isTablet) LocalAppChromeBottomInset.current else 0.dp),
             // Scroll padding, not layout padding, so rows travel under the bar as it retreats. The
             // hero takes that height into itself instead, so the banner starts at the top edge
             // rather than below the bar; everything under it keeps the room it had.
