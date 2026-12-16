@@ -365,6 +365,7 @@ dependencies {
     "mobileImplementation"(project(":manga-engine"))
     // On-device translation and OCR are handheld-only; TV must not package ML Kit.
     "mobileImplementation"("com.google.mlkit:translate:17.0.3")
+    "mobileImplementation"("com.google.mlkit:language-id:17.0.6")
     "mobileImplementation"("com.google.mlkit:text-recognition:16.0.1")
     "mobileImplementation"("com.google.mlkit:text-recognition-japanese:16.0.1")
     "mobileImplementation"("com.google.mlkit:text-recognition-chinese:16.0.1")

@@ -58,13 +58,30 @@ internal object DeviceTranslation {
         }
     }
 
+    /** Bundled language identification is offline; unsupported or uncertain sources stay manual. */
+    suspend fun identifySource(context: Context, texts: List<String>): String? = withContext(Dispatchers.IO) {
+        initialize(context)
+        val sample = texts.asSequence().filter { it.any(Char::isLetter) }.take(80)
+            .joinToString(" ").take(6000)
+        if (sample.isBlank()) return@withContext null
+        val client = com.google.mlkit.nl.languageid.LanguageIdentification.getClient(
+            com.google.mlkit.nl.languageid.LanguageIdentificationOptions.Builder()
+                .setConfidenceThreshold(.65f).build()
+        )
+        try {
+            val language = client.identifyLanguage(sample).finish()
+            currentCoroutineContext().ensureActive()
+            translationSourceHint(language)
+        } finally { client.close() }
+    }
+
     suspend fun translate(context: Context, texts: List<String>, from: String, to: String,
         allowMobileData: Boolean = false,
         onStage: (String) -> Unit = {},
         onProgress: (Int, Int) -> Unit = { _, _ -> }): List<String> = withContext(Dispatchers.IO) {
         validateTranslationInput(texts)
         initialize(context)
-        val actualFrom = if (from == "auto") detectTranslationScript(texts.joinToString(" ")) ?: error("Source language unclear") else from
+        val actualFrom = if (from == "auto") identifySource(context, texts) ?: error("Source language unclear") else from
         val source = TranslateLanguage.fromLanguageTag(actualFrom) ?: error("Unsupported source language")
         val target = TranslateLanguage.fromLanguageTag(to) ?: error("Unsupported target language")
         if (source == target || texts.isEmpty()) return@withContext texts

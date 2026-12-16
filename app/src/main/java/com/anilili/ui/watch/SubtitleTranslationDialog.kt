@@ -76,11 +76,13 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
                         try {
                             val text = withContext(Dispatchers.IO) { loadSubtitleText(context, track) } ?: error("Subtitle is unavailable")
                             stage = "Parsing subtitle track"
-                            val output = translateSubtitleText(text) { lines ->
-                                val originalLanguage = if (from == "auto") translationSourceHint(track.language, track.label) ?: detectTranslationScript(lines.joinToString(" ")) ?: error("Source language unclear") else from
+                            var resolvedSource: String? = null
+                            val output = withContext(Dispatchers.Default) { translateSubtitleText(text) { lines ->
+                                val originalLanguage = resolvedSource ?: if (from == "auto") translationSourceHint(track.language, track.label) ?: DeviceTranslation.identifySource(context, lines) ?: error("Source language unclear") else from
+                                resolvedSource = originalLanguage
                                 check(originalLanguage != target) { "Choose a different target language" }
                                 DeviceTranslation.translate(context, lines, originalLanguage, target, allowMobileData = mobileData, onStage = { stage = it }) { done, total -> progress = done to total }
-                            }
+                            } }
                             check(profile == Profiles.activeId.value && track in currentChoices)
                             withContext(Dispatchers.IO) {
                                 file = context.subtitleCacheFile("translated.srt", MimeTypes.APPLICATION_SUBRIP)
@@ -101,7 +103,7 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
                 if (busy) {
                     if (progress.second > 0) LinearProgressIndicator(progress = { progress.first.toFloat() / progress.second }, modifier = Modifier.fillMaxWidth())
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(if (progress.second == 0) stage else "${progress.first} / ${progress.second} unique lines", color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (progress.second == 0) stage else "${progress.first} / ${progress.second} dialogue segments", color = MaterialTheme.colorScheme.onSurface)
                     TextButton(onClick = { job?.cancel() }) { Text("Cancel translation", color = MaterialTheme.colorScheme.onSurface) }
                 }
                 notice?.let { Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }

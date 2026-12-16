@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 /** Embedded devices do not package the handheld translation SDK. */
 internal object DeviceTranslation {
     fun available(context: Context): Boolean = false
+    suspend fun identifySource(context: Context, texts: List<String>): String? = null
     suspend fun translate(context: Context, texts: List<String>, from: String, to: String,
         allowMobileData: Boolean = false,
         onStage: (String) -> Unit = {},

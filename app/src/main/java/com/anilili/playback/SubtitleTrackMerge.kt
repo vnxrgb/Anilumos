@@ -128,27 +128,130 @@ internal suspend fun translateSubtitleText(content: String, translate: suspend (
     val source = parseSubtitleDocument(content) as? TextCueDocument ?: error("Only SRT and WebVTT can be translated")
     require(source.cues.isNotEmpty() && source.cues.size <= 20_000 && source.cues.all { it.startMs >= 0 && it.endMs >= it.startMs })
     val plain = source.cues.map { decodeEntities(it.text.replace(Regex("<[^>]*>"), "")).trim() }
-    val unique = plain.filter(String::isNotBlank).distinct()
-    com.anilili.data.translation.validateTranslationInput(unique)
-    require(unique.isNotEmpty())
-    val output = translate(unique)
-    require(output.size == unique.size)
-    val map = unique.zip(output).associate { (original, translated) ->
-        require(translated.length in 1..32_768 && "-->" !in translated &&
-            translated.none { it.code < 32 && it !in listOf('\n', '\r', '\t') })
-        val safe = translated.replace("\r\n", "\n").replace('\r', '\n').lineSequence()
-            .filter(String::isNotBlank).joinToString("\n").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        require(safe.isNotBlank())
-        original to safe
+    val groups = ArrayList<List<Int>>()
+    for (index in source.cues.indices) {
+        if (plain[index].isBlank()) continue
+        val previous = groups.lastOrNull()
+        val join = previous != null && previous.size < 3 &&
+            previous.last() == index - 1 &&
+            canJoinTranslationCues(source.cues[index - 1], source.cues[index], plain[index - 1], plain[index]) &&
+            previous.sumOf { plain[it].length } + plain[index].length <= 320
+        if (join && previous != null) groups[groups.lastIndex] = previous + index
+        else groups.add(listOf(index))
+    }
+    require(groups.isNotEmpty())
+    val inputs = groups.map { group -> group.map { plain[it] }.reduce(::joinDialogueFragments) }
+    val unique = inputs.distinct()
+    val translated = translateValidated(unique, translate)
+    val assigned = mutableMapOf<Int, String>()
+    val fallback = ArrayList<Int>()
+    groups.forEachIndexed { i, group ->
+        val result = translated.getValue(inputs[i])
+        val pieces = if (group.size == 1) listOf(result) else splitDialogueTranslation(result, group.map { plain[it].length })
+        if (pieces == null) fallback.addAll(group)
+        else group.zip(pieces).forEach { (index, text) -> assigned[index] = text }
+    }
+    // Some languages compress a sentence into a single word. Never invent cue boundaries or
+    // silently drop dialogue: revert to individual translation when splitting is unsafe.
+    if (fallback.isNotEmpty()) {
+        val remaining = fallback.map { plain[it] }.distinct().filterNot(translated::containsKey)
+        val individual = if (remaining.isEmpty()) emptyMap() else translateValidated(remaining, translate)
+        fallback.forEach { index ->
+            assigned[index] = translated[plain[index]] ?: individual.getValue(plain[index])
+        }
     }
     var outputSize = 0L
     val cues = source.cues.mapIndexed { index, cue ->
-        val text = map[plain[index]] ?: cue.text
+        val value = assigned[index]
+        val text = if (value == null) cue.text else {
+            val safe = value.lineSequence().filter(String::isNotBlank).joinToString("\n")
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            // Preserve whole-cue emphasis without guessing where inline styling belongs after
+            // translation or allowing the model to inject markup.
+            val emphasis = Regex("(?is)^<([ibu])>.*</\\1>$").matchEntire(cue.text.trim())
+            val tag = emphasis?.groupValues?.get(1)?.lowercase(Locale.ROOT)
+            if (tag == null) safe else "<$tag>$safe</$tag>"
+        }
         outputSize += text.length + 80L
         require(outputSize <= MAX_SUBTITLE_BYTES)
         cue.copy(text = text)
     }
     return writeSubRip(cues).also { require(it.toByteArray(Charsets.UTF_8).size <= MAX_SUBTITLE_BYTES) }
+}
+
+private suspend fun translateValidated(
+    inputs: List<String>, translate: suspend (List<String>) -> List<String>,
+): Map<String, String> {
+    com.anilili.data.translation.validateTranslationInput(inputs)
+    val output = translate(inputs)
+    require(output.size == inputs.size)
+    return inputs.zip(output).associate { (original, translated) ->
+        require(translated.length in 1..32_768 && "-->" !in translated &&
+            translated.none { it.code < 32 && it !in listOf('\n', '\r', '\t') } &&
+            Charsets.UTF_8.newEncoder().canEncode(translated))
+        val refined = translated.replace("\r\n", "\n").replace('\r', '\n')
+            .lineSequence().map { it.trim().replace(Regex("[ \\t]{2,}"), " ") }
+            .filter(String::isNotBlank).joinToString("\n")
+        require(refined.isNotBlank())
+        original to refined
+    }
+}
+
+private fun isUnspacedDialogue(c: Char): Boolean =
+    c in '\u3040'..'\u30ff' || c in '\u3400'..'\u9fff' || c in '\u0e00'..'\u0e7f'
+
+private fun joinDialogueFragments(a: String, b: String): String =
+    a.trimEnd() + (if (isUnspacedDialogue(a.last()) && isUnspacedDialogue(b.first())) "" else " ") + b.trimStart()
+
+private fun canJoinTranslationCues(a: TextCue, b: TextCue, first: String, next: String): Boolean {
+    if (first.isBlank() || next.isBlank() || first == next) return false
+    if (b.startMs - a.endMs !in 0L..450L || a.settings != b.settings || b.endMs - a.startMs > 9_000L) return false
+    // Avoid merging overlapping voices, explicit speaker changes, signs, lyrics, or styled cues.
+    if (listOf(a.text, b.text).any { '<' in it || '{' in it || '♪' in it || '\n' in it }) return false
+    if (listOf(first, next).any { it.first() in "-–—[(" || Regex("^[^:：]{1,24}[:：]").containsMatchIn(it) }) return false
+    val tail = first.trimEnd('"', '\'', '”', '’', '」', '』', ')')
+    if (tail.isEmpty() || tail.last() in ".!?。！？…:：;；") return false
+    // In space-delimited scripts require a visible continuation, not just missing punctuation.
+    return next.first().isLowerCase() || next.first() in ",，、" ||
+        (isUnspacedDialogue(tail.last()) && isUnspacedDialogue(next.first())) ||
+        (tail.last() in ",，、" && !next.first().isUpperCase())
+}
+
+/** Split only on meaningful word boundaries, proportional to the source fragments.
+ * No guessed replacements or text deletion. If boundaries are unavailable use per-cue fallback.
+ */
+internal fun splitDialogueTranslation(text: String, weights: List<Int>): List<String>? {
+    if (weights.size < 2) return listOf(text)
+    if (weights.any { it <= 0 }) return null
+    val flat = text.replace(Regex("\\s+"), " ").trim()
+    if (flat.isBlank()) return null
+    val iterator = java.text.BreakIterator.getWordInstance(Locale.ROOT).apply { setText(flat) }
+    val candidates = ArrayList<Int>()
+    var boundary = iterator.first()
+    while (boundary != java.text.BreakIterator.DONE) {
+        if (boundary in 1 until flat.length) {
+            val before = flat[boundary - 1]
+            val after = flat[boundary]
+            if (before.isWhitespace() || after.isWhitespace() ||
+                (isUnspacedDialogue(before) && isUnspacedDialogue(after))) candidates.add(boundary)
+        }
+        boundary = iterator.next()
+    }
+    if (candidates.size < weights.size - 1) return null
+    val pieces = ArrayList<String>()
+    var previous = 0
+    var consumed = 0
+    for (i in 0 until weights.lastIndex) {
+        consumed += weights[i]
+        val desired = flat.length.toDouble() * consumed / weights.sum()
+        val cut = candidates.filter { it > previous && flat.substring(previous, it).isNotBlank() &&
+            candidates.count { later -> later > it && flat.substring(it, later).isNotBlank() } >= weights.lastIndex - i - 1 }
+            .minByOrNull { kotlin.math.abs(it - desired) } ?: return null
+        pieces += flat.substring(previous, cut).trim()
+        previous = cut
+    }
+    pieces += flat.substring(previous).trim()
+    return pieces.takeIf { it.all(String::isNotBlank) }
 }
 
 /** A merged subtitle file and the format it came out in. */
