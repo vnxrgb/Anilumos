@@ -2259,10 +2259,12 @@ internal fun FranchiseWatchOrderDialog(
                         }
                     }
     }
-    val orderPanel: @Composable () -> Unit = {
+    val orderPanel: @Composable (Boolean) -> Unit = { compact ->
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Viewing order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp)
+                        if (compact && !loadingOrders && curated.isEmpty()) {
+                            Text("Release order", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                        } else Row(Modifier.fillMaxWidth().padding(top = 8.dp)
                             .glassCard(RoundedCornerShape(22.dp))
                             .clickable(onClickLabel = "Choose viewing order") { showOrders = true }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -2272,7 +2274,7 @@ internal fun FranchiseWatchOrderDialog(
                             Icon(Icons.Default.ExpandMore, contentDescription = null)
                         }
                         if (loadingOrders) Text("Checking viewing orders…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
-                        else if (curated.isEmpty()) Text("No additional curated orders available.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
+                        else if (curated.isEmpty() && !compact) Text("No additional curated orders available.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Source: " + when (activeOrder?.source) {
                                 CuratedWatchOrders.COMMUNITY -> "Community watch order"
@@ -2376,7 +2378,7 @@ internal fun FranchiseWatchOrderDialog(
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             compactHero()
                             progressPanel(0.dp)
-                            Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(20.dp)).padding(14.dp)) { orderPanel() }
+                            Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(20.dp)).padding(14.dp)) { orderPanel(true) }
                         }
                         Column(Modifier.weight(.61f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2385,6 +2387,9 @@ internal fun FranchiseWatchOrderDialog(
                             }
                             modePanel()
                             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                                if (visible.isEmpty()) item(key = "empty-order") {
+                                    Text("No entries in this category.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                                }
                                 watchRows(0.dp)
                             }
                         }
@@ -2408,7 +2413,7 @@ internal fun FranchiseWatchOrderDialog(
                             Column {
                                 progressPanel(pad)
                                 Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
-                                    orderPanel()
+                                    orderPanel(false)
                                     modePanel()
                                 }
                             }
