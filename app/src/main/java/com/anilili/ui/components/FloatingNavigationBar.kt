@@ -1,5 +1,6 @@
 package com.anilili.ui.components
 
+import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import com.anilili.ui.tour.TourTarget
@@ -91,7 +92,8 @@ data class FloatingNavItem(
 /** The capsule's one height; scrolling no longer changes it. */
 val FloatingNavBarExpandedHeight = 52.dp
 val FloatingNavBarMargin = 9.dp
-val TabletNavRailWidth = 76.dp
+val TabletNavRailWidth = 92.dp
+val TabletNavBarExpandedHeight = 68.dp
 
 /** An idle icon's slot: the 48dp touch minimum, so the rest is free for the open pill's label. */
 private val ItemSize = 48.dp
@@ -121,6 +123,8 @@ fun FloatingNavigationBar(
     collapsed: Boolean = false,
     compactRoutes: Set<String> = emptySet(),
 ) {
+    val tablet = LocalAppDeviceProfile.current.isTablet
+    val barHeight = if (tablet) TabletNavBarExpandedHeight else FloatingNavBarExpandedHeight
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -139,7 +143,7 @@ fun FloatingNavigationBar(
         val disappearingAlpha = (1f - progress * 1.4f).coerceIn(0f, 1f)
         val inner = (maxWidth - BarPadding * 2).coerceAtLeast(0.dp)
         val expandedItem = if (items.isEmpty()) ItemSize else inner / items.size
-        val compactItem = FloatingNavBarExpandedHeight.coerceAtMost(inner / 2)
+        val compactItem = barHeight.coerceAtMost(inner / 2)
         val widths = items.map { item ->
             val target = if (item.route in compactRoutes) compactItem else 0.dp
             expandedItem + (target - expandedItem) * progress
@@ -147,7 +151,7 @@ fun FloatingNavigationBar(
         // Keep the layout full-width: only the glass surfaces fold, not the
         // coordinate system. The retained destinations travel to opposite edges.
         Box(
-            modifier = Modifier.fillMaxWidth().height(FloatingNavBarExpandedHeight),
+            modifier = Modifier.fillMaxWidth().height(barHeight),
             contentAlignment = Alignment.Center,
         ) {
             if (progress < 1f) {
@@ -187,6 +191,7 @@ fun FloatingNavigationBar(
                                     interactionEnabled = keep || !compact,
                                     onClick = { onSelect(item.route) },
                                     compactProgress = if (keep) progress else 0f,
+                                    tablet = tablet,
                                 )
                             } else if (width > 0.dp && progress < .98f) {
                                 Icon(item.icon, contentDescription = null,
@@ -235,10 +240,10 @@ fun FloatingTabletNavigationRail(
         modifier = modifier
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
             .width(TabletNavRailWidth).fillMaxHeight()
-            .padding(horizontal = 7.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val itemHeight = ((maxHeight - 16.dp) / items.size.coerceAtLeast(1)).coerceIn(48.dp, 56.dp)
+        val itemHeight = ((maxHeight - 16.dp) / items.size.coerceAtLeast(1)).coerceIn(52.dp, 68.dp)
         val shape = RoundedCornerShape(50)
         // Draw the rim and elevation explicitly: the reserved gutter can contain only the canvas.
         Box(Modifier.fillMaxWidth().shadow(6.dp, shape, clip = false)
@@ -250,8 +255,8 @@ fun FloatingTabletNavigationRail(
             ) {
                 items.forEach { item ->
                     Box(Modifier.fillMaxWidth().height(itemHeight), contentAlignment = Alignment.Center) {
-                        FloatingNavIcon(item, item.route == selectedRoute, 60.dp, showLabel = true,
-                            onClick = { onSelect(item.route) })
+                        FloatingNavIcon(item, item.route == selectedRoute, 74.dp, showLabel = true,
+                            onClick = { onSelect(item.route) }, tablet = true)
                     }
                 }
             }
@@ -309,6 +314,7 @@ private fun FloatingNavIcon(
     compactProgress: Float = 0f,
     labelProgress: Float = 0f,
     interactionEnabled: Boolean = true,
+    tablet: Boolean = false,
 ) {
     val iconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) 1f else .86f)
     val shape = RoundedCornerShape(50)
@@ -342,7 +348,7 @@ private fun FloatingNavIcon(
         androidx.compose.foundation.layout.Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 7.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = if (tablet) 4.dp else 7.dp)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .09f * selectionAlpha * (1f - compactProgress)))
                 .padding(vertical = 1.dp),
@@ -351,17 +357,17 @@ private fun FloatingNavIcon(
                 imageVector = item.icon,
                 contentDescription = null,
                 tint = iconColor,
-                modifier = Modifier.size(IconSize + 4.dp * compactProgress),
+                modifier = Modifier.size((if (tablet) 26.dp else IconSize) + 4.dp * compactProgress),
             )
             if (showLabel && labelProgress < 1f) {
                 val captionFraction = (1f - labelProgress * 1.6f).coerceIn(0f, 1f)
-                Box(Modifier.height(13.dp * captionFraction).clip(shape)
+                Box(Modifier.height((if (tablet) 17.dp else 13.dp) * captionFraction).clip(shape)
                     .graphicsLayer { alpha = captionFraction }) {
                 Text(
                     text = item.label,
                     color = iconColor,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
+                        fontSize = if (tablet) 12.sp else 10.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
                     maxLines = 1,

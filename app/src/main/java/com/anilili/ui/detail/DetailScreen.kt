@@ -1,5 +1,6 @@
 package com.anilili.ui.detail
 
+import androidx.compose.foundation.layout.requiredWidth
 import com.anilili.ui.components.LocalAppChromeStartInset
 import com.anilili.data.AppGraph
 
@@ -718,13 +719,12 @@ private fun DetailContent(
         LazyColumn(
             state = detailListState,
             // Keep content above the floating navigation instead of covering the next card.
-            modifier = Modifier.align(Alignment.TopCenter).padding(start = railInset).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize().padding(
-                bottom = if (device.isTv) 0.dp else LocalAppChromeBottomInset.current,
-            ),
+            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet && railInset == 0.dp) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize(),
             // Scroll padding, not layout padding, so rows travel under the bar as it retreats. The
             // hero takes that height into itself instead, so the banner starts at the top edge
             // rather than below the bar; everything under it keeps the room it had.
             contentPadding = PaddingValues(
+                start = railInset,
                 bottom = contentPadding.calculateBottomPadding() + 45.dp,
             ),
         ) {
@@ -732,6 +732,8 @@ private fun DetailContent(
                 DetailHero(
                     info = info,
                     hdArtwork = hdArtwork,
+                    modifier = if (railInset > 0.dp) Modifier.requiredWidth(maxWidth).offset(x = -railInset / 2) else Modifier,
+                    startClearance = railInset,
                     // This hero always shows the page's own title and cover, so it takes the page's
                     // logo rather than the selected season's — which used to leave it with none at
                     // all as soon as another season chip was picked. See DetailData.pageLogo.
@@ -1091,12 +1093,14 @@ private fun DetailHero(
     topInset: Dp = 0.dp,
     tvBack: (() -> Unit)? = null,
     tvBackFocus: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+    startClearance: Dp = 0.dp,
 ) {
     val device = LocalAppDeviceProfile.current
     val banner = info.bannerImage ?: info.coverImage.best
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
     val bannerHeight = if (device.isTv) ((screen.screenHeightDp / device.uiScale * .40f).dp).coerceIn(112.dp, 222.dp) else topInset + if (device.isExpanded) 258.dp else if (device.isTablet) 224.dp else 195.dp
-    Box(Modifier.fillMaxWidth().height(bannerHeight)) {
+    Box(modifier.fillMaxWidth().height(bannerHeight)) {
         HeroArtworkHandoff(
             fallback = banner,
             enhanced = hdArtwork,
@@ -1163,7 +1167,7 @@ private fun DetailHero(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = device.pagePadding, vertical = 8.dp),
+                .padding(start = device.pagePadding + startClearance, end = device.pagePadding, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Bottom,
         ) {

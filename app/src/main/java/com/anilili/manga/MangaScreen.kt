@@ -1245,10 +1245,10 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                 }
             }
             LazyColumn(state = detailListState,
-                modifier = Modifier.align(Alignment.TopCenter).padding(start = railInset)
-                    .then(if (wideDetails) Modifier.widthIn(max = 1280.dp) else if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier)
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .then(if (railInset > 0.dp) Modifier else if (wideDetails) Modifier.widthIn(max = 1280.dp) else if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)),
+                contentPadding = PaddingValues(start = railInset, bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (wideDetails) {
                     // One vertical scroll owner; both panels can grow without nested vertical lists.

@@ -1,5 +1,6 @@
 package com.anilili
 
+import com.anilili.ui.components.TabletNavBarExpandedHeight
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.anilili.ui.components.LocalAppChromeStartInset
@@ -926,7 +927,7 @@ private fun MiruroRoot(
     // more, so without this a hidden bar would be inherited by the next destination — which lands
     // you on a page with no title, no search and no way to ask for them but a scroll it may not
     // even have.
-    LaunchedEffect(backStack?.destination?.route) { chromeVisible = true; dockCollapsed = false }
+    LaunchedEffect(backStack?.destination?.route, deviceProfile.useNavigationRail) { chromeVisible = true; dockCollapsed = false }
     val revealChrome = remember { { chromeVisible = true; dockCollapsed = false } }
     val chromeScrollConnection = remember(deviceProfile.isTv, chromeHideThresholdPx, staticChrome) {
         object : NestedScrollConnection {
@@ -1066,6 +1067,7 @@ private fun MiruroRoot(
 
     val navBarInsetForChrome = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasPhoneBottomBarForChrome = showPhoneNavigation && !deviceProfile.useNavigationRail
+    val bottomChromeHeight = if (deviceProfile.isTablet) TabletNavBarExpandedHeight + FloatingNavBarMargin else PhoneNavigationBarHeight
     // Resolved here, once, for the two screens that print a time of day: the television's top-bar
     // clock and Schedule's air times.
     val systemUses24Hour = rememberSystemUses24Hour()
@@ -1083,6 +1085,7 @@ private fun MiruroRoot(
     val journalProfileOverlay by com.anilili.ui.profiles.ProfilesUi.overlay.collectAsState()
     val chromeTakeover = remember { AppChromeTakeover() }
     val opticalBackdrop = rememberLayerBackdrop()
+    val tabletDetail = deviceProfile.isTablet && currentRoute in setOf(Routes.DETAIL, Routes.MANGA_DETAIL)
     val fullBleedTabletRail = deviceProfile.isTablet && deviceProfile.useNavigationRail && showPhoneNavigation && !chromeTakeover.active &&
         currentRoute in setOf(Routes.HOME, Routes.DETAIL, Routes.MANGA_DETAIL)
     val tabletStartInset = if (fullBleedTabletRail) TabletNavRailWidth +
@@ -1119,11 +1122,11 @@ private fun MiruroRoot(
         LocalSystemUses24Hour provides systemUses24Hour,
         LocalTimeOfDayFormatter provides timeOfDayFormatter(clockFormat, systemUses24Hour),
         LocalTvTopNavigationVisible provides !cinema,
-        LocalAppChromeVisible provides (chromeVisible || deviceProfile.isTv),
+        LocalAppChromeVisible provides (chromeVisible || deviceProfile.isTv || tabletDetail),
         LocalAppChromeReveal provides revealChrome,
         LocalAppChromeStartInset provides tabletStartInset,
         LocalAppChromeBottomInset provides if (hasPhoneBottomBarForChrome) {
-            PhoneNavigationBarHeight + navBarInsetForChrome
+            bottomChromeHeight + navBarInsetForChrome
         } else if (!deviceProfile.isTv && deviceProfile.useNavigationRail && showPhoneNavigation) {
             navBarInsetForChrome
         } else {
@@ -1340,14 +1343,14 @@ private fun MiruroRoot(
                     selectedRoute = currentRoute,
                     onSelect = { route -> chromeVisible = true; dockCollapsed = false; nav.navigateTab(route) },
                     bottomInset = navBarInset,
-                    collapsed = dockCollapsed && !com.anilili.ui.tour.WhatsNewTour.active,
+                    collapsed = dockCollapsed && !deviceProfile.isTablet && !com.anilili.ui.tour.WhatsNewTour.active,
                     compactRoutes = setOf(Routes.HOME, Routes.SEARCH),
                     backdrop = navBackdrop,
-                    modifier = Modifier.align(Alignment.BottomCenter).then(if (deviceProfile.isTablet) Modifier.widthIn(max = 600.dp) else Modifier),
+                    modifier = Modifier.align(Alignment.BottomCenter).then(if (deviceProfile.isTablet) Modifier.widthIn(max = 640.dp) else Modifier),
                 )
             }
             run {
-                com.anilili.ui.easteregg.HiddenSparkText(Modifier.align(Alignment.BottomCenter).zIndex(20f).padding(bottom = navBarInsetForChrome + (if (showPhoneCapsule) PhoneNavigationBarHeight + 12.dp else 20.dp)), enabled = !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !showRandomPick && !chromeTakeover.active)
+                com.anilili.ui.easteregg.HiddenSparkText(Modifier.align(Alignment.BottomCenter).zIndex(20f).padding(bottom = navBarInsetForChrome + (if (showPhoneCapsule) bottomChromeHeight + 12.dp else 20.dp)), enabled = !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !showRandomPick && !chromeTakeover.active)
             }
             if (!deviceProfile.isTv) com.anilili.ui.journal.JournalOverlay(
                 visible = !inPictureInPicture && currentRoute != null &&
@@ -1356,7 +1359,7 @@ private fun MiruroRoot(
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),
                 anime = journalContext,
                 openRequest = journalOpenRequest,
-                bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
+                bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) bottomChromeHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
             )
             if (showRandomPick) {
                 val randomState by randomVm.state.collectAsState()
