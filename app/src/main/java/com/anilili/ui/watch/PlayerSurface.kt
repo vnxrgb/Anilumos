@@ -2927,7 +2927,8 @@ fun PlayerSurface(
             com.anilili.ui.components.TranslationAttribution(
                 Modifier.align(if (topCaptions) Alignment.TopEnd else Alignment.BottomEnd)
                     .padding(end = 12.dp, top = if (topCaptions) (if (controlsVisible) 66.dp else 12.dp) else 0.dp,
-                        bottom = if (topCaptions) 0.dp else (if (controlsVisible) 90.dp else 12.dp)))
+                        bottom = if (topCaptions) 0.dp else (if (controlsVisible) 90.dp else 12.dp)),
+                compact = true)
         }
         // Every panel is composed above, so anything composed here is painted over it rather than
         // under it — the episode drawer wore a "+85s" across its rows. The control row already
