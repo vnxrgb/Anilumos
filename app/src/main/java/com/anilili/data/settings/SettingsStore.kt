@@ -2570,6 +2570,8 @@ object SettingsStore {
         // The viewer's decision about which of their MyAnimeList tags are lists, which holds for
         // the same account on the next device.
         HIDDEN_MAL_TAGS,
+        // Which linked library the viewer prefers to display is a portable preference.
+        LIBRARY_VIEW_SERVICE,
         // Backed up, unlike the mirror origin below, because it is a decision about who to trust
         // and not an observation about one network: someone whose ISP blocks a source still has
         // that ISP on their next device, and a restore that dropped this would read as the block
