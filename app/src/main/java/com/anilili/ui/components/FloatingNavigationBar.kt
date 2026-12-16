@@ -158,6 +158,7 @@ fun FloatingNavigationBar(
                 Box(
                     Modifier.fillMaxWidth().fillMaxHeight()
                         .graphicsLayer { alpha = 1f - glassProgress }
+                        .then(if (tablet) Modifier.clip(BarShape) else Modifier)
                         .opticalGlass(BarShape, enabled = backdrop != null, navigation = true),
                 )
             }
@@ -178,6 +179,7 @@ fun FloatingNavigationBar(
                                     Modifier.align(Alignment.Center)
                                         .size(compactItem)
                                         .graphicsLayer { alpha = glassProgress }
+                                        .then(if (tablet) Modifier.clip(CircleShape) else Modifier)
                                         .opticalGlass(CircleShape, enabled = backdrop != null, navigation = true),
                                 )
                             }

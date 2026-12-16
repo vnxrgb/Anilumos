@@ -904,11 +904,23 @@ private fun MangaDetailStats(title: MangaTitle, chapterCount: Int) {
         title.year?.let { it.toString() to "Year" },
         (title.knownChapterCount ?: chapterCount.takeIf { it > 0 })?.let { it.toString() to "Chapters" }
     )
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Same centered, overflow-scrollable quick facts treatment as anime details.
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        contentPadding = PaddingValues(vertical = 5.dp),
+    ) {
         items(stats) { (value, label) ->
-            Column(Modifier.widthIn(min = 78.dp).glassCard(RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Column(
+                Modifier.widthIn(min = 90.dp).glassCard(RoundedCornerShape(16.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                    softWrap = false, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 168.dp))
+                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 3.dp))
             }
         }
     }
