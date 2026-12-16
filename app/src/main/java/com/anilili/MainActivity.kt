@@ -1,5 +1,10 @@
 package com.anilili
 
+import com.anilili.ui.components.TabletNavRailWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.anilili.ui.easteregg.HiddenSparks
 import com.anilili.ui.theme.appCanvas
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -1199,7 +1204,7 @@ private fun MiruroRoot(
                             ),
                     ) {
                         if (showTabletCapsule) {
-                            Spacer(Modifier.width(80.dp))
+                            Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)).width(TabletNavRailWidth))
                         } else if (!chromeTakeover.active && showPhoneNavigation &&
                             (deviceProfile.useNavigationRail && !deviceProfile.isTv ||
                                 deviceProfile.isTv && cinema)) {

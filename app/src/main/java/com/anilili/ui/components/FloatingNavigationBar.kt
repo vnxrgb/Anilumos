@@ -1,5 +1,7 @@
 package com.anilili.ui.components
 
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.anilili.ui.tour.TourTarget
 import com.anilili.ui.tour.tourTarget
 
@@ -89,6 +91,7 @@ data class FloatingNavItem(
 /** The capsule's one height; scrolling no longer changes it. */
 val FloatingNavBarExpandedHeight = 52.dp
 val FloatingNavBarMargin = 9.dp
+val TabletNavRailWidth = 76.dp
 
 /** An idle icon's slot: the 48dp touch minimum, so the rest is free for the open pill's label. */
 private val ItemSize = 48.dp
@@ -229,21 +232,25 @@ fun FloatingTabletNavigationRail(
     backdrop: HazeState? = null,
 ) {
     BoxWithConstraints(
-        modifier = modifier.width(80.dp).fillMaxHeight()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+            .width(TabletNavRailWidth).fillMaxHeight()
             .padding(horizontal = 7.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val itemHeight = ((maxHeight - 12.dp) / items.size.coerceAtLeast(1)).coerceIn(44.dp, 58.dp)
-        val shape = RoundedCornerShape(32.dp)
-        Box(Modifier.fillMaxWidth().opticalGlass(shape, enabled = backdrop != null, navigation = true)) {
+        val itemHeight = ((maxHeight - 16.dp) / items.size.coerceAtLeast(1)).coerceIn(48.dp, 56.dp)
+        val shape = RoundedCornerShape(50)
+        // Draw the rim and elevation explicitly: the reserved gutter can contain only the canvas.
+        Box(Modifier.fillMaxWidth().shadow(6.dp, shape, clip = false)
+            .opticalGlass(shape, enabled = backdrop != null, navigation = true)
+            .clip(shape).border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .14f), shape)) {
             androidx.compose.foundation.layout.Column(
                 Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 items.forEach { item ->
                     Box(Modifier.fillMaxWidth().height(itemHeight), contentAlignment = Alignment.Center) {
-                        FloatingNavIcon(item, item.route == selectedRoute, 62.dp, itemHeight >= 52.dp,
+                        FloatingNavIcon(item, item.route == selectedRoute, 60.dp, showLabel = true,
                             onClick = { onSelect(item.route) })
                     }
                 }

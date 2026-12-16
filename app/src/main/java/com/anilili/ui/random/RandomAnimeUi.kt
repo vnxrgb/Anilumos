@@ -262,7 +262,7 @@ fun RandomAnimeDialog(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val height = min(min(maxWidth - 40.dp, MaxCardWidth) * CardAspect, maxHeight - 16.dp)
+                        val height = discoverPortraitCardHeight(maxWidth, maxHeight, device.isTablet)
                         CardStack(
                             state = state,
                             swipe = swipe,
@@ -317,6 +317,12 @@ private fun LandscapeDiscover(
     )
 }
 
+/** A shared portrait card size, keeping the phone/TV proportions and using more of a tablet. */
+internal fun discoverPortraitCardHeight(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, tablet: Boolean): androidx.compose.ui.unit.Dp {
+    val maxCard = if (tablet) min(width * .82f, 460.dp) else min(width - 40.dp, MaxCardWidth)
+    return min(maxCard * CardAspect, height - if (tablet) 24.dp else 16.dp).coerceAtLeast(1.dp)
+}
+
 /** Both media types use exactly the same wide layout, based on manga Discover. */
 @Composable
 internal fun LandscapeDiscoverLayout(
@@ -325,14 +331,14 @@ internal fun LandscapeDiscoverLayout(
     information: @Composable () -> Unit,
     actions: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         header()
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            BoxWithConstraints(Modifier.weight(.46f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                val width = min(min(maxWidth, maxHeight / CardAspect), 300.dp).coerceAtLeast(1.dp)
+            BoxWithConstraints(Modifier.weight(.40f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                val width = min(min(maxWidth, maxHeight / CardAspect), 340.dp).coerceAtLeast(1.dp)
                 poster(Modifier.size(width, width * CardAspect))
             }
-            Column(Modifier.weight(.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(.60f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     information()
                 }
@@ -362,7 +368,7 @@ internal fun DiscoverWideActions(action: String, skipLabel: String, canSkip: Boo
 
 @Composable
 internal fun LandscapeDiscoverInfo(pick: Media) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(pick.title.preferred, color = Color.White,
             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)

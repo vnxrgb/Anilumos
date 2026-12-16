@@ -4,6 +4,7 @@ package com.anilili.ui.home
 
 
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.anilili.ui.easteregg.HiddenSparks
 import com.anilili.ui.theme.canvasColor
 import com.anilili.ui.components.glassAtmosphere
@@ -594,6 +595,8 @@ private fun HomeContent(
         val columns = device.homePosterColumns(available, gridSpacing)
         val cardWidth = if (device.isTv) {
             device.posterWidth
+        } else if (device.isTablet) {
+            ((available - gridSpacing * 3) / if (available >= 800.dp) 6f else 3.5f).coerceIn(112.dp, 156.dp)
         } else {
             minOf(device.posterWidth, available / 2.2f)
         }
@@ -607,7 +610,8 @@ private fun HomeContent(
         val spotlightIds = remember(spotlight) { spotlight.map(Media::id) }
         var activeHeroId by remember(spotlightIds) { mutableStateOf(spotlight.firstOrNull()?.id) }
         val activeHero = spotlight.firstOrNull { it.id == activeHeroId } ?: spotlight.firstOrNull()
-        val portraitHero = !device.isTablet && !device.isExpanded && !device.isTv
+        val configuration = LocalConfiguration.current
+        val portraitHero = !device.isTv && (if (device.isTablet) configuration.screenHeightDp >= configuration.screenWidthDp else !device.isExpanded)
         val hdArt = remember(spotlightIds, portraitHero) { mutableStateMapOf<Int, String?>() }
         LaunchedEffect(activeHero?.id, portraitHero) {
             val media = activeHero ?: return@LaunchedEffect
@@ -900,10 +904,13 @@ private fun HeroPager(
     val activeId = items[activePage].id
     LaunchedEffect(activeId) { onActiveMediaChanged(activeId) }
     val pagerIsDragged by pagerState.interactionSource.collectIsDraggedAsState()
+    val configuration = LocalConfiguration.current
     val heroHeight = topInset + when {
         device.isTv -> 420.dp
+        device.isTablet -> if (configuration.screenWidthDp > configuration.screenHeightDp)
+            (configuration.screenHeightDp.dp / device.uiScale * .70f).coerceIn(300.dp, 410.dp)
+            else 440.dp
         device.isExpanded -> 370.dp
-        device.isTablet -> 340.dp
         // A phone needs a distinct artwork zone above the title and actions. The old 244dp
         // forced long titles, metadata, genre chips, buttons and dots into one crowded block.
         // Keep the hero stable as slides change so page indicators never jump.
@@ -1179,11 +1186,11 @@ private fun HeroCard(
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth(if (device.isExpanded) 0.8f else 1f)
+                .fillMaxWidth(if (device.isTablet) 1f else if (device.isExpanded) 0.8f else 1f)
                 .padding(horizontal = device.pagePadding)
                 .padding(
                     top = if (device.isTv) 16.dp else 8.dp,
-                    bottom = if (device.isTv) 26.dp else if (pageCount > 1) 64.dp else 40.dp,
+                    bottom = if (device.isTv) 26.dp else if (device.isTablet && pageCount > 1) 48.dp else if (pageCount > 1) 64.dp else 40.dp,
                 ),
             horizontalAlignment = if (device.isTv) Alignment.CenterHorizontally else Alignment.Start,
         ) {
@@ -1341,10 +1348,19 @@ private val HERO_BANNER_FADE = Brush.verticalGradient(
 @Composable
 private fun HeroBackdrop(media: Media, topInset: Dp, modifier: Modifier = Modifier, hdArtwork: String? = null) {
     val device = LocalAppDeviceProfile.current
-    val portrait = !device.isTv && !device.isTablet && !device.isExpanded
+    val configuration = LocalConfiguration.current
+    val portrait = !device.isTv && (if (device.isTablet) configuration.screenHeightDp >= configuration.screenWidthDp else !device.isExpanded)
     var hdFailed by remember(hdArtwork) { mutableStateOf(false) }
     val enhanced = hdArtwork.takeUnless { hdFailed }
     val cover = if (portrait) enhanced ?: media.coverImage.best else media.coverImage.best
+    if (device.isTablet) {
+        // A tablet hero is one continuous image, not a fitted 3:1 band over a second blurred copy.
+        val artwork = if (portrait) cover ?: media.wideHeroArtwork() else enhanced ?: media.wideHeroArtwork() ?: cover
+        AsyncImage(model = artwork, contentDescription = null, modifier = modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop, alignment = if (portrait) Alignment.TopCenter else Alignment.Center,
+            onError = { if (enhanced != null) hdFailed = true })
+        return
+    }
     if (portrait && cover != null) {
         HeroArtworkHandoff(
             fallback = media.coverImage.best,
@@ -1388,8 +1404,8 @@ private fun HeroBackdrop(media: Media, topInset: Dp, modifier: Modifier = Modifi
                     drawContent()
                     drawRect(brush = HERO_BANNER_FADE, blendMode = BlendMode.DstIn)
                 },
-            contentScale = if (device.isTablet) ContentScale.Fit else ContentScale.Crop,
-            alignment = if (device.isTablet) Alignment.TopCenter else Alignment.Center,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.Center,
         )
     }
 }

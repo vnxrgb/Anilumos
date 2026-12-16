@@ -1,5 +1,6 @@
 package com.anilili.manga
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.anilili.ui.tour.TourTarget
 import com.anilili.ui.tour.tourTarget
 
@@ -824,7 +825,12 @@ private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topI
     val dragging by pager.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(titles, pager.settledPage) { titles.getOrNull(pager.settledPage)?.let(onActive) }
     val scope = rememberCoroutineScope()
-    val height = topInset + if (device.isExpanded) 370.dp else if (device.isTablet) 340.dp else 378.dp
+    val configuration = LocalConfiguration.current
+    val height = topInset + when {
+        device.isTablet -> if (configuration.screenWidthDp > configuration.screenHeightDp) (configuration.screenHeightDp.dp / device.uiScale * .70f).coerceIn(300.dp, 410.dp) else 440.dp
+        device.isExpanded -> 370.dp
+        else -> 378.dp
+    }
     LaunchedEffect(titles.map { it.identity() }, pager.settledPage, dragging) {
         if (!dragging && titles.size > 1) {
             delay(7000)
@@ -843,7 +849,7 @@ private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topI
                     MangaArtwork(title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, large = true)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .26f), .30f to Color.Black.copy(alpha = .06f), .50f to Color.Black.copy(alpha = .20f), .68f to Color.Black.copy(alpha = .54f), .84f to Color.Black.copy(alpha = .68f), 1f to Color.Black.copy(alpha = .35f))))
                 }
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(if (device.isExpanded) .8f else 1f).padding(horizontal = device.pagePadding).padding(top = 8.dp, bottom = if (titles.size > 1) 64.dp else 40.dp)) {
+                Column(Modifier.align(Alignment.BottomCenter) .fillMaxWidth(if (device.isTablet) 1f else if (device.isExpanded) .8f else 1f).padding(horizontal = device.pagePadding).padding(top = 8.dp, bottom = if (device.isTablet && titles.size > 1) 48.dp else if (titles.size > 1) 64.dp else 40.dp)) {
                     Box(Modifier.fillMaxWidth(if (device.isExpanded) .6f else .78f).height(if (device.isExpanded) 68.dp else 64.dp), contentAlignment = Alignment.CenterStart) {
                         ShrinkingTitle(text = title.title, style = (if (device.isExpanded) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Black, lineHeight = if (device.isExpanded) 42.sp else 28.sp), color = Color.White, maxLines = 2, minFontSize = 17.sp)
                     }

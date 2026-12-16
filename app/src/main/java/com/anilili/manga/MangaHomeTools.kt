@@ -167,14 +167,14 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
             selectedContainerColor = if (landscape) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .20f),
             selectedLabelColor = if (landscape) MaterialTheme.colorScheme.onPrimary else Color.White,
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp), contentPadding = PaddingValues(horizontal = if (landscape) 0.dp else 20.dp)) {
+        LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp), contentPadding = PaddingValues(horizontal = if (landscape) 0.dp else 20.dp)) {
             items(listOf(MangaKind.ALL, MangaKind.MANGA, MangaKind.MANHWA, MangaKind.MANHUA)) { value ->
                 FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.label) }, shape = CircleShape, colors = colors,
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = kind == value, borderColor = Color.White.copy(alpha = if (landscape) .85f else .22f), selectedBorderColor = if (landscape) Color.Transparent else Color.White.copy(alpha = .48f)))
             }
         }
         Text("Discover by mood", modifier = Modifier.fillMaxWidth().padding(horizontal = if (landscape) 0.dp else 24.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .8f))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp), contentPadding = PaddingValues(horizontal = if (landscape) 0.dp else 20.dp)) {
+        LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp), contentPadding = PaddingValues(horizontal = if (landscape) 0.dp else 20.dp)) {
             items(listOf(DiceSource.ANYWHERE) + DiceSource.MOODS) { value ->
                 FilterChip(selected = mood == value, onClick = { mood = value }, label = { Text(value.label) }, shape = CircleShape, colors = colors,
                     border = FilterChipDefaults.filterChipBorder(enabled = true, selected = mood == value, borderColor = Color.White.copy(alpha = if (landscape) .85f else .22f), selectedBorderColor = if (landscape) Color.Transparent else Color.White.copy(alpha = .48f)))
@@ -212,7 +212,7 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
                 com.anilili.ui.random.DiscoverPortraitHeader("Discover manga", onClose)
                 filters(false)
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    val height = minOf(minOf(maxWidth - 40.dp, 380.dp) * 1.5f, maxHeight - 16.dp).coerceAtLeast(1.dp)
+                    val height = com.anilili.ui.random.discoverPortraitCardHeight(maxWidth, maxHeight, device.isTablet)
                     card(Modifier.size(height / 1.5f, height))
                 }
                 SwipeHint(isTv = false, readAction = true)
