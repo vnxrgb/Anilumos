@@ -368,11 +368,10 @@ internal fun LandscapeDiscoverInfo(pick: Media) {
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         PickFacts(pick, Modifier.padding(top = 4.dp))
         if (pick.genres.isNotEmpty()) GenreChips(pick.genres.take(3), Modifier.padding(top = 6.dp))
-        plainSynopsis(pick.description)?.let {
-            Text(it, color = Color.White.copy(alpha = .82f),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 6.dp))
-        }
+        Text(plainSynopsis(pick.description) ?: "Synopsis unavailable.",
+            color = Color.White.copy(alpha = .82f),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -738,9 +737,9 @@ private fun CardInfo(media: Media, modifier: Modifier = Modifier) {
             GenreChips(genres, Modifier.fillMaxWidth().padding(top = 10.dp))
         }
         val synopsis = remember(media.description) { plainSynopsis(media.description) }
-        if (synopsis != null) {
+        run {
             Text(
-                text = synopsis,
+                text = synopsis ?: "Synopsis unavailable.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.78f),
                 // Up to three, but only as many as the text fills: a short synopsis keeps its one

@@ -1379,6 +1379,38 @@ class MiruroRepository(
             (requested.mapNotNull(available::get) + ambiguous).distinctBy(Media::id)
         }
 
+    /** Discover needs descriptions even when its source is a compact Browse/list/taste record. */
+    suspend fun withDiscoverSynopses(items: List<Media>): List<Media> {
+        val missing = items.filter { it.id > 0 && it.description.isNullOrBlank() }.map { it.id }.distinct()
+        if (missing.isEmpty()) return items
+        val descriptions = cardBatchGate.withLock {
+            val serializer = Media.serializer()
+            val prefix = "discover-synopsis:v1:"
+            val records = mutableMapOf<Int, Media>()
+            missing.forEach { id ->
+                cache.getIfFresh("$prefix$id", serializer, ::airingRecordOutdated)?.let { records[id] = it }
+            }
+            missing.filterNot { it in records }.chunked(50).forEach { chunk ->
+                val fetched = try {
+                    aniList.mediaByIds(chunk, includeSynopsis = true)
+                } catch (error: Exception) {
+                    error.rethrowIfCancellation()
+                    emptyList()
+                }
+                fetched.forEach { records[it.id] = it }
+                if (fetched.isNotEmpty()) cache.putBatch(
+                    fetched.associate { "$prefix${it.id}" to kotlinx.serialization.json.Json.encodeToString(serializer, it) },
+                    INFO_TTL,
+                )
+            }
+            records.mapValues { it.value.description }
+        }
+        return items.map { media ->
+            val synopsis = descriptions[media.id]
+            if (media.description.isNullOrBlank() && !synopsis.isNullOrBlank()) media.copy(description = synopsis) else media
+        }
+    }
+
     private fun airingRecordOutdated(media: Media, fetchedAtMs: Long): Boolean {
         val airsAt = media.nextAiringEpisode?.airingAt?.times(1000) ?: return false
         return airsAt > fetchedAtMs && airsAt <= System.currentTimeMillis()
