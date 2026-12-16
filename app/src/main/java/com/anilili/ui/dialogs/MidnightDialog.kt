@@ -407,6 +407,8 @@ fun MidnightModal(
         ) {
             val width = if (device.isTv) {
                 (maxWidth * 0.46f).coerceIn(320.dp, 560.dp)
+            } else if (device.isTablet) {
+                maxWidth.coerceAtMost(620.dp)
             } else {
                 maxWidth
             }

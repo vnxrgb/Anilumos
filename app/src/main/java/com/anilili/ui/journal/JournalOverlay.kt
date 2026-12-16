@@ -262,7 +262,7 @@ fun JournalOverlay(visible: Boolean, anime: JournalContext, bottomSpace: android
             }
         }
         val editor: @Composable () -> Unit = {
-            Column(Modifier.align(Alignment.Center).padding(if (imeVisible) 6.dp else 12.dp).widthIn(max = if (tv) 900.dp else 520.dp).fillMaxWidth().fillMaxHeight(if (imeVisible) 1f else .94f)
+            Column(Modifier.align(Alignment.Center).padding(if (imeVisible) 6.dp else 12.dp).widthIn(max = if (tv) 900.dp else if (tablet) 820.dp else 520.dp).fillMaxWidth().fillMaxHeight(if (imeVisible) 1f else .94f)
                 .graphicsLayer {
                     val t = if (tv) 1f else expansion.coerceIn(0f,1f)
                     scaleX = .22f + .78f*t; scaleY = scaleX; alpha = t

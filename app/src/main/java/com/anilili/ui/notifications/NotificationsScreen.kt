@@ -1,5 +1,6 @@
 package com.anilili.ui.notifications
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.anilili.ui.theme.canvasColor
 import com.anilili.ui.components.glassAtmosphere
 import com.anilili.ui.components.glassCard
@@ -298,6 +299,8 @@ private fun NotificationList(
         return
     }
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val columns = if (LocalAppDeviceProfile.current.isTablet && maxWidth >= 820.dp) 2 else 1
     LazyColumn(
         // Scroll padding, not layout padding, so rows pass under the bar as it retreats.
         contentPadding = PaddingValues(
@@ -355,12 +358,21 @@ private fun NotificationList(
                     modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
                 )
             }
-            sectionItems.forEach { item ->
-                item(key = item.id) {
-                    NotificationCard(item, onClick = { item.mediaId?.let(onAnimeClick) })
+            sectionItems.chunked(columns).forEach { cards ->
+                item(key = "row-${cards.first().id}") {
+                    if (columns == 1) {
+                        val card = cards.single()
+                        NotificationCard(card, onClick = { card.mediaId?.let(onAnimeClick) })
+                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        cards.forEach { card ->
+                            Box(Modifier.weight(1f)) { NotificationCard(card, onClick = { card.mediaId?.let(onAnimeClick) }) }
+                        }
+                        repeat(columns - cards.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
+    }
     }
 }
 

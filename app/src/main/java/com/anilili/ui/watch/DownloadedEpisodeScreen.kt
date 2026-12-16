@@ -1,5 +1,7 @@
 package com.anilili.ui.watch
 
+import android.os.Build
+import androidx.compose.ui.platform.LocalConfiguration
 import com.anilili.ui.rethrowIfCancellation
 import com.anilili.diagnostics.DiagnosticsLog
 import kotlin.math.roundToInt
@@ -118,15 +120,19 @@ fun DownloadedEpisodeScreen(
     }
 
     // Auto rotate downloaded video to fullscreen landscape without needing to rotate device manually
-    DisposableEffect(Unit, device.isTv) {
-        if (activity != null && !device.isTv) {
+    val tabletWindow = device.isTablet || LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val multiWindow = Build.VERSION.SDK_INT >= 24 && activity?.isInMultiWindowMode == true
+    DisposableEffect(device.isTv, tabletWindow, multiWindow) {
+        val previousOrientation = activity?.requestedOrientation
+        val manageOrientation = activity != null && !device.isTv && !tabletWindow && !multiWindow
+        if (activity != null && manageOrientation) {
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
         onDispose {
             val w = activity?.window
             if (activity != null && w != null) {
-                if (!device.isTv) {
-                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                if (manageOrientation && previousOrientation != null) {
+                    activity.requestedOrientation = previousOrientation
                 }
                 WindowInsetsControllerCompat(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
             }

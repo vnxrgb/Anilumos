@@ -713,7 +713,7 @@ private fun DetailContent(
         LazyColumn(
             state = detailListState,
             // Keep content above the floating navigation instead of covering the next card.
-            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize().padding(
+            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize().padding(
                 bottom = if (device.isTv) 0.dp else LocalAppChromeBottomInset.current,
             ),
             // Scroll padding, not layout padding, so rows travel under the bar as it retreats. The
@@ -783,6 +783,23 @@ private fun DetailContent(
 
             when (selectedTab) {
                 DetailTab.HOME -> {
+                    if (device.isTablet && device.widthDp / device.uiScale >= 1000f) {
+                        item(key = "wide-overview") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(.44f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    QuickFacts(info)
+                                    if (franchiseEntries.size > 1) FranchiseProgressCard(franchiseEntries, completedFranchiseIds) { franchiseOpen = true }
+                                    info.nextAiringEpisode?.airingAt?.let { NextAiringCard(it, info.nextAiringEpisode.episode) }
+                                    if (info.genres.isNotEmpty()) GenreRow(info.genres)
+                                    MetadataCard(info)
+                                }
+                                Column(Modifier.weight(.56f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Description(info.description)
+                                    info.trailer?.takeIf { it.watchUrl != null }?.let { TrailerCard(it) }
+                                }
+                            }
+                        }
+                    } else {
                     item { Box(Modifier.balancedReveal(info.id, once = true)) { QuickFacts(info) } }
                     if (franchiseEntries.size > 1) item(key = "franchise-overview") {
                         FranchiseProgressCard(franchiseEntries, completedFranchiseIds) { franchiseOpen = true }
@@ -796,6 +813,7 @@ private fun DetailContent(
                         item(key = "trailer") { TrailerCard(trailer) }
                     }
                     item { MetadataCard(info) }
+                    }
                     if (!device.isTv) item(key = "source-material") { AnimeSourceMaterial(info) }
                 }
 
@@ -966,7 +984,7 @@ private fun DetailContent(
                     }
                     val titlesOnly = relatedLayout == RelatedLayout.TITLES
                     val spacing = if (device.isTv) 16.dp else 9.dp
-                    val pageWidth = (device.widthDp.dp / device.uiScale).coerceAtMost(if (device.isTablet) 920.dp else if (device.isTv) 1200.dp else device.widthDp.dp)
+                    val pageWidth = (device.widthDp.dp / device.uiScale).coerceAtMost(if (device.isTablet) 1240.dp else if (device.isTv) 1200.dp else device.widthDp.dp)
                     val columns = device.homePosterColumns(pageWidth - device.pagePadding * 2f, spacing)
                     if (active != RelatedFilter.SUGGESTIONS) {
                         val shelf = active.group
