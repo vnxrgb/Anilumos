@@ -40,7 +40,7 @@ class ReaderSubtitleTranslationTest {
         assertEquals("Je voulais te dire la vérité.", cues.joinToString(" ") { it.text })
     }
 
-    @Test fun doesNotJoinCompletedDialogueOrSpeakerChanges() = runBlocking {
+    @Test fun doesNotJoinCompletedDialogueOrSpeakerChanges() = runBlocking<Unit> {
         val raw = "1\n00:00:01,000 --> 00:00:02,000\nStop!\n\n2\n00:00:02,100 --> 00:00:03,000\n- wait\n\n3\n00:00:03,100 --> 00:00:04,000\nplease.\n"
         translateSubtitleText(raw) { lines ->
             assertEquals(listOf("Stop!", "- wait", "please."), lines)
