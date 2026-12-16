@@ -191,7 +191,8 @@ fun RandomAnimeDialog(
     val pick = state.pick
     val device = LocalAppDeviceProfile.current
     val isTv = device.isTv
-    val wide = !isTv && device.widthDp > device.heightDp
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val wide = !isTv && configuration.screenWidthDp > configuration.screenHeightDp
     // One swipe per card, so the card dealt next starts at rest however far the last was thrown.
     val swipe = remember(pick?.id) { SwipeState() }
     PickTheme(pick?.coverImage?.color) {

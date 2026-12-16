@@ -159,7 +159,8 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
     val backdrop = rememberPopupBackdrop()
     val loader = MangaNetwork.catalogueImageLoader(LocalContext.current)
     val device = LocalAppDeviceProfile.current
-    val wide = !device.isTv && device.widthDp > device.heightDp
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val wide = !device.isTv && configuration.screenWidthDp > configuration.screenHeightDp
     val filters: @Composable (Boolean) -> Unit = { landscape ->
         val colors = FilterChipDefaults.filterChipColors(
             containerColor = Color.Black.copy(alpha = .32f), labelColor = Color.White.copy(alpha = .85f),
