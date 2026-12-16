@@ -61,7 +61,7 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
                 TranslationLanguageChoice("Original language", from, sourceLanguages, !busy) { reset(); from = it; prefs.edit().putString("subtitle_source", it).apply() }
                 TranslationLanguageChoice("Translate to", target, translationLanguages, !busy) { reset(); target = it; prefs.edit().putString("subtitle_target", it).apply() }
                 TranslationMobileData(mobileData, !busy) { mobileData = it; prefs.edit().putBoolean("mobile_data", it).apply() }
-                Button(enabled = !busy && selected != null && from != target, onClick = {
+                Button(colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface), enabled = !busy && selected != null && from != target, onClick = {
                     val track = selected ?: return@Button
                     reset(); busy = true; progress = 0 to 0; stage = "Loading subtitle track"
                     job = scope.launch {
@@ -69,6 +69,7 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
                         var keep = false
                         try {
                             val text = withContext(Dispatchers.IO) { loadSubtitleText(context, track) } ?: error("Subtitle is unavailable")
+                            stage = "Parsing subtitle track"
                             val output = translateSubtitleText(text) { lines ->
                                 val originalLanguage = if (from == "auto") translationSourceHint(track.language, track.label) ?: detectTranslationScript(lines.joinToString(" ")) ?: error("Source language unclear") else from
                                 check(originalLanguage != target) { "Choose a different target language" }
@@ -84,18 +85,18 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
                             pending = file; keep = true
                             notice = "Translated track ready. Original captions are unchanged."
                         } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (error: Exception) { failed = true; notice = translationFailure(stage, error) }
+                        catch (error: Exception) { reportTranslationFailure(stage, error); failed = true; notice = translationFailure(stage, error) }
                         finally {
                             if (!keep) withContext(NonCancellable + Dispatchers.IO) { file?.delete() }
                             busy = false
                         }
                     }
-                }) { Text(if (failed) "Retry translation" else "Translate with Google", color = MaterialTheme.colorScheme.onPrimary) }
+                }) { Text(if (failed) "Retry translation" else "Translate with Google", color = MaterialTheme.colorScheme.surface) }
                 if (busy) {
                     if (progress.second > 0) LinearProgressIndicator(progress = { progress.first.toFloat() / progress.second }, modifier = Modifier.fillMaxWidth())
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(if (progress.second == 0) stage else "${progress.first} / ${progress.second} unique lines", color = MaterialTheme.colorScheme.onSurface)
-                    TextButton(onClick = { job?.cancel() }) { Text("Cancel translation", color = MaterialTheme.colorScheme.primary) }
+                    TextButton(onClick = { job?.cancel() }) { Text("Cancel translation", color = MaterialTheme.colorScheme.onSurface) }
                 }
                 notice?.let { Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
                 pending?.let {
@@ -111,6 +112,6 @@ internal fun SubtitleTranslationDialog(subtitles: List<SubtitleItem>, onAttach: 
                 pending = null
                 onAttach(AttachedSubtitle(SubtitleItem(Uri.fromFile(file).toString(), "Google Translate · " + translationLanguageName(target), target, MimeTypes.APPLICATION_SUBRIP)))
                 onClose()
-            }) { Text("Use translated captions", color = if (!busy && pending != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)) }
-        }, dismiss = { TextButton(onClick = onClose) { Text("Close", color = MaterialTheme.colorScheme.primary) } })
+            }) { Text("Use translated captions", color = if (!busy && pending != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)) }
+        }, dismiss = { TextButton(onClick = onClose) { Text("Close", color = MaterialTheme.colorScheme.onSurface) } })
 }

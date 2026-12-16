@@ -54,8 +54,16 @@ internal fun translationFailure(stage: String, error: Exception): String = when 
     error.message == "Subtitle is unavailable" -> "Unable to load this subtitle track. Try another track."
     error.message == "Choose a different target language" -> "Choose a different target language."
     error.message == "Source language unclear" -> "Source language could not be identified. Select the original language manually."
+    stage == "Parsing subtitle track" -> "Could not parse subtitle timing or text. Choose another subtitle track."
     stage == "Preparing language models" -> "Language model download failed. Check your connection, available storage and mobile data setting, then retry."
     stage == "Recognizing page text" -> "Text recognition failed. Try selecting the page language manually."
     stage == "Translating" -> "Translation could not finish. Retry or choose another language."
     else -> "Could not prepare translation. Try again or choose a different source."
+}
+
+internal fun reportTranslationFailure(stage: String, error: Exception) {
+    val type = error.javaClass.simpleName
+    val code = runCatching { error.javaClass.getMethod("getErrorCode").invoke(error) as? Int }.getOrNull()
+    android.util.Log.w("AniLumosTranslation", "$stage: $type code=$code")
+    com.anilili.diagnostics.DiagnosticsLog.event("Translation stage=$stage error=$type code=$code")
 }

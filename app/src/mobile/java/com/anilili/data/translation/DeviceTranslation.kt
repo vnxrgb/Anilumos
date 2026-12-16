@@ -8,7 +8,6 @@ import com.anilili.data.device.readTelevisionSignals
 import com.anilili.data.device.televisionSignal
 import com.anilili.data.settings.FormFactorPreference
 import com.google.android.gms.tasks.Task
-import com.google.mlkit.common.MlKit
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateRemoteModel
@@ -45,7 +44,7 @@ internal object DeviceTranslation {
 
     private fun initialize(context: Context) {
         check(available(context)) { "Translation is only available on supported handheld devices." }
-        MlKit.initialize(context.applicationContext)
+        // Standard ML Kit provider initializes the context once.
     }
 
     // A native Task may keep reading its bitmap after cancellation. Wait for completion before
@@ -115,7 +114,9 @@ internal object DeviceTranslation {
             var best = emptyList<TranslationRegion>()
             for (candidate in candidates) {
                 currentCoroutineContext().ensureActive()
-                val regions = recognize(context, bitmap, candidate)
+                val regions = try { recognize(context, bitmap, candidate) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { android.util.Log.w("AniLumosTranslation", "OCR script $candidate failed: ${error.javaClass.simpleName}"); continue }
                 val detected = detectTranslationScript(regions.joinToString(" ") { it.original })
                 if (regions.isNotEmpty() && detected == candidate) return@withContext regions
                 if (regions.sumOf { it.original.length } > best.sumOf { it.original.length }) best = regions
@@ -131,7 +132,9 @@ internal object DeviceTranslation {
                 else -> TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             }
             try {
-                val result = recognizer.process(InputImage.fromBitmap(bitmap, 0)).finish()
+                val software = if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: error("Unsupported page image")
+                val result = try { recognizer.process(InputImage.fromBitmap(software, 0)).finish() }
+                    finally { if (software !== bitmap) software.recycle() }
                 currentCoroutineContext().ensureActive()
                 result.textBlocks.take(200).mapNotNull { block ->
                     val bounds = block.boundingBox ?: return@mapNotNull null

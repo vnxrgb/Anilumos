@@ -451,7 +451,7 @@ internal fun PlayerControlsScaffold(
                     topRightIcons()
                     // Inline mode keeps utility buttons at the top edge, out of the
                     // subtitle and seekbar area. Fullscreen retains its bottom dock.
-                    if (!showBack && compactHeight) bottomRightIcons()
+                    // Utility controls now live in the lower compact dock.
                 }
             }
         }
@@ -575,14 +575,10 @@ internal fun PlayerControlsScaffold(
                         }
                         PlayerTimePill(formatPlayerTime(shownMs), fontSize = metrics.timeTextSize)
                     }
-                    if (showBack) {
-                        // Short landscape windows cannot safely scale action targets below 48dp.
-                        // Allow horizontal scrolling instead; all existing callbacks stay intact.
-                        PlayerActionRow(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            CompositionLocalProvider(LocalPlayerLayoutMetrics provides metrics) {
-                                bottomPrimaryIcons()
-                                bottomRightIcons()
-                            }
+                    PlayerActionRow(modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
+                        CompositionLocalProvider(LocalPlayerLayoutMetrics provides metrics) {
+                            if (showBack) bottomPrimaryIcons()
+                            bottomRightIcons()
                         }
                     }
                 }

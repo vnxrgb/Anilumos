@@ -336,6 +336,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // Fold posture and physical hinge bounds for the manga Book Mode.
     implementation("androidx.window:window:1.3.0")
+    implementation("io.github.oleksandrbalan:pagecurl:1.5.1")
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

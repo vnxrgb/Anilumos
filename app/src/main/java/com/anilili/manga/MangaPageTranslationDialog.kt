@@ -58,7 +58,7 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
                 TranslationLanguageChoice("Page language", from, sourceLanguages, !busy) { from = it; results = emptyList(); notice = null; failed = false; prefs.edit().putString("manga_source", it).apply() }
                 TranslationLanguageChoice("Translate to", to, translationLanguages, !busy) { to = it; results = emptyList(); notice = null; failed = false; prefs.edit().putString("manga_target", it).apply() }
                 TranslationMobileData(mobileData, !busy) { mobileData = it; prefs.edit().putBoolean("mobile_data", it).apply() }
-                Button(enabled = !busy, onClick = {
+                Button(colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface), enabled = !busy, onClick = {
                     busy = true; notice = null; results = emptyList(); failed = false; progress = 0 to 0; stage = "Loading page image"
                     job = scope.launch {
                         var owned: Bitmap? = null
@@ -85,18 +85,18 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
                             image = bitmap; owned = null
                             results = regions.zip(translated).map { (region, text) -> TranslatedRegion(region, text) }
                         } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (error: Exception) { failed = true; notice = translationFailure(stage, error) }
+                        catch (error: Exception) { reportTranslationFailure(stage, error); failed = true; notice = translationFailure(stage, error) }
                         finally {
                             // Only unpublished images are recycled; the preview holds its own displayed reference.
                             owned?.recycle(); busy = false
                         }
                     }
-                }) { Text(if (failed) "Retry translation" else "Translate with Google", color = MaterialTheme.colorScheme.onPrimary) }
+                }) { Text(if (failed) "Retry translation" else "Translate with Google", color = MaterialTheme.colorScheme.surface) }
                 if (busy) {
                     if (progress.second > 0) LinearProgressIndicator(progress = { progress.first.toFloat() / progress.second }, modifier = Modifier.fillMaxWidth())
                     else LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(if (progress.second == 0) stage else "${progress.first} / ${progress.second} text regions", color = MaterialTheme.colorScheme.onSurface)
-                    TextButton(onClick = { job?.cancel() }) { Text("Cancel", color = MaterialTheme.colorScheme.primary) }
+                    TextButton(onClick = { job?.cancel() }) { Text("Cancel", color = MaterialTheme.colorScheme.onSurface) }
                 }
                 notice?.let { Text(it, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
                 val preview = image
@@ -132,5 +132,5 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
                     Text("Automatic translation may be inaccurate. Google disclaims warranties relating to accuracy, reliability, merchantability, fitness for purpose and noninfringement.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-        }, confirm = { TextButton(onClick = onDismiss) { Text("Close", color = MaterialTheme.colorScheme.primary) } })
+        }, confirm = { TextButton(onClick = onDismiss) { Text("Close", color = MaterialTheme.colorScheme.onSurface) } })
 }

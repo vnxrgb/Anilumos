@@ -84,6 +84,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import eu.wewox.pagecurl.ExperimentalPageCurlApi
+import eu.wewox.pagecurl.page.PageCurl
+import eu.wewox.pagecurl.page.rememberPageCurlState
+import eu.wewox.pagecurl.config.rememberPageCurlConfig
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -1216,7 +1220,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
 private data class PreparedReaderChapter(val chapter: String, val at: Long, val pages: List<MangaPage>)
 
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalPageCurlApi::class)
 private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaSource, store: MangaReadingStore, chapters: List<MangaChapter>, onBack: () -> Unit, onFinished: () -> Unit, onReaderBottomSpace: (androidx.compose.ui.unit.Dp) -> Unit, onChapter: (MangaChapter) -> Unit, previousChapter: (() -> Unit)? = null, nextChapter: (() -> Unit)? = null, upcomingChapter: MangaChapter? = null, startAtEnd: Boolean = false) {
     val offlineStore = LocalMangaOffline.current
     // At most one next-chapter manifest, held only for this reader/title. No bitmap prefetch.
@@ -1398,19 +1402,27 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 ReaderLayout.BOOK -> readerBookIsSpread(maxWidth.value, maxHeight.value, panes.hingeAware)
             }
             val groups = remember(pages.size, double, options.shift) { readerPageGroups(pages.size, double, options.shift) }
-            key(chapter.id, mode, double, options.shift, previousChapter != null) {
+            val useCurl = options.transition == ReaderTransition.CURL && !magnify && mode in listOf(ReadingMode.RTL, ReadingMode.LTR)
+            key(chapter.id, mode, double, options.shift, previousChapter != null, useCurl) {
             Column(Modifier.fillMaxSize()) {
             val scope = rememberCoroutineScope()
             val leading = if (previousChapter != null) 1 else 0
             val list = rememberLazyListState(initialFirstVisibleItemIndex = position.coerceIn(0, pages.lastIndex) + leading)
             val pager = rememberPagerState(initialPage = groups.indexOfFirst { position in it }.coerceAtLeast(0) + leading, pageCount = { groups.size + leading + if (nextChapter != null) 1 else 0 })
+            val reverseCurl = mode == ReadingMode.RTL
+            fun curlIndex(index: Int): Int = if (reverseCurl) pager.pageCount - 1 - index else index
+            val initialCurlIndex = remember { curlIndex(groups.indexOfFirst { position in it }.coerceAtLeast(0) + leading) }
+            val curlState = rememberPageCurlState(initialCurrent = initialCurlIndex)
+            fun settledGroup(): Int = if (useCurl) curlIndex(curlState.current) else pager.settledPage
+            fun currentGroup(): Int = if (useCurl) curlIndex(curlState.current) else pager.currentPage
+            fun pageMoving(): Boolean = if (useCurl) kotlin.math.abs(curlState.progress) > .001f else pager.isScrollInProgress
             var advancing by remember { mutableStateOf(false) }
             var lastPageRendered by remember { mutableStateOf(false) }
             val advance: () -> Unit = {
                 if (!advancing && nextChapter != null) {
                     advancing = true
                     if (!options.incognito && lastPageRendered && (position == pages.lastIndex ||
-                            (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.lastOrNull().orEmpty() && pager.settledPage - leading >= groups.lastIndex))) onFinished()
+                            (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.lastOrNull().orEmpty() && settledGroup() - leading >= groups.lastIndex))) onFinished()
                     nextChapter.invoke()
                 }
             }
@@ -1424,7 +1436,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             val currentRetreat by rememberUpdatedState(retreat)
             LaunchedEffect(pager, mode, leading, nextChapter != null) {
                 if (mode != ReadingMode.WEBTOON) {
-                    snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { settled ->
+                    snapshotFlow { settledGroup() }.distinctUntilChanged().collect { settled ->
                         if (leading == 1 && settled == 0) currentRetreat()
                         else if (nextChapter != null && settled == groups.size + leading) currentAdvance()
                     }
@@ -1451,7 +1463,14 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 val index = target.coerceIn(0, pages.lastIndex)
                 if (mode == ReadingMode.WEBTOON) list.scrollToItem(index + leading) else {
                     val group = groups.indexOfFirst { index in it }.coerceAtLeast(0) + leading
-                    if (options.animate && kotlin.math.abs(group - pager.currentPage) == 1) pager.animateScrollToPage(group) else pager.scrollToPage(group)
+                    if (useCurl) {
+                        val physical = curlIndex(group)
+                        when (physical - curlState.current) {
+                            1 -> curlState.next()
+                            -1 -> curlState.prev()
+                            else -> curlState.snapTo(physical)
+                        }
+                    } else if (options.animate && kotlin.math.abs(group - currentGroup()) == 1) pager.animateScrollToPage(group) else pager.scrollToPage(group)
                 }
                 position = index
             } }
@@ -1508,10 +1527,10 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     dismissButton = { TextButton(onClick = { pageMenu = false; bookmarksMenu = true }) { Text("Bookmarks") } })
             }
             LaunchedEffect(list, pager, mode) {
-                snapshotFlow { if (mode == ReadingMode.WEBTOON) list.firstVisibleItemIndex - leading else groups.getOrNull(pager.settledPage - leading)?.firstOrNull() ?: -1 }.distinctUntilChanged().collect { index ->
+                snapshotFlow { if (mode == ReadingMode.WEBTOON) list.firstVisibleItemIndex - leading else groups.getOrNull(settledGroup() - leading)?.firstOrNull() ?: -1 }.distinctUntilChanged().collect { index ->
                     if (index !in pages.indices) return@collect
                     // Preserve the exact page when an orientation or fold change regroups it.
-                    val group = groups.getOrNull(pager.settledPage - leading).orEmpty()
+                    val group = groups.getOrNull(settledGroup() - leading).orEmpty()
                     val resolved = if (mode != ReadingMode.WEBTOON && position in group) position else index
                     position = resolved; if (!options.incognito) store.progress(title, chapter.id, resolved, chapter.chapterNumber, pages.size)
                 }
@@ -1521,9 +1540,9 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     if (direction > 0 && position == pages.lastIndex) advance()
                     else if (direction < 0 && position == 0 && previousChapter != null) retreat()
                     else jump(position + direction)
-                } else if (direction > 0 && pager.currentPage - leading >= groups.lastIndex) advance()
-                else if (direction < 0 && pager.currentPage <= leading && previousChapter != null) retreat()
-                else groups.getOrNull(pager.currentPage - leading + direction)?.firstOrNull()?.let(jump)
+                } else if (direction > 0 && currentGroup() - leading >= groups.lastIndex) advance()
+                else if (direction < 0 && currentGroup() <= leading && previousChapter != null) retreat()
+                else groups.getOrNull(currentGroup() - leading + direction)?.firstOrNull()?.let(jump)
             }
             val currentTurn by rememberUpdatedState(turn)
             val horizontalReverse = (mode == ReadingMode.RTL) xor (LocalLayoutDirection.current == LayoutDirection.Rtl)
@@ -1533,7 +1552,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 onDispose { ReaderVolumeKeys.turn = null }
             }
             LaunchedEffect(options.autoHide, list, pager) {
-                if (options.autoHide) snapshotFlow { if (mode == ReadingMode.WEBTOON) list.isScrollInProgress else pager.isScrollInProgress }.collect { if (it) controls = false }
+                if (options.autoHide) snapshotFlow { if (mode == ReadingMode.WEBTOON) list.isScrollInProgress else pageMoving() }.collect { if (it) controls = false }
             }
             val tapPage: (Float, Float) -> Unit = { x, y ->
                 val dir = readerTapDirection(x, y, options.zones, mode == ReadingMode.RTL, options.invertZones)
@@ -1600,11 +1619,17 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     }
                     val allowDrag = options.transition != ReaderTransition.INSTANT
                     if (mode == ReadingMode.VERTICAL) androidx.compose.foundation.pager.VerticalPager(state = pager, modifier = Modifier.fillMaxSize(), userScrollEnabled = allowDrag, pageContent = { spread(it) })
-                    else HorizontalPager(state = pager, reverseLayout = mode == ReadingMode.RTL, modifier = Modifier.fillMaxSize(), userScrollEnabled = allowDrag) { pageIndex ->
-                        if (options.transition == ReaderTransition.CURL && !magnify) {
-                            ReaderCurlPage(pager, pageIndex, horizontalReverse, pageBackground, double = double) { spread(pageIndex) }
-                        } else spread(pageIndex)
-                    }
+                    else if (useCurl) {
+                        val config = rememberPageCurlConfig(backPageColor = Color(0xFFF5F2ED),
+                            backPageContentAlpha = .48f, shadowAlpha = .26f,
+                            tapForwardEnabled = false, tapBackwardEnabled = false, tapCustomEnabled = false)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            PageCurl(count = pager.pageCount, state = curlState, config = config,
+                                modifier = Modifier.fillMaxSize().clipToBounds()) { physical ->
+                                Box(Modifier.fillMaxSize().background(pageBackground)) { spread(curlIndex(physical)) }
+                            }
+                        }
+                    } else HorizontalPager(state = pager, reverseLayout = mode == ReadingMode.RTL, modifier = Modifier.fillMaxSize(), userScrollEnabled = allowDrag) { spread(it) }
                 }
                 if (options.pageNumber && !controls) Text("${position + 1} / ${pages.size}", color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = .65f)).padding(horizontal = 9.dp, vertical = 3.dp))
 
@@ -1620,15 +1645,15 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     var scrub by remember { mutableStateOf<Long?>(null) }
                     CompositionLocalProvider(LocalContentColor provides ink) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) 1 else -1) }, enabled = if (mode == ReadingMode.RTL) pager.currentPage - leading < groups.lastIndex || nextChapter != null else if (mode == ReadingMode.WEBTOON) (position > 0 || previousChapter != null) else pager.currentPage > leading || previousChapter != null) { Icon(Icons.Default.ChevronLeft, if (mode == ReadingMode.RTL) "Next page" else "Previous page") }
+                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) 1 else -1) }, enabled = if (mode == ReadingMode.RTL) currentGroup() - leading < groups.lastIndex || nextChapter != null else if (mode == ReadingMode.WEBTOON) (position > 0 || previousChapter != null) else currentGroup() > leading || previousChapter != null) { Icon(Icons.Default.ChevronLeft, if (mode == ReadingMode.RTL) "Next page" else "Previous page") }
                             PlayerSeekBar(positionMs = position * 1000L, durationMs = pages.lastIndex * 1000L,
                                 bufferedPositionMs = position * 1000L, onSeek = { jump((it / 1000f).roundToInt()) },
                                 onScrubChange = { scrub = it }, modifier = Modifier.weight(1f), touchHeight = 28.dp, trackInk = chromeInk, accentOverride = MaterialTheme.colorScheme.primary, reversed = mode == ReadingMode.RTL)
-                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) -1 else 1) }, enabled = if (mode == ReadingMode.RTL) pager.currentPage > leading || previousChapter != null else if (mode == ReadingMode.WEBTOON) position < pages.lastIndex || nextChapter != null else pager.currentPage - leading < groups.lastIndex || nextChapter != null) { Icon(Icons.Default.ChevronRight, if (mode == ReadingMode.RTL) "Previous page" else "Next page") }
+                            IconButton(onClick = { turn(if (mode == ReadingMode.RTL) -1 else 1) }, enabled = if (mode == ReadingMode.RTL) currentGroup() > leading || previousChapter != null else if (mode == ReadingMode.WEBTOON) position < pages.lastIndex || nextChapter != null else currentGroup() - leading < groups.lastIndex || nextChapter != null) { Icon(Icons.Default.ChevronRight, if (mode == ReadingMode.RTL) "Previous page" else "Next page") }
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(pager.settledPage - leading).orEmpty()))
+                            val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(settledGroup() - leading).orEmpty()))
                             val showBookmark = options.pageBookmarkShortcut || options.bookmarkShortcut
                             val buttonCount = 4 + (if (translationAvailable) 1 else 0) + (if (options.chapterShortcut) 1 else 0) + (if (showBookmark) 1 else 0) + (if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) 1 else 0) + (if (finishAvailable) 1 else 0)
                             val needsScroll = maxWidth < (buttonCount * 48).dp
@@ -1709,15 +1734,23 @@ private fun MangaReaderWindow(fullscreen: Boolean, awake: Boolean, brightness: F
 private fun MangaReaderSettings(mode: ReadingMode, background: ReaderBackground, ambient: Boolean, fullscreen: Boolean, magnify: Boolean, awake: Boolean, brightness: Float, ambientStrength: Float, options: ReaderPreferences, onMode: (ReadingMode) -> Unit, onBackground: (ReaderBackground) -> Unit, onAmbient: (Boolean) -> Unit, onFullscreen: (Boolean) -> Unit, onMagnify: (Boolean) -> Unit, onAwake: (Boolean) -> Unit, onBrightness: (Float) -> Unit, onAmbientStrength: (Float) -> Unit, onDismiss: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(ReaderSettingsTab.GENERAL) }
     PlayerModalSheet(title = "Reader settings", closeDescription = "Close reader settings", onDismiss = onDismiss, kicker = "READING", useAppAccent = true) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ReaderSettingsTab.entries.forEach { option -> FilterChip(selected = tab == option, onClick = { tab = option }, label = { Text(option.label) }, shape = CircleShape, colors = readerChoiceColors()) }
-        }
+        if (tab != ReaderSettingsTab.GENERAL) TextButton(onClick = { tab = ReaderSettingsTab.GENERAL }) { Text("‹ Reader settings") }
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             when(tab) {
                 ReaderSettingsTab.GENERAL -> {
-                    ReaderChoices("Reading mode", ReadingMode.entries, mode, { it.label }, onMode)
-                    ReaderChoices("Rotation", ReaderRotation.entries, options.rotation, { it.label }) { options.rotation = it }
-                    ReaderChoices("Background", ReaderBackground.entries, background, { it.label }, onBackground)
+                    ReaderSettingChoice("Reading mode", ReadingMode.entries, mode, { it.label }, onMode)
+                    if (mode != ReadingMode.WEBTOON) {
+                        ReaderSettingChoice("Page layout", ReaderLayout.entries, options.layout, { it.label }) { options.layout = it }
+                        ReaderSettingChoice("Page transition", ReaderTransition.entries, options.transition, { it.label }) { options.transition = it }
+                        ReaderSettingChoice("Image scaling", ReaderScale.entries, options.scale, { it.label }) { options.scale = it }
+                    }
+                    ReaderSettingChoice("Screen orientation", ReaderRotation.entries, options.rotation, { it.label }) { options.rotation = it }
+                    HorizontalDivider()
+                    ReaderSettingsLink("Appearance", "Background, filters and ambient lighting") { tab = ReaderSettingsTab.FILTERS }
+                    ReaderSettingsLink("Advanced settings", "Reading preferences and gestures") { tab = ReaderSettingsTab.PAGES }
+                    ReaderSettingsLink("Toolbar", "Customize reader shortcuts") { tab = ReaderSettingsTab.TOOLBAR }
+                }
+                ReaderSettingsTab.PAGES -> {
                     ReaderToggle("Show page number", options.pageNumber) { options.pageNumber = it }
                     ReaderToggle("Keep screen awake", awake, onAwake)
                     ReaderToggle("Fullscreen", fullscreen, onFullscreen)
@@ -1726,14 +1759,9 @@ private fun MangaReaderSettings(mode: ReadingMode, background: ReaderBackground,
                     ReaderToggle("Volume keys turn pages", options.volume) { options.volume = it }
                     ReaderToggle("Incognito · pause reading history", options.incognito) { options.incognito = it }
                     ReaderToggle("Protect reader screenshots", options.secureScreen) { options.secureScreen = it }
-                }
-                ReaderSettingsTab.PAGES -> {
                     if (mode != ReadingMode.WEBTOON) {
-                        ReaderChoices("Scale type", ReaderScale.entries, options.scale, { it.label }) { options.scale = it }
-                        ReaderChoices("Page layout", ReaderLayout.entries, options.layout, { it.label }) { options.layout = it }
                         ReaderToggle("Shift double pages", options.shift) { options.shift = it }
                         ReaderToggle("Reverse double pages", options.reverseSpread) { options.reverseSpread = it }
-                        ReaderChoices("Page transition", ReaderTransition.entries, options.transition, { it.label }) { options.transition = it }
                         if (options.layout == ReaderLayout.BOOK) Text("Book mode adapts to a vertical fold or a wide screen.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (options.transition == ReaderTransition.CURL && mode == ReadingMode.VERTICAL) Text("Page curl is available in right-to-left and left-to-right reading, in either screen orientation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -1746,6 +1774,7 @@ private fun MangaReaderSettings(mode: ReadingMode, background: ReaderBackground,
                     Slider(options.gap, { options.gap = it }, valueRange = 0f..32f)
                 }
                 ReaderSettingsTab.FILTERS -> {
+                    ReaderSettingChoice("Background", ReaderBackground.entries, background, { it.label }, onBackground)
                     ReaderToggle("Grayscale", options.grayscale) { options.grayscale = it }
                     ReaderToggle("Invert colours", options.invert) { options.invert = it }
                     Text("Warm reading filter", style = MaterialTheme.typography.titleSmall)
@@ -1771,6 +1800,32 @@ private fun MangaReaderSettings(mode: ReadingMode, background: ReaderBackground,
         }
     }
 
+}
+
+@Composable
+private fun ReaderSettingsLink(label: String, summary: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Default.ChevronRight, null)
+    }
+}
+
+@Composable
+private fun <T> ReaderSettingChoice(label: String, choices: List<T>, selected: T, name: (T) -> String, change: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        ReaderSettingsLink(label, name(selected)) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            choices.forEach { option ->
+                DropdownMenuItem(text = { Text(name(option)) }, onClick = { open = false; change(option) },
+                    trailingIcon = { if (selected == option) Icon(Icons.Default.Check, "Selected") })
+            }
+        }
+    }
 }
 
 @Composable
