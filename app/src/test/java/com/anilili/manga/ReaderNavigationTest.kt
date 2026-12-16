@@ -4,6 +4,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReaderNavigationTest {
+    @Test fun physicalBookPagesAndDirection() {
+        val pair = listOf(4, 5)
+        assertEquals(4, readerBookPage(pair, true, false, false, false))
+        assertEquals(5, readerBookPage(pair, false, false, false, false))
+        assertEquals(5, readerBookPage(pair, true, true, false, false))
+        assertEquals(4, readerBookPage(pair, false, true, false, false))
+        assertEquals(null, readerBookPage(listOf(0), true, false, false, true))
+        assertEquals(0, readerBookPage(listOf(0), false, false, false, true))
+        assertEquals(0, readerBookPage(listOf(0), true, true, false, true))
+        assertEquals(false, readerBookMovesLeft(1, false))
+        assertEquals(true, readerBookMovesLeft(1, true))
+        assertEquals(true, readerBookMovesLeft(-1, false))
+    }
+
     @Test fun bookModeUsesRealHingeAndAdaptsToNarrowWindows() {
         val panes = readerBookPanes(1000f, 430f, 470f, 10f, 8f)
         assertEquals(true, panes.hingeAware)

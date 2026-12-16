@@ -1403,7 +1403,8 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             }
             val groups = remember(pages.size, double, options.shift) { readerPageGroups(pages.size, double, options.shift) }
             val useCurl = options.transition == ReaderTransition.CURL && !magnify && mode in listOf(ReadingMode.RTL, ReadingMode.LTR)
-            key(chapter.id, mode, double, options.shift, previousChapter != null, useCurl) {
+            val useBookTurn = useCurl && double
+            key(chapter.id, mode, double, options.shift, previousChapter != null, nextChapter != null, useCurl) {
             Column(Modifier.fillMaxSize()) {
             val scope = rememberCoroutineScope()
             val leading = if (previousChapter != null) 1 else 0
@@ -1413,9 +1414,10 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             fun curlIndex(index: Int): Int = if (reverseCurl) pager.pageCount - 1 - index else index
             val initialCurlIndex = remember { curlIndex(groups.indexOfFirst { position in it }.coerceAtLeast(0) + leading) }
             val curlState = rememberPageCurlState(initialCurrent = initialCurlIndex)
-            fun settledGroup(): Int = if (useCurl) curlIndex(curlState.current) else pager.settledPage
-            fun currentGroup(): Int = if (useCurl) curlIndex(curlState.current) else pager.currentPage
-            fun pageMoving(): Boolean = if (useCurl) kotlin.math.abs(curlState.progress) > .001f else pager.isScrollInProgress
+            val bookState = remember { ReaderBookTurnState(groups.indexOfFirst { position in it }.coerceAtLeast(0) + leading, pager.pageCount) }
+            fun settledGroup(): Int = when { useBookTurn -> bookState.current; useCurl -> curlIndex(curlState.current); else -> pager.settledPage }
+            fun currentGroup(): Int = when { useBookTurn -> bookState.current; useCurl -> curlIndex(curlState.current); else -> pager.currentPage }
+            fun pageMoving(): Boolean = when { useBookTurn -> bookState.moving; useCurl -> kotlin.math.abs(curlState.progress) > .001f; else -> pager.isScrollInProgress }
             var advancing by remember { mutableStateOf(false) }
             var lastPageRendered by remember { mutableStateOf(false) }
             val advance: () -> Unit = {
@@ -1463,7 +1465,9 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 val index = target.coerceIn(0, pages.lastIndex)
                 if (mode == ReadingMode.WEBTOON) list.scrollToItem(index + leading) else {
                     val group = groups.indexOfFirst { index in it }.coerceAtLeast(0) + leading
-                    if (useCurl) {
+                    if (useBookTurn) {
+                        bookState.goTo(group)
+                    } else if (useCurl) {
                         val physical = curlIndex(group)
                         when (physical - curlState.current) {
                             1 -> curlState.next()
@@ -1619,7 +1623,36 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                     }
                     val allowDrag = options.transition != ReaderTransition.INSTANT
                     if (mode == ReadingMode.VERTICAL) androidx.compose.foundation.pager.VerticalPager(state = pager, modifier = Modifier.fillMaxSize(), userScrollEnabled = allowDrag, pageContent = { spread(it) })
-                    else if (useCurl) {
+                    else if (useBookTurn) {
+                        val rtl = mode == ReadingMode.RTL
+                        val spacing = if (book) with(density) { panes.gapPx.toDp() } else options.gap.dp
+                        val leftWeight = if (book) panes.leftWeight else 1f
+                        val rightWeight = if (book) panes.rightWeight else 1f
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            ReaderBookTurn(
+                                state = bookState, rtl = rtl, modifier = Modifier.fillMaxSize().then(pageModifier),
+                                gap = spacing, leftWeight = leftWeight, rightWeight = rightWeight,
+                                background = pageBackground,
+                                onEmptyTap = { controls = !controls },
+                            ) { groupIndex, left ->
+                                val raw = groups.getOrNull(groupIndex - leading)
+                                val pageIndex = readerBookPage(raw.orEmpty(), left, rtl, options.reverseSpread,
+                                    cover = options.shift && groupIndex == leading)
+                                if (pageIndex != null) {
+                                    ReaderImage(pages[pageIndex], Modifier.fillMaxSize(), fit = true,
+                                        onTap = { x, y -> tapPage((if (left) x else 1f + x) / 2f, y) },
+                                        magnifierActive = false, options = options,
+                                        onLoaded = { if (pageIndex == pages.lastIndex) lastPageRendered = true },
+                                        alignment = if (left) Alignment.CenterEnd else Alignment.CenterStart)
+                                } else if (raw == null && left == !rtl) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        if (groupIndex < leading) TextButton(onClick = retreat) { Text("Previous chapter", color = chromeInk) }
+                                        else TextButton(onClick = advance) { Text("Next chapter", color = chromeInk) }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (useCurl) {
                         val config = rememberPageCurlConfig(backPageColor = Color(0xFFF5F2ED),
                             backPageContentAlpha = .48f, shadowAlpha = .26f,
                             tapForwardEnabled = false, tapBackwardEnabled = false, tapCustomEnabled = false)
