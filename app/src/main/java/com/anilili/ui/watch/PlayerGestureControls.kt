@@ -363,7 +363,8 @@ internal fun PlayerGestureControls(
                 GestureIndicatorSide.Left -> Alignment.CenterStart
                 GestureIndicatorSide.Right -> Alignment.CenterEnd
             }
-            GestureLevelIndicator(it, Modifier.align(side).padding(horizontal = 28.dp))
+            val edge = if (com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTablet) 40.dp else 28.dp
+            GestureLevelIndicator(it, Modifier.align(side).padding(horizontal = edge))
         }
         seekGesture?.let { SeekGestureIndicator(it, Modifier.align(Alignment.Center)) }
         doubleTapSeek?.let { seek ->

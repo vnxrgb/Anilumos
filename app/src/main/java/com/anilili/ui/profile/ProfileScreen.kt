@@ -775,6 +775,38 @@ fun ProfileScreen(
                             }
                         }
 
+                        if (device.isTablet && device.widthDp / device.uiScale >= 1000f) {
+                            item(key = "tablet-dashboard") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) {
+                                        val journalEntries by com.anilili.data.journal.JournalStore.entries.collectAsState()
+                                        val journalName by com.anilili.data.journal.JournalStore.journalName.collectAsState()
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = device.pagePadding, vertical = 6.dp)
+                                                .tourTarget(TourTarget.JOURNAL_LIBRARY).glassCard(RoundedCornerShape(22.dp)).clickable(onClick = openJournal).padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(com.anilili.data.journal.journalTitle(journalName), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text("${journalEntries.size} saved entries · Private, on-device", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text("Open ›", color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                    Box(Modifier.weight(1f)) {
+                                        val stats = wrappedStats(localActivity, LocalDate.now())
+                                        val artwork = history.firstOrNull { !it.fromRemote && !it.cover.isNullOrBlank() }?.cover
+                                        WrappedSummaryCard(
+                                            stats = stats,
+                                            artwork = artwork,
+                                            onOpen = { wrappedOpen = true },
+                                            modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
                             if (!device.isTv) item(key = "anilumos-journal") {
                                 val journalEntries by com.anilili.data.journal.JournalStore.entries.collectAsState()
                                 val journalName by com.anilili.data.journal.JournalStore.journalName.collectAsState()
@@ -801,6 +833,7 @@ fun ProfileScreen(
                                     modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
                                 )
                             }
+                        }
                         if (listOf("Weekend Queue", "Comfort Rewatches", "Movie Night")
                                 .any { starter -> customLists.none { it.name.equals(starter, ignoreCase = true) } }) {
                             item(key = "anilumos-collection-starters") {

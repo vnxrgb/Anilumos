@@ -560,7 +560,7 @@ internal fun PlayerControlsScaffold(
                 onScrubChange = { scrubbedMs -> scrubPositionMs = scrubbedMs },
                 markers = markers,
                 trackHeight = metrics.seekTrackHeight,
-                touchHeight = metrics.seekTouchHeight,
+                touchHeight = if (tablet && !compactHeight) maxOf(metrics.seekTouchHeight, 44.dp) else metrics.seekTouchHeight,
             )
             val shownMs = scrubPositionMs ?: positionMs
             if (compactHeight) {
@@ -615,7 +615,9 @@ internal fun PlayerControlsScaffold(
                     // On landscape phones/tablets both action groups fit side by side,
                     // with the lock remaining isolated at the other edge of the picture.
                     PlayerActionRow(
-                        modifier = if (showBack) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
+                        modifier = if (tablet) Modifier.weight(1f, fill = false).then(
+                            if (showBack) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                        else if (showBack) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
                         horizontalSpacing = if (showBack) 3.dp else if (metrics.showPillLabels) 6.dp else 0.dp,
                     ) {
                         CompositionLocalProvider(LocalPlayerLayoutMetrics provides metrics) {

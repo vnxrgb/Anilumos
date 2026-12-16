@@ -121,6 +121,10 @@ fun MidnightDialogHost(
         MidnightTvCard(onDismiss = dismiss, modifier = modifier) {
             MidnightDialogFrame(showClose = false, header = header, footer = footer, bodyScrollState = bodyScrollState, body = body)
         }
+    } else if (device.isTablet && device.widthDp / device.uiScale >= 800f) {
+        MidnightModal(onDismiss = dismiss, modifier = modifier) {
+            MidnightDialogFrame(showClose = true, header = header, footer = footer, bodyScrollState = bodyScrollState, body = body)
+        }
     } else {
         MidnightSheet(onDismiss = dismiss, modifier = modifier) {
             MidnightDialogFrame(showClose = true, header = header, footer = footer, bodyScrollState = bodyScrollState, body = body)

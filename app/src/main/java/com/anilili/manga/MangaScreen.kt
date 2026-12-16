@@ -1649,7 +1649,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 detectDragGesturesAfterLongPress(onDragStart = { lensCenter = it }, onDragEnd = { lensCenter = Offset.Unspecified }, onDragCancel = { lensCenter = Offset.Unspecified }) { change, _ -> lensCenter = change.position; change.consume() }
             } else Modifier
             Box(Modifier.weight(1f).fillMaxWidth().then(lensModifier).then(instantTurn).clipToBounds(), contentAlignment = Alignment.Center) {
-                if (ambient && Build.VERSION.SDK_INT >= 31) {
+                if (ambient && Build.VERSION.SDK_INT >= 31 && !(LocalAppDeviceProfile.current.isTablet && lowMemoryReader)) {
                     val current = pages.getOrNull(position)
                     if (current?.decode != null) {
                         ReaderAmbientBitmap(current, Modifier.fillMaxSize().blur(42.dp).graphicsLayer { alpha = ambientStrength })

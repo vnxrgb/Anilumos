@@ -1812,9 +1812,10 @@ private fun AdaptiveWatchColumn(
         Column(Modifier.fillMaxSize(), content = content)
     } else {
         Column(Modifier.fillMaxSize()) {
+            val columnScope = this
             androidx.compose.ui.layout.Layout(
                 modifier = Modifier.fillMaxSize(),
-                content = { content(this@Column) },
+                content = { content(columnScope) },
             ) { children, constraints ->
                 val w = constraints.maxWidth
                 val h = constraints.maxHeight
