@@ -1343,7 +1343,7 @@ private fun MiruroRoot(
                     selectedRoute = currentRoute,
                     onSelect = { route -> chromeVisible = true; dockCollapsed = false; nav.navigateTab(route) },
                     bottomInset = navBarInset,
-                    collapsed = dockCollapsed && !deviceProfile.isTablet && !com.anilili.ui.tour.WhatsNewTour.active,
+                    collapsed = dockCollapsed && (!deviceProfile.isTablet || currentRoute == Routes.HOME) && !com.anilili.ui.tour.WhatsNewTour.active,
                     compactRoutes = setOf(Routes.HOME, Routes.SEARCH),
                     backdrop = navBackdrop,
                     modifier = Modifier.align(Alignment.BottomCenter).then(if (deviceProfile.isTablet) Modifier.widthIn(max = 640.dp) else Modifier),
