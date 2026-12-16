@@ -4,6 +4,7 @@ package com.anilili.ui.home
 
 
 
+import com.anilili.ui.components.LocalAppChromeStartInset
 import androidx.compose.ui.platform.LocalConfiguration
 import com.anilili.ui.easteregg.HiddenSparks
 import com.anilili.ui.theme.canvasColor
@@ -499,7 +500,7 @@ private fun HomeTopChrome(
         if (showGenres) GenrePillRow(
             onGenreClick = onGenreClick,
             backdrop = backdrop,
-            modifier = Modifier.padding(bottom = 8.dp),
+            modifier = Modifier.padding(start = LocalAppChromeStartInset.current, bottom = 8.dp),
         )
     }
 }
@@ -587,7 +588,8 @@ private fun HomeContent(
     val gridSpacing = if (device.isTv) 16.dp else 9.dp
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val available = maxWidth - device.pagePadding * 2f
+        val railInset = LocalAppChromeStartInset.current
+        val available = (maxWidth - railInset - device.pagePadding * 2f).coerceAtLeast(1.dp)
         // Rails carry the poster at its own width rather than at a share of the window: a rail is
         // read across, so the card only has to be legible, not to tile. The grid an expanded rail
         // opens is what the column count is for, and it comes from the profile so Home lands on the
@@ -705,7 +707,7 @@ private fun HomeContent(
                         },
                     )
                     if (!device.isTv && spotlight.isNotEmpty()) {
-                        GenrePillRow(onGenreClick = onGenreClick, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+                        GenrePillRow(onGenreClick = onGenreClick, modifier = Modifier.padding(start = railInset, top = 4.dp, bottom = 4.dp))
                     }
                     }
                 }
@@ -742,6 +744,7 @@ private fun HomeContent(
                                     fadeOutSpec = null,
                                 )
                                 .homeRowDragItem(drag, row)
+                                .padding(start = railInset)
                                 .then(if (drawnRows.indexOf(row) < 3 && !drag.active)
                                     Modifier.balancedReveal(key, delayMillis = drawnRows.indexOf(row) * 40, once = true)
                                 else Modifier),
@@ -1157,7 +1160,7 @@ private fun HeroCard(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .padding(top = topInset)
-                .padding(horizontal = device.pagePadding, vertical = if (device.isTv) 14.dp else 10.dp),
+                .padding(start = device.pagePadding + LocalAppChromeStartInset.current, end = device.pagePadding, top = if (device.isTv) 14.dp else 10.dp, bottom = if (device.isTv) 14.dp else 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
@@ -1187,7 +1190,7 @@ private fun HeroCard(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(if (device.isTablet) 1f else if (device.isExpanded) 0.8f else 1f)
-                .padding(horizontal = device.pagePadding)
+                .padding(start = device.pagePadding + LocalAppChromeStartInset.current, end = device.pagePadding)
                 .padding(
                     top = if (device.isTv) 16.dp else 8.dp,
                     bottom = if (device.isTv) 26.dp else if (device.isTablet && pageCount > 1) 48.dp else if (pageCount > 1) 64.dp else 40.dp,

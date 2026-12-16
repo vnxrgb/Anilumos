@@ -1,5 +1,8 @@
 package com.anilili
 
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import com.anilili.ui.components.LocalAppChromeStartInset
 import com.anilili.ui.components.TabletNavRailWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
@@ -1080,6 +1083,10 @@ private fun MiruroRoot(
     val journalProfileOverlay by com.anilili.ui.profiles.ProfilesUi.overlay.collectAsState()
     val chromeTakeover = remember { AppChromeTakeover() }
     val opticalBackdrop = rememberLayerBackdrop()
+    val fullBleedTabletRail = deviceProfile.isTablet && deviceProfile.useNavigationRail && showPhoneNavigation && !chromeTakeover.active &&
+        currentRoute in setOf(Routes.HOME, Routes.DETAIL, Routes.MANGA_DETAIL)
+    val tabletStartInset = if (fullBleedTabletRail) TabletNavRailWidth +
+        WindowInsets.safeDrawing.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current) else 0.dp
     val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode || (currentRoute == Routes.MANGA_DETAIL && !deviceProfile.isTv))
     CompositionLocalProvider(
         com.anilili.manga.LocalMangaProviderState provides mangaProviders,
@@ -1114,6 +1121,7 @@ private fun MiruroRoot(
         LocalTvTopNavigationVisible provides !cinema,
         LocalAppChromeVisible provides (chromeVisible || deviceProfile.isTv),
         LocalAppChromeReveal provides revealChrome,
+        LocalAppChromeStartInset provides tabletStartInset,
         LocalAppChromeBottomInset provides if (hasPhoneBottomBarForChrome) {
             PhoneNavigationBarHeight + navBarInsetForChrome
         } else if (!deviceProfile.isTv && deviceProfile.useNavigationRail && showPhoneNavigation) {
@@ -1204,7 +1212,7 @@ private fun MiruroRoot(
                             ),
                     ) {
                         if (showTabletCapsule) {
-                            Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)).width(TabletNavRailWidth))
+                            if (!fullBleedTabletRail) Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)).width(TabletNavRailWidth))
                         } else if (!chromeTakeover.active && showPhoneNavigation &&
                             (deviceProfile.useNavigationRail && !deviceProfile.isTv ||
                                 deviceProfile.isTv && cinema)) {
@@ -1335,7 +1343,7 @@ private fun MiruroRoot(
                     collapsed = dockCollapsed && !com.anilili.ui.tour.WhatsNewTour.active,
                     compactRoutes = setOf(Routes.HOME, Routes.SEARCH),
                     backdrop = navBackdrop,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomCenter).then(if (deviceProfile.isTablet) Modifier.widthIn(max = 600.dp) else Modifier),
                 )
             }
             run {

@@ -1,5 +1,6 @@
 package com.anilili.ui.detail
 
+import com.anilili.ui.components.LocalAppChromeStartInset
 import com.anilili.data.AppGraph
 
 import com.anilili.ui.nav.AnililiLink
@@ -700,7 +701,8 @@ private fun DetailContent(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val actualDetailWidth = maxWidth.coerceAtMost(if (device.isTablet) 1240.dp else if (device.isTv) 1200.dp else maxWidth)
+        val railInset = LocalAppChromeStartInset.current
+        val actualDetailWidth = (maxWidth - railInset).coerceAtLeast(1.dp).coerceAtMost(if (device.isTablet) 1240.dp else if (device.isTv) 1200.dp else maxWidth)
         if (!device.useLowCostTvEffects) {
             val coverTint = remember(info.id, info.coverImage.color) {
                 info.coverImage.color?.let { hex ->
@@ -716,7 +718,7 @@ private fun DetailContent(
         LazyColumn(
             state = detailListState,
             // Keep content above the floating navigation instead of covering the next card.
-            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize().padding(
+            modifier = Modifier.align(Alignment.TopCenter).padding(start = railInset).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize().padding(
                 bottom = if (device.isTv) 0.dp else LocalAppChromeBottomInset.current,
             ),
             // Scroll padding, not layout padding, so rows travel under the bar as it retreats. The

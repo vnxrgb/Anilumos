@@ -1,5 +1,7 @@
 package com.anilili.manga
 
+import androidx.compose.foundation.layout.offset
+import com.anilili.ui.components.LocalAppChromeStartInset
 import androidx.compose.ui.platform.LocalConfiguration
 import com.anilili.ui.tour.TourTarget
 import com.anilili.ui.tour.tourTarget
@@ -554,7 +556,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             ScrollAwareTopBar {
                 Column(Modifier.fillMaxWidth().then(if (overHero) Modifier.chromeFade(true) else Modifier.browseHeaderGlass(null)).then(if (!overHero) Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = .96f)) else Modifier)) {
                     if (home) {
-                        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = device.pagePadding, vertical = 8.dp),
+                        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = if (device.isTablet) 16.dp else device.pagePadding, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             val foreground = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface
                             Box(Modifier.weight(1f)) { ContentModeWordmark(textColor = foreground) }
@@ -582,6 +584,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         }
     ) { padding ->
         val side = device.pagePadding
+        val railInset = LocalAppChromeStartInset.current
         val filtered = if (provider.hasNativeCatalogue) results else results.filter { genre == null || genre in it.genres }
         val remoteById = remoteList?.entries.orEmpty().associateBy { it.title.id }
         val localVisible = saved.filter { !store.hiddenFromList(it.title) && (it.bookmarked || it.chapterId != null) }
@@ -604,14 +607,14 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.distinctBy { entry -> store.linkedCatalogue(entry.title)?.identity() ?: entry.title.identity() }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { if (it.pageCount > 0) (it.page + 1f) / it.pageCount else 0f }; else -> items } }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (home && ambientEnabled && !device.isTv && homeArtwork != null) HomeAmbient(homeArtwork, listState, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(healthContext))
-            val columns = ((maxWidth.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
+            val columns = ((maxWidth.value - railInset.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = side, end = side, top = if (home && results.isNotEmpty()) 0.dp else padding.calculateTopPadding() + 8.dp,
+                contentPadding = PaddingValues(start = side + railInset, end = side, top = if (home && results.isNotEmpty()) 0.dp else padding.calculateTopPadding() + 8.dp,
                     bottom = maxOf(padding.calculateBottomPadding(), bottom + AppChromeListBottomGap)),
                 verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (home && results.isNotEmpty()) {
                     item("featured") {
-                        MangaHomeCarousel(results.take(5), Modifier.requiredWidth(maxWidth), padding.calculateTopPadding(),
+                        MangaHomeCarousel(results.take(5), Modifier.requiredWidth(maxWidth).offset(x = -railInset / 2), padding.calculateTopPadding(),
                             onDetails = { readImmediately = false; selected = it },
                             onRead = { readImmediately = true; selected = it }, onActive = { activeHero = it })
                     }
@@ -849,7 +852,7 @@ private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topI
                     MangaArtwork(title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, large = true)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .26f), .30f to Color.Black.copy(alpha = .06f), .50f to Color.Black.copy(alpha = .20f), .68f to Color.Black.copy(alpha = .54f), .84f to Color.Black.copy(alpha = .68f), 1f to Color.Black.copy(alpha = .35f))))
                 }
-                Column(Modifier.align(Alignment.BottomCenter) .fillMaxWidth(if (device.isTablet) 1f else if (device.isExpanded) .8f else 1f).padding(horizontal = device.pagePadding).padding(top = 8.dp, bottom = if (device.isTablet && titles.size > 1) 48.dp else if (titles.size > 1) 64.dp else 40.dp)) {
+                Column(Modifier.align(Alignment.BottomCenter) .fillMaxWidth(if (device.isTablet) 1f else if (device.isExpanded) .8f else 1f).padding(start = device.pagePadding + LocalAppChromeStartInset.current, end = device.pagePadding).padding(top = 8.dp, bottom = if (device.isTablet && titles.size > 1) 48.dp else if (titles.size > 1) 64.dp else 40.dp)) {
                     Box(Modifier.fillMaxWidth(if (device.isExpanded) .6f else .78f).height(if (device.isExpanded) 68.dp else 64.dp), contentAlignment = Alignment.CenterStart) {
                         ShrinkingTitle(text = title.title, style = (if (device.isExpanded) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.Black, lineHeight = if (device.isExpanded) 42.sp else 28.sp), color = Color.White, maxLines = 2, minFontSize = 17.sp)
                     }
@@ -1200,7 +1203,8 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
         }) } }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(details.catalogueArtworkCandidates(hero = true, portrait = !device.isTablet && !device.isExpanded && !device.isTv).firstOrNull(), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
-            val wideDetails = !device.isTv && maxWidth >= 900.dp
+            val railInset = LocalAppChromeStartInset.current
+            val wideDetails = !device.isTv && maxWidth - railInset >= 900.dp
             val hero: @Composable () -> Unit = {
                 MangaDetailHero(details, source, padding.calculateTopPadding(), compactPane = wideDetails)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1241,7 +1245,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
                 }
             }
             LazyColumn(state = detailListState,
-                modifier = Modifier.align(Alignment.TopCenter)
+                modifier = Modifier.align(Alignment.TopCenter).padding(start = railInset)
                     .then(if (wideDetails) Modifier.widthIn(max = 1280.dp) else if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier)
                     .fillMaxSize(),
                 contentPadding = PaddingValues(bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)),
