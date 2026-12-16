@@ -600,7 +600,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 LibraryFilter.DROPPED -> status == "DROPPED"
                 LibraryFilter.SAVED -> entry.bookmarked
             }
-        }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { if (it.pageCount > 0) (it.page + 1f) / it.pageCount else 0f }; else -> items } }
+        }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.distinctBy { entry -> store.linkedCatalogue(entry.title)?.identity() ?: entry.title.identity() }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { if (it.pageCount > 0) (it.page + 1f) / it.pageCount else 0f }; else -> items } }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (home && ambientEnabled && !device.isTv && homeArtwork != null) HomeAmbient(homeArtwork, listState, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(healthContext))
             val columns = ((maxWidth.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
@@ -702,7 +702,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                     }
                     item {
                         PageFilterRow {
-                            PageFilterPill("Sort: $librarySort", listOf("Recent", "Title", "Progress").map { PageFilterOption(it, it) }, { librarySort = it ?: "Recent" }, Modifier.weight(1f))
+                            PageFilterPill("Sort: $librarySort", listOf("Recent", "Title", "Progress").map { PageFilterOption(it, it) }, { librarySort = it ?: "Recent" }, if (device.isTablet) Modifier.widthIn(max = 320.dp).weight(1f, fill = false) else Modifier.weight(1f))
                             IconButton(onClick = { libraryGrid = !libraryGrid }) { Icon(if (libraryGrid) Icons.Default.ViewList else Icons.Default.GridView, if (libraryGrid) "List view" else "Grid view") }
                         }
                     }
@@ -866,9 +866,9 @@ private fun MangaHomeCarousel(titles: List<MangaTitle>, modifier: Modifier, topI
 }
 
 @Composable
-private fun MangaDetailHero(title: MangaTitle, source: MangaSource, topInset: androidx.compose.ui.unit.Dp) {
+private fun MangaDetailHero(title: MangaTitle, source: MangaSource, topInset: androidx.compose.ui.unit.Dp, compactPane: Boolean = false) {
     val device = LocalAppDeviceProfile.current
-    val height = topInset + if (device.isExpanded) 330.dp else if (device.isTablet) 300.dp else 272.dp
+    val height = topInset + if (compactPane) 250.dp else if (device.isExpanded) 330.dp else if (device.isTablet) 300.dp else 272.dp
     Box(Modifier.fillMaxWidth().height(height)) {
         MangaArtwork(title, modifier = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
@@ -1196,7 +1196,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
             if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(details.catalogueArtworkCandidates(hero = true, portrait = !device.isTablet && !device.isExpanded && !device.isTv).firstOrNull(), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
             val wideDetails = !device.isTv && maxWidth >= 900.dp
             val hero: @Composable () -> Unit = {
-                MangaDetailHero(details, source, padding.calculateTopPadding())
+                MangaDetailHero(details, source, padding.calculateTopPadding(), compactPane = wideDetails)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = { if (onTrack != null) onTrack() else onBookmark(saved?.bookmarked != true) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), colors = cinematicSecondaryButtonColors(), border = cinematicSecondaryButtonBorder(), shape = CircleShape) {
                         Icon(if (accountEntry != null || saved?.bookmarked == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, Modifier.size(18.dp)); Spacer(Modifier.width(5.dp)); Text(accountEntry?.let { mangaStatusLabel(it.status) } ?: if (saved?.bookmarked == true) "In My List" else "My List", maxLines = 1)
@@ -1772,7 +1772,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 val ink = chromeInk
                 Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                     .widthIn(max = 1000.dp).fillMaxWidth()
-                    .padding(horizontal = if (double) 36.dp else 10.dp, vertical = 6.dp)
+                    .padding(horizontal = if (double) 36.dp else 10.dp, vertical = if (LocalAppDeviceProfile.current.isTablet) 2.dp else 6.dp)
                     .then(if (lightReaderChrome) Modifier.glassCard(RoundedCornerShape(28.dp), Color.White)
                         else Modifier.playerLiquidGlass(RoundedCornerShape(28.dp), PlayerLiquidGlassTone.DOCK))
                     .padding(horizontal = 10.dp, vertical = 4.dp)) {
@@ -1786,7 +1786,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             IconButton(onClick = { turn(if (mode == ReadingMode.RTL) -1 else 1) }, enabled = if (mode == ReadingMode.RTL) currentGroup() > leading || previousChapter != null else if (mode == ReadingMode.WEBTOON) position < pages.lastIndex || nextChapter != null else currentGroup() - leading < groups.lastIndex || nextChapter != null) { Icon(Icons.Default.ChevronRight, if (mode == ReadingMode.RTL) "Previous page" else "Next page") }
                             TextButton(onClick = { pageMenu = true }) { Text("${(scrub?.let { (it / 1000f).roundToInt() } ?: position) + 1}/${pages.size}", color = ink) }
                         }
-                        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = if (LocalAppDeviceProfile.current.isTablet) 0.dp else 4.dp)) {
                             val finishAvailable = nextChapter == null && !options.incognito && lastPageRendered && (position == pages.lastIndex || (mode != ReadingMode.WEBTOON && pages.lastIndex in groups.getOrNull(settledGroup() - leading).orEmpty()))
                             val showBookmark = options.pageBookmarkShortcut || options.bookmarkShortcut
                             val buttonCount = 4 + (if (translationAvailable) 1 else 0) + (if (options.chapterShortcut) 1 else 0) + (if (showBookmark) 1 else 0) + (if (options.magnifierShortcut && Build.VERSION.SDK_INT >= 28) 1 else 0) + (if (finishAvailable) 1 else 0)

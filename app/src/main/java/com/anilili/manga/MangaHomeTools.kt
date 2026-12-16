@@ -15,6 +15,7 @@ import com.anilili.data.model.MediaTitle
 import com.anilili.data.model.CoverImage
 import com.anilili.ui.random.RandomAnimeState
 import com.anilili.ui.random.MangaDiscoverCardStack
+import com.anilili.ui.random.LandscapeDiscoverInfo
 import com.anilili.ui.random.DiceSource
 import com.anilili.ui.dialogs.CoverScreenWithDialogWindow
 import com.anilili.ui.dialogs.rememberPopupBackdrop
@@ -184,7 +185,7 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
                 } else MangaDiscoverCardStack(
                     RandomAnimeState(pick = title?.discoveryCard(), upNext = next?.discoveryCard(), rolling = busy),
                     loader, skip, { id -> deck.firstOrNull { it.id == id.toString() }?.let(onChoose) },
-                    Modifier.fillMaxSize()
+                    Modifier.fillMaxSize(), posterOnly = landscape
                 )
             }
         }
@@ -195,11 +196,14 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
             }
             if (landscape) Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(Modifier.weight(.46f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    val width = minOf(maxWidth, maxHeight / 1.5f, 380.dp)
+                    val width = minOf(maxWidth, maxHeight / 1.5f, 300.dp).coerceAtLeast(1.dp)
                     card(Modifier.width(width).aspectRatio(2f / 3f))
                 }
-                Column(Modifier.weight(.54f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    filters()
+                Column(Modifier.weight(.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        filters()
+                        title?.let { LandscapeDiscoverInfo(it.discoveryCard()) }
+                    }
                     buttons()
                 }
             } else {
@@ -281,21 +285,33 @@ private fun MangaPublicationCalendar(onChoose: (MangaTitle) -> Unit, onClose: ()
         topBar = { PageTitleBar("Publication calendar", leading = { IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Back") } },
             trailing = { IconButton(onClick = { refresh++ }, enabled = !busy) { Icon(Icons.Default.Refresh, "Refresh calendar") } }) }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxSize(), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Text("First publication dates from AniList · not chapter release dates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                item {
-                    MonthCalendar(month, monthGridDays(month, firstDay), selected, today,
-                        byDay.mapValues { ScheduleDayCount(it.value.size, atLeast = truncated) }, busy, firstDay,
-                        onStepMonth = { delta -> month = month.plusMonths(delta); selected = month.atDay(1) },
-                        onSelect = { date -> selected = date; if (YearMonth.from(date) != month) month = YearMonth.from(date) })
-                }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val split = device.isTablet && maxWidth >= 900.dp && maxWidth > maxHeight
+            val calendar: @Composable () -> Unit = {
+                Text("First publication dates from AniList · not chapter release dates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MonthCalendar(month, monthGridDays(month, firstDay), selected, today,
+                    byDay.mapValues { ScheduleDayCount(it.value.size, atLeast = truncated) }, busy, firstDay,
+                    onStepMonth = { delta -> month = month.plusMonths(delta); selected = month.atDay(1) },
+                    onSelect = { date -> selected = date; if (YearMonth.from(date) != month) month = YearMonth.from(date) })
+            }
+            val dayEntries: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
                 if (failed) item { TextButton(onClick = { refresh++ }) { Text("Could not load calendar · Retry") } }
                 if (truncated) item { Text("Showing up to 150 listings for this month.", style = MaterialTheme.typography.labelSmall) }
                 item { Text(selected.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault())), style = MaterialTheme.typography.titleMedium) }
                 if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (!busy && !failed && entries.isEmpty()) item { Text("No dated publications found.") }
                 items(entries, key = { it.id }) { title -> MangaToolTitle(title, onChoose) }
+            }
+            if (split) {
+                Row(Modifier.widthIn(max = 1280.dp).fillMaxSize().padding(horizontal = device.pagePadding), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(.46f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { calendar() }
+                    LazyColumn(Modifier.weight(.54f).fillMaxHeight(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = dayEntries)
+                }
+            } else {
+                LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxSize(), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { calendar() } }
+                    dayEntries()
+                }
             }
         }
     }

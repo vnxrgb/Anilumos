@@ -290,7 +290,9 @@ fun ScheduleScreen(
                             onRefresh = vm::refresh,
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            ScheduleList(s.data, scheduled, onAnimeClick, toggleReminder, stepperClearance)
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                ScheduleList(s.data, scheduled, onAnimeClick, toggleReminder, stepperClearance)
+                            }
                         }
                     }
                     }
@@ -312,8 +314,8 @@ fun ScheduleScreen(
                     modifier = Modifier
                         // Centre the capped glass stepper on tablets; do not leave it
                         // anchored to the left while the calendar spans the screen.
-                        .fillMaxWidth()
                         .widthIn(max = 520.dp)
+                        .fillMaxWidth()
                         .align(Alignment.CenterHorizontally)
                         .padding(horizontal = device.pagePadding)
                         .padding(bottom = LocalAppChromeBottomInset.current + 6.dp),

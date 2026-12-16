@@ -792,6 +792,7 @@ private fun DetailContent(
                                     info.nextAiringEpisode?.airingAt?.let { NextAiringCard(it, info.nextAiringEpisode.episode) }
                                     if (info.genres.isNotEmpty()) GenreRow(info.genres)
                                     MetadataCard(info)
+                                    if (!device.isTv) AnimeSourceMaterial(info)
                                 }
                                 Column(Modifier.weight(.56f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Description(info.description)
@@ -814,7 +815,7 @@ private fun DetailContent(
                     }
                     item { MetadataCard(info) }
                     }
-                    if (!device.isTv) item(key = "source-material") { AnimeSourceMaterial(info) }
+                    if (!device.isTv && !(device.isTablet && device.widthDp / device.uiScale >= 1000f)) item(key = "source-material") { AnimeSourceMaterial(info) }
                 }
 
                 DetailTab.EPISODES -> {

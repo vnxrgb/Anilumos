@@ -291,7 +291,7 @@ private fun LandscapeDiscover(
     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BoxWithConstraints(Modifier.weight(.40f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            val cardHeight = min(maxHeight - 12.dp, min(maxWidth - 12.dp, MaxCardWidth) * CardAspect)
+            val cardHeight = min(maxHeight - 12.dp, min(maxWidth - 12.dp, 300.dp) * CardAspect)
                 .coerceAtLeast(1.dp)
             CardStack(state, swipe, onSkip, onOpen,
                 modifier = Modifier.size(width = cardHeight / CardAspect, height = cardHeight),
@@ -309,18 +309,7 @@ private fun LandscapeDiscover(
                     SourceChips(moods, state.source.key, onSource, false)
                 }
                 if (pick != null) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                        Text(pick.title.preferred, color = Color.White,
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        PickFacts(pick, Modifier.padding(top = 4.dp))
-                        if (pick.genres.isNotEmpty()) GenreChips(pick.genres.take(3), Modifier.padding(top = 6.dp))
-                        plainSynopsis(pick.description)?.let {
-                            Text(it, color = Color.White.copy(alpha = .82f),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
+                    LandscapeDiscoverInfo(pick)
                 }
             }
             // Fixed action row is always reachable, even when the list of moods or synopsis scrolls.
@@ -346,9 +335,25 @@ private fun LandscapeDiscover(
 }
 
 @Composable
-internal fun MangaDiscoverCardStack(state: RandomAnimeState, imageLoader: coil.ImageLoader, onSkip: () -> Unit, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun LandscapeDiscoverInfo(pick: Media) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Text(pick.title.preferred, color = Color.White,
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PickFacts(pick, Modifier.padding(top = 4.dp))
+        if (pick.genres.isNotEmpty()) GenreChips(pick.genres.take(3), Modifier.padding(top = 6.dp))
+        plainSynopsis(pick.description)?.let {
+            Text(it, color = Color.White.copy(alpha = .82f),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+internal fun MangaDiscoverCardStack(state: RandomAnimeState, imageLoader: coil.ImageLoader, onSkip: () -> Unit, onOpen: (Int) -> Unit, modifier: Modifier = Modifier, posterOnly: Boolean = false) {
     val swipe = remember(state.pick?.id) { SwipeState() }
-    CardStack(state, swipe, onSkip, onOpen, modifier, readAction = true, imageLoader = imageLoader)
+    CardStack(state, swipe, onSkip, onOpen, modifier, posterOnly = posterOnly, readAction = true, imageLoader = imageLoader)
 }
 
 @Composable
