@@ -1194,7 +1194,7 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
         }) } }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (!LocalAppDeviceProfile.current.isTv) DetailAmbient(details.catalogueArtworkCandidates(hero = true, portrait = !device.isTablet && !device.isExpanded && !device.isTv).firstOrNull(), MaterialTheme.colorScheme.primary, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(detailContext))
-            val tablet = maxWidth >= 720.dp
+            val wideDetails = !device.isTv && maxWidth >= 900.dp
             val hero: @Composable () -> Unit = {
                 MangaDetailHero(details, source, padding.calculateTopPadding())
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1234,12 +1234,35 @@ private fun MangaDetails(title: MangaTitle, source: MangaSource, store: MangaRea
 
                 }
             }
-            LazyColumn(state = detailListState, modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize(), contentPadding = PaddingValues(bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { hero() } }
-                if (tab == MangaDetailTab.OVERVIEW) item("details") { overview() }
-                if (source.metadataOnly && tab == MangaDetailTab.PROVIDERS) item("title-providers") { MangaTitleProviders(title, onProvider) }
-                else if (tab == MangaDetailTab.RELATED && source.metadataOnly) item { MangaRelatedTitles(title, onRelated) }
-
+            LazyColumn(state = detailListState,
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .then(if (wideDetails) Modifier.widthIn(max = 1280.dp) else if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(bottom = maxOf(padding.calculateBottomPadding(), bottomInset + AppChromeListBottomGap)),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (wideDetails) {
+                    // One vertical scroll owner; both panels can grow without nested vertical lists.
+                    item("wide-details") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top) {
+                            Column(Modifier.weight(.42f), verticalArrangement = Arrangement.spacedBy(10.dp)) { hero() }
+                            Column(Modifier.weight(.58f).padding(top = padding.calculateTopPadding() + 16.dp)) {
+                                when (tab) {
+                                    MangaDetailTab.OVERVIEW -> overview()
+                                    MangaDetailTab.PROVIDERS -> MangaTitleProviders(title, onProvider)
+                                    MangaDetailTab.RELATED -> MangaRelatedTitles(title, onRelated)
+                                    MangaDetailTab.CHAPTERS -> overview()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { hero() } }
+                    if (tab == MangaDetailTab.OVERVIEW) item("details") { overview() }
+                    if (source.metadataOnly && tab == MangaDetailTab.PROVIDERS) item("title-providers") { MangaTitleProviders(title, onProvider) }
+                    else if (tab == MangaDetailTab.RELATED && source.metadataOnly) item { MangaRelatedTitles(title, onRelated) }
+                }
             }
         }
     }
@@ -1402,7 +1425,9 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     CompositionLocalProvider(LocalContentColor provides chromeInk) {
     Column(Modifier.fillMaxSize().background(pageBackground).then(barsPadding)) {
         AnimatedVisibility(visible = controls || loading || error != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+            Row(Modifier.fillMaxWidth()
+                .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 1000.dp).fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp)
                 .then(if (lightReaderChrome) Modifier.glassCard(RoundedCornerShape(24.dp), Color.White)
                     else Modifier.playerLiquidGlass(RoundedCornerShape(24.dp), PlayerLiquidGlassTone.DOCK))
                 .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1745,7 +1770,9 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 measuredPanelHeight = with(density) { size.height.toDp() }
             }) {
                 val ink = chromeInk
-                Column(Modifier.fillMaxWidth().padding(horizontal = if (double) 36.dp else 10.dp, vertical = 6.dp)
+                Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = 1000.dp).fillMaxWidth()
+                    .padding(horizontal = if (double) 36.dp else 10.dp, vertical = 6.dp)
                     .then(if (lightReaderChrome) Modifier.glassCard(RoundedCornerShape(28.dp), Color.White)
                         else Modifier.playerLiquidGlass(RoundedCornerShape(28.dp), PlayerLiquidGlassTone.DOCK))
                     .padding(horizontal = 10.dp, vertical = 4.dp)) {
@@ -1940,7 +1967,7 @@ private fun ReaderSettingsSurface(tab: ReaderSettingsTab, onTab: (ReaderSettings
     if (wide) {
         androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxWidth(.94f).widthIn(max = 920.dp).fillMaxHeight(.90f),
+            Surface(Modifier.widthIn(max = 980.dp).fillMaxWidth(.94f).fillMaxHeight(.90f),
                 color = colors.surface, contentColor = colors.onSurface, shape = RoundedCornerShape(28.dp)) {
                 Column(Modifier.padding(20.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

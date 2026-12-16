@@ -80,12 +80,13 @@ internal fun <T> TranslationTrackChoice(label: String, selected: T?, choices: Li
 
 @Composable
 internal fun TranslationDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit,
-    confirm: @Composable () -> Unit, dismiss: (@Composable () -> Unit)? = null) {
+    confirm: @Composable () -> Unit, dismiss: (@Composable () -> Unit)? = null,
+    maxDialogWidth: androidx.compose.ui.unit.Dp = 840.dp) {
     val colors = LocalAppColors.current.scheme
     MaterialTheme(colorScheme = colors) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxWidth(.94f).fillMaxHeight(.96f), contentAlignment = Alignment.Center) {
-            Surface(Modifier.widthIn(max = 840.dp).fillMaxWidth().heightIn(max = maxHeight),
+            Surface(Modifier.widthIn(max = maxDialogWidth).fillMaxWidth().heightIn(max = maxHeight),
                 shape = RoundedCornerShape(24.dp), color = colors.surface, contentColor = colors.onSurface) {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

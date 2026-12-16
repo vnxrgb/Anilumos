@@ -51,7 +51,7 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(activeProfile) { if (activeProfile != profile) onDismiss() }
     DisposableEffect(page) { onDispose { job?.cancel() } }
-    TranslationDialog(title = "Translate page", onDismiss = onDismiss,
+    TranslationDialog(title = "Translate page", onDismiss = onDismiss, maxDialogWidth = 1160.dp,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("On-device translation. Original artwork is preserved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -115,29 +115,45 @@ internal fun MangaPageTranslationDialog(page: MangaPage, onDismiss: () -> Unit) 
                         Text("Show translated overlay", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Switch(showOverlay, onCheckedChange = { showOverlay = it })
                     }
-                    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 480.dp).height(420.dp)) {
-                        val ratio = preview.width.toFloat() / preview.height.coerceAtLeast(1)
-                        val width = minOf(maxWidth, maxHeight * ratio)
-                        val height = width / ratio
-                        Box(Modifier.align(Alignment.Center).size(width, height)) {
-                            Image(preview.asImageBitmap(), "Original page", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                            if (showOverlay) results.forEach { entry ->
-                                val r = entry.region
-                                val w = width * (r.right - r.left)
-                                val h = height * (r.bottom - r.top)
-                                if (w >= 8.dp && h >= 8.dp) Box(Modifier.offset(x = width * r.left, y = height * r.top).size(w, h)
-                                    .background(Color.White.copy(alpha = .94f)), contentAlignment = Alignment.Center) {
-                                    Text(entry.translated, fontSize = 9.sp, lineHeight = 10.sp, color = Color.Black,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, maxLines = (h.value / 10).toInt().coerceAtLeast(1))
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val wide = maxWidth >= 760.dp
+                        val artwork: @Composable () -> Unit = {
+                            BoxWithConstraints(Modifier.fillMaxWidth().height(if (wide) 560.dp else 420.dp)) {
+                                val ratio = preview.width.toFloat() / preview.height.coerceAtLeast(1)
+                                val width = minOf(maxWidth, maxHeight * ratio)
+                                val height = width / ratio
+                                Box(Modifier.align(Alignment.Center).size(width, height)) {
+                                    Image(preview.asImageBitmap(), "Original page", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                                    if (showOverlay) results.forEach { entry ->
+                                        val r = entry.region
+                                        val w = width * (r.right - r.left)
+                                        val h = height * (r.bottom - r.top)
+                                        if (w >= 8.dp && h >= 8.dp) Box(Modifier.offset(x = width * r.left, y = height * r.top).size(w, h)
+                                            .background(Color.White.copy(alpha = .94f)), contentAlignment = Alignment.Center) {
+                                            Text(entry.translated, fontSize = 9.sp, lineHeight = 10.sp, color = Color.Black,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, maxLines = (h.value / 10).toInt().coerceAtLeast(1))
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                    TranslationAttribution()
-                    Text("Recognized text and translation", style = MaterialTheme.typography.titleSmall)
-                    results.forEach { entry ->
-                        Text(entry.region.original, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(entry.translated)
+                        val transcript: @Composable () -> Unit = {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Recognized text and translation", style = MaterialTheme.typography.titleSmall)
+                                results.forEach { entry ->
+                                    Text(entry.region.original, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(entry.translated)
+                                }
+                            }
+                        }
+                        if (wide) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(1f)) { artwork(); TranslationAttribution() }
+                                Column(Modifier.weight(1f)) { transcript() }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { artwork(); TranslationAttribution(); transcript() }
+                        }
                     }
                     Text("Automatic translation may be inaccurate. Google disclaims warranties relating to accuracy, reliability, merchantability, fitness for purpose and noninfringement.", style = MaterialTheme.typography.bodySmall)
                 }
