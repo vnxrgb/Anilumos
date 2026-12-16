@@ -32,6 +32,7 @@ public fun PageCurl(
     modifier: Modifier = Modifier,
     state: PageCurlState = rememberPageCurlState(),
     config: PageCurlConfig = rememberPageCurlConfig(),
+    gestureEnabled: Boolean = true,
     content: @Composable (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -44,7 +45,7 @@ public fun PageCurl(
 
         val updatedConfig by rememberUpdatedState(config)
 
-        val dragGestureModifier = when (val interaction = updatedConfig.dragInteraction) {
+        val dragGestureModifier = if (!gestureEnabled) Modifier else when (val interaction = updatedConfig.dragInteraction) {
             is PageCurlConfig.GestureDragInteraction ->
                 Modifier
                     .dragGesture(
@@ -71,31 +72,24 @@ public fun PageCurl(
         Box(
             Modifier
                 .then(dragGestureModifier)
-                .tapGesture(
+                .then(if (updatedConfig.tapForwardEnabled || updatedConfig.tapBackwardEnabled || updatedConfig.tapCustomEnabled) Modifier.tapGesture(
                     config = updatedConfig,
                     scope = scope,
                     onTapForward = state::next,
                     onTapBackward = state::prev,
-                )
+                ) else Modifier)
         ) {
-            // Wrap in key to synchronize state updates
-            key(updatedCurrent, internalState.forward.value, internalState.backward.value) {
-                if (updatedCurrent + 1 < state.max) {
-                    content(updatedCurrent + 1)
-                }
-
-                if (updatedCurrent < state.max) {
-                    val forward = internalState.forward.value
-                    Box(Modifier.drawCurl(updatedConfig, forward.top, forward.bottom)) {
-                        content(updatedCurrent)
+            // A changing fold is drawing state, NOT composition identity. Keep the same
+            // page subtree (including its loaded bitmap and gesture state) throughout the turn.
+            for (index in listOf(updatedCurrent + 1, updatedCurrent, updatedCurrent - 1)) {
+                if (index !in 0 until state.max) continue
+                key(index) {
+                    val effect = when (index) {
+                        updatedCurrent -> internalState.forward.value.let { Modifier.drawCurl(updatedConfig, it.top, it.bottom) }
+                        updatedCurrent - 1 -> internalState.backward.value.let { Modifier.drawCurl(updatedConfig, it.top, it.bottom) }
+                        else -> Modifier
                     }
-                }
-
-                if (updatedCurrent > 0) {
-                    val backward = internalState.backward.value
-                    Box(Modifier.drawCurl(updatedConfig, backward.top, backward.bottom)) {
-                        content(updatedCurrent - 1)
-                    }
+                    Box(effect) { content(index) }
                 }
             }
         }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 
 internal data class DragConfig(
     val edge: Animatable<Edge, AnimationVector4D>,
@@ -47,7 +48,7 @@ internal suspend fun PointerInputScope.detectCurlGestures(
     detectCustomDragGestures(
         onDragStart = { start, end ->
             startOffset = start
-            config = getConfig(start, end)
+            config = getConfig(start, end)?.takeIf { it.isEnabled() }
             config != null
         },
         onDragEnd = { endOffset, complete ->
@@ -85,9 +86,7 @@ internal suspend fun PointerInputScope.detectCurlGestures(
         },
         onDrag = { change, _ ->
             config?.apply {
-                if (!isEnabled()) {
-                    throw CancellationException()
-                }
+                if (!isEnabled()) return@apply
 
                 velocityTracker.addPosition(System.currentTimeMillis(), change.position)
 
@@ -107,25 +106,30 @@ internal suspend fun PointerInputScope.detectCustomDragGestures(
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        var drag: PointerInputChange?
-        var overSlop = Offset.Zero
-        do {
-            drag = awaitTouchSlopOrCancellation(down.id) { change, over ->
+        var accepted = false
+        var last = down.position
+        try {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (event.changes.count { it.pressed } > 1 || change.isConsumed) break
+                if (!change.pressed) {
+                    if (accepted) { onDragEnd(last, true); accepted = false }
+                    break
+                }
+                val delta = change.position - down.position
+                if (!accepted) {
+                    if (abs(delta.y) > viewConfiguration.touchSlop && abs(delta.y) > abs(delta.x)) break
+                    if (abs(delta.x) <= viewConfiguration.touchSlop) continue
+                    if (!onDragStart(down.position, change.position)) break
+                    accepted = true
+                }
+                onDrag(change, change.position - last)
+                last = change.position
                 change.consume()
-                overSlop = over
             }
-        } while (drag != null && !drag.isConsumed)
-        if (drag != null) {
-            if (!onDragStart.invoke(down.position, drag.position)) {
-                return@awaitEachGesture
-            }
-            onDrag(drag, overSlop)
-            val completed = drag(drag.id) {
-                drag = it
-                onDrag(it, it.positionChange())
-                it.consume()
-            }
-            onDragEnd(drag?.position ?: down.position, completed)
+        } finally {
+            if (accepted) onDragEnd(last, false)
         }
     }
 }

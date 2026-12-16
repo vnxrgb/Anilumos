@@ -26,7 +26,14 @@ internal fun validateTranslationInput(texts: List<String>) {
 internal fun translationSourceHint(language: String, label: String = ""): String? {
     val code = language.lowercase(java.util.Locale.ROOT).substringBefore('-').substringBefore('_')
     if (code in translationLanguages) return code
-    return translationLanguages.firstOrNull { translationLanguageName(it).equals(label.substringBefore('(').trim(), ignoreCase = true) }
+    val alternate = mapOf("ger" to "de", "fre" to "fr", "chi" to "zh", "dut" to "nl", "may" to "ms", "rum" to "ro")
+    alternate[code]?.takeIf { it in translationLanguages }?.let { return it }
+    if (code.length == 3) translationLanguages.firstOrNull {
+        runCatching { java.util.Locale.forLanguageTag(it).isO3Language.equals(code, ignoreCase = true) }.getOrDefault(false)
+    }?.let { return it }
+    val cleanLabel = label.substringBefore('(').substringBefore('·').trim()
+    return translationLanguages.firstOrNull { translationLanguageName(it).equals(cleanLabel, ignoreCase = true) ||
+        cleanLabel.startsWith(translationLanguageName(it) + " ", ignoreCase = true) }
 }
 
 internal fun detectTranslationScript(text: String): String? = when {

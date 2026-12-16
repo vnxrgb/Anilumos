@@ -1249,6 +1249,10 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
     var translatingPage by remember(chapter.id) { mutableStateOf<MangaPage?>(null) }
     val translationAvailable = remember(context) { com.anilili.data.translation.DeviceTranslation.available(context) }
     val options = remember(prefs) { ReaderPreferences(prefs) }
+    val lowMemoryReader = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
+    val pageCache = remember(chapter.id, pages) { ReaderBitmapCache(if (lowMemoryReader) 40 * 1024 * 1024 else 80 * 1024 * 1024) }
+    DisposableEffect(pageCache) { onDispose { pageCache.clear() } }
+    val zoomGate = remember(chapter.id, mode, options.layout, options.transition) { ReaderZoomGate() }
     LaunchedEffect(options) { snapshotFlow { options.snapshot() }.collect { options.save() } }
     var bookmarked by remember(title.id, chapter.id) { mutableStateOf(store.isChapterBookmarked(title, chapter.id)) }
     val toggleBookmark = { bookmarked = !bookmarked; store.bookmarkChapter(title, chapter.id, bookmarked) }
@@ -1405,6 +1409,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             val useCurl = options.transition == ReaderTransition.CURL && !magnify && mode in listOf(ReadingMode.RTL, ReadingMode.LTR)
             val useBookTurn = useCurl && double
             key(chapter.id, mode, double, options.shift, previousChapter != null, nextChapter != null, useCurl) {
+            CompositionLocalProvider(LocalReaderBitmapCache provides pageCache, LocalReaderZoomGate provides zoomGate) {
             Column(Modifier.fillMaxSize()) {
             val scope = rememberCoroutineScope()
             val leading = if (previousChapter != null) 1 else 0
@@ -1418,6 +1423,24 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
             fun settledGroup(): Int = when { useBookTurn -> bookState.current; useCurl -> curlIndex(curlState.current); else -> pager.settledPage }
             fun currentGroup(): Int = when { useBookTurn -> bookState.current; useCurl -> curlIndex(curlState.current); else -> pager.currentPage }
             fun pageMoving(): Boolean = when { useBookTurn -> bookState.moving; useCurl -> kotlin.math.abs(curlState.progress) > .001f; else -> pager.isScrollInProgress }
+            // Decode adjacent spreads before they become visible. Match ReaderImage's fit size.
+            LaunchedEffect(pageCache, settledGroup(), mode, double, lowMemoryReader) {
+                if (mode != ReadingMode.WEBTOON) {
+                    val center = settledGroup() - leading
+                    val width = if (lowMemoryReader) 1600 else 2048
+                    val height = if (lowMemoryReader) 3000 else 4096
+                    for (group in listOf(center, center + 1, center - 1)) {
+                        for (index in groups.getOrNull(group).orEmpty()) {
+                            val page = pages.getOrNull(index) ?: continue
+                            try {
+                                if (page.decode != null) pageCache.load(page, width, height)
+                                else MangaNetwork.imageLoader(context).execute(ImageRequest.Builder(context)
+                                    .data(page.imageUrl).headers(page.headers.toHeaders()).size(width, height).build())
+                            } catch (e: CancellationException) { throw e } catch (_: Exception) { /* visible page handles retry */ }
+                        }
+                    }
+                }
+            }
             var advancing by remember { mutableStateOf(false) }
             var lastPageRendered by remember { mutableStateOf(false) }
             val advance: () -> Unit = {
@@ -1570,9 +1593,9 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                 if (ambient && Build.VERSION.SDK_INT >= 31) {
                     val current = pages.getOrNull(position)
                     if (current?.decode != null) {
-                        EnginePageBitmap(current, Modifier.fillMaxSize().blur(42.dp).graphicsLayer { alpha = ambientStrength }, ContentScale.Crop, 160, 240)
+                        ReaderAmbientBitmap(current, Modifier.fillMaxSize().blur(42.dp).graphicsLayer { alpha = ambientStrength })
                     } else if (current != null) {
-                        val ambientRequest = remember(context, current) { ImageRequest.Builder(context).data(current.imageUrl).headers(current.headers.toHeaders()).size(160, 240).build() }
+                        val ambientRequest = remember(context, current) { ImageRequest.Builder(context).data(current.imageUrl).headers(current.headers.toHeaders()).size(160, 240).crossfade(250).build() }
                         AsyncImage(ambientRequest, null, imageLoader = MangaNetwork.imageLoader(context), modifier = Modifier.fillMaxSize().blur(42.dp), contentScale = ContentScale.Crop, alpha = ambientStrength)
                     }
                 }
@@ -1615,13 +1638,13 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                                 ordered.forEachIndexed { side, page ->
                                     val weight = if (book && paired) { if (side == 0) panes.leftWeight else panes.rightWeight } else 1f
                                     val alignment = if (!paired) Alignment.Center else if (side == 0) Alignment.CenterEnd else Alignment.CenterStart
-                                    ReaderImage(pages[page], Modifier.weight(weight).fillMaxHeight(), fit = true, onTap = tapPage, magnifierActive = magnify, options = options, onLoaded = { if (page == pages.lastIndex) lastPageRendered = true }, alignment = alignment)
+                                    ReaderImage(pages[page], Modifier.weight(weight).fillMaxHeight(), fit = true, onTap = tapPage, magnifierActive = magnify, options = options, onLoaded = { if (page == pages.lastIndex && index == currentGroup()) lastPageRendered = true }, alignment = alignment, interactive = !useCurl || index == currentGroup())
                                 }
                             }
                         }
                         }
                     }
-                    val allowDrag = options.transition != ReaderTransition.INSTANT
+                    val allowDrag = options.transition != ReaderTransition.INSTANT && !zoomGate.zoomed
                     if (mode == ReadingMode.VERTICAL) androidx.compose.foundation.pager.VerticalPager(state = pager, modifier = Modifier.fillMaxSize(), userScrollEnabled = allowDrag, pageContent = { spread(it) })
                     else if (useBookTurn) {
                         val rtl = mode == ReadingMode.RTL
@@ -1632,7 +1655,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             ReaderBookTurn(
                                 state = bookState, rtl = rtl, modifier = Modifier.fillMaxSize().then(pageModifier),
                                 gap = spacing, leftWeight = leftWeight, rightWeight = rightWeight,
-                                background = pageBackground,
+                                background = pageBackground, canTurn = !zoomGate.zoomed,
                                 onEmptyTap = { controls = !controls },
                             ) { groupIndex, left ->
                                 val raw = groups.getOrNull(groupIndex - leading)
@@ -1641,7 +1664,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                                 if (pageIndex != null) {
                                     ReaderImage(pages[pageIndex], Modifier.fillMaxSize(), fit = true,
                                         onTap = { x, y -> tapPage((if (left) x else 1f + x) / 2f, y) },
-                                        magnifierActive = false, options = options,
+                                        magnifierActive = false, options = options, interactive = groupIndex == bookState.current && !bookState.moving,
                                         onLoaded = { if (pageIndex == pages.lastIndex) lastPageRendered = true },
                                         alignment = if (left) Alignment.CenterEnd else Alignment.CenterStart)
                                 } else if (raw == null && left == !rtl) {
@@ -1657,7 +1680,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                             backPageContentAlpha = .48f, shadowAlpha = .26f,
                             tapForwardEnabled = false, tapBackwardEnabled = false, tapCustomEnabled = false)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            PageCurl(count = pager.pageCount, state = curlState, config = config,
+                            PageCurl(count = pager.pageCount, state = curlState, config = config, gestureEnabled = !zoomGate.zoomed,
                                 modifier = Modifier.fillMaxSize().clipToBounds()) { physical ->
                                 Box(Modifier.fillMaxSize().background(pageBackground)) { spread(curlIndex(physical)) }
                             }
@@ -1713,6 +1736,7 @@ private fun MangaReader(title: MangaTitle, chapter: MangaChapter, source: MangaS
                         if (magnify) Text("Touch and hold, then drag to magnify · swipe normally to read", color = ink.copy(alpha = .8f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(6.dp))
                     }
                 }
+            }
             }
             }
             }
@@ -1887,14 +1911,16 @@ private fun <T> ReaderChoices(label: String, choices: List<T>, selected: T, name
 
 /** All reading modes share zoom arbitration without blocking ordinary scrolling. */
 @Composable
-private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap: (Float, Float) -> Unit, magnifierActive: Boolean, options: ReaderPreferences, onLoaded: () -> Unit, alignment: Alignment = Alignment.Center) {
+private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap: (Float, Float) -> Unit, magnifierActive: Boolean, options: ReaderPreferences, onLoaded: () -> Unit, alignment: Alignment = Alignment.Center, interactive: Boolean = true) {
     var zoom by remember(page) { mutableFloatStateOf(1f) }
     var pan by remember(page) { mutableStateOf(Offset.Zero) }
     var measured by remember(page) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val tap by rememberUpdatedState(onTap)
     val loaded by rememberUpdatedState(onLoaded)
     val context = LocalContext.current
-    LaunchedEffect(page, magnifierActive) { if (magnifierActive) { zoom = 1f; pan = Offset.Zero } }
+    val gate = LocalReaderZoomGate.current
+    LaunchedEffect(page, magnifierActive, interactive) { if (magnifierActive || !interactive) { zoom = 1f; pan = Offset.Zero; gate?.update(page, false) } }
+    DisposableEffect(page, gate, interactive) { onDispose { if (interactive) gate?.update(page, false) } }
     fun applyZoom(next: Float, focus: Offset, drag: Offset) {
         val old = zoom
         val target = next.coerceIn(1f, 4f)
@@ -1903,10 +1929,11 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
             readerZoomAxis(pan.y, old, target, focus.y, measured.height.toFloat(), drag.y),
         )
         zoom = target
+        gate?.update(page, target > 1.001f)
     }
     // A page at its natural scale must not consume a one-finger swipe: Compose's parent
     // pager or LazyColumn owns that gesture. Pinches and zoomed panning remain local.
-    val transforms = if (!magnifierActive) Modifier.pointerInput(page) {
+    val transforms = if (!magnifierActive && interactive) Modifier.pointerInput(page) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             var captured = false
@@ -1930,14 +1957,14 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
         }
     } else Modifier
     val imageModifier = modifier.onSizeChanged { measured = it }.clipToBounds().then(transforms)
-        .pointerInput(page, magnifierActive) {
+        .then(if (interactive) Modifier.pointerInput(page, magnifierActive) {
             detectTapGestures(
                 onDoubleTap = if (magnifierActive) null else ({ point ->
                     applyZoom(if (zoom > 1.001f) 1f else 2f, point, Offset.Zero)
                 }),
                 onTap = { point -> tap(point.x / measured.width.coerceAtLeast(1), point.y / measured.height.coerceAtLeast(1)) },
             )
-        }
+        } else Modifier)
         .drawWithContent {
             if (!options.grayscale && !options.invert && options.warm == 0f) drawContent() else {
                 val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(options.matrix()) }
@@ -1951,12 +1978,14 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
         if (page.decode != null) {
             val lowMemory = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
             EnginePageBitmap(page, contentModifier, if (fit) options.scale.scale else ContentScale.FillWidth,
-                if (lowMemory) 2048 else 3072, if (lowMemory) 4096 else 8192, onLoaded, alignment)
+                if (fit) { if (lowMemory) 1600 else 2048 } else { if (lowMemory) 2048 else 3072 },
+                if (fit) { if (lowMemory) 3000 else 4096 } else { if (lowMemory) 4096 else 8192 }, onLoaded, alignment, interactive)
         } else {
             var retry by remember(page.imageUrl) { mutableIntStateOf(0) }
-            val request = remember(context, page, retry, measured.width, measured.height, fit) {
+            val lowMemory = remember(context) { (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.let { it.isLowRamDevice || it.memoryClass < 192 } ?: true }
+            val request = remember(context, page, retry, fit, lowMemory) {
                 ImageRequest.Builder(context).data(page.imageUrl).headers(page.headers.toHeaders())
-                    .size(measured.width.takeIf { it > 0 }?.coerceAtMost(3072) ?: 1080, if (fit) measured.height.takeIf { it > 0 }?.coerceAtMost(4096) ?: 1920 else 8192)
+                    .size(if (lowMemory) 1600 else 2048, if (fit) { if (lowMemory) 3000 else 4096 } else 8192)
                     .build()
             }
             SubcomposeAsyncImage(
@@ -1964,7 +1993,7 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
                 onSuccess = { loaded() }, contentDescription = "Page ${page.index + 1}",
                 modifier = contentModifier, contentScale = if (fit) options.scale.scale else ContentScale.FillWidth, alignment = alignment,
                 loading = { Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
-                error = { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { Button(onClick = { retry++ }) { Text("Retry page") } } },
+                error = { Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { Button(onClick = { retry++ }, enabled = interactive) { Text("Retry page") } } },
             )
         }
     }
@@ -1973,9 +2002,10 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
 /** Decoded pixels stay within the engine path; never hand a remote URL to Coil. */
 @Composable
 private fun EnginePageBitmap(page: MangaPage, modifier: Modifier, scale: ContentScale,
-    width: Int, height: Int, onLoaded: () -> Unit = {}, alignment: Alignment = Alignment.Center) {
+    width: Int, height: Int, onLoaded: () -> Unit = {}, alignment: Alignment = Alignment.Center, interactive: Boolean = true) {
     var retry by remember(page) { mutableIntStateOf(0) }
-    var bitmap by remember(page, width, height, retry) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val cache = LocalReaderBitmapCache.current
+    var bitmap by remember(page, width, height, retry) { mutableStateOf(cache?.peek(page, width, height)) }
     var failed by remember(page, width, height, retry) { mutableStateOf(false) }
     val callback by rememberUpdatedState(onLoaded)
     val providerState = LocalMangaProviderState.current
@@ -1984,7 +2014,7 @@ private fun EnginePageBitmap(page: MangaPage, modifier: Modifier, scale: Content
         var decoded: android.graphics.Bitmap? = null
         var published = false
         try {
-            decoded = requireNotNull(page.decode).invoke(width, height)
+            decoded = cache?.load(page, width, height) ?: requireNotNull(page.decode).invoke(width, height)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             bitmap = decoded
             published = true
@@ -1996,7 +2026,7 @@ private fun EnginePageBitmap(page: MangaPage, modifier: Modifier, scale: Content
             bitmap = null
             // Once presented, let Android release the bitmap when Compose/RenderThread drop it.
             // Recycling a rendered bitmap while a frame is in flight can crash hardware drawing.
-            if (!published) decoded?.recycle()
+            if (!published && cache == null) decoded?.recycle()
         }
     }
     val value = bitmap
@@ -2004,7 +2034,7 @@ private fun EnginePageBitmap(page: MangaPage, modifier: Modifier, scale: Content
         value != null -> Image(value.asImageBitmap(), "Page ${page.index + 1}", modifier = modifier, contentScale = scale, alignment = alignment)
         failed -> Box(modifier.heightIn(min = 100.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                TextButton(onClick = { retry++ }) { Text("Retry page") }
+                TextButton(onClick = { retry++ }, enabled = interactive) { Text("Retry page") }
                 val id = page.sourceId
                 val diagnostic = id?.let { providerState.diagnostics[it] }
                 diagnostic?.let { Text(it.reason.replace('_', ' '), style = MaterialTheme.typography.labelSmall) }
@@ -2012,6 +2042,21 @@ private fun EnginePageBitmap(page: MangaPage, modifier: Modifier, scale: Content
             }
         }
         else -> Box(modifier.heightIn(min = 100.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    }
+}
+
+/** Hold the prior ambient image until its successor has actually decoded. */
+@Composable
+private fun ReaderAmbientBitmap(page: MangaPage, modifier: Modifier) {
+    val cache = LocalReaderBitmapCache.current
+    var bitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(page, cache) {
+        try {
+            bitmap = cache?.load(page, 160, 240) ?: requireNotNull(page.decode).invoke(160, 240)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { /* retain previous backdrop */ }
+    }
+    androidx.compose.animation.Crossfade(targetState = bitmap, modifier = modifier, animationSpec = tween(250), label = "reader ambient") { image ->
+        if (image != null) Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
 

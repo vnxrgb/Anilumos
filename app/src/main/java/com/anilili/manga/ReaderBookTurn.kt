@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sin
@@ -96,12 +97,13 @@ internal fun ReaderBookTurn(
     leftWeight: Float,
     rightWeight: Float,
     background: Color,
+    canTurn: Boolean = true,
     onEmptyTap: () -> Unit,
     page: @Composable (group: Int, left: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val emptyTap by rememberUpdatedState(onEmptyTap)
-    val dragModifier = Modifier.pointerInput(state, rtl) {
+    val dragModifier = if (!canTurn) Modifier else Modifier.pointerInput(state, rtl) {
         awaitEachGesture {
             val first = awaitFirstDown(requireUnconsumed = false)
             var captured = false
@@ -151,39 +153,39 @@ internal fun ReaderBookTurn(
         val fromLeft = readerBookMovesLeft(state.direction, rtl)
         val target = state.target
         val p = state.progress
-        // Preserve a separate, stationary physical slot on each side.
-        @Composable
-        fun Sheet(left: Boolean, group: Int, rotating: Boolean = false, angle: Float = 0f) {
+        // Every physical face has one stable identity. Compose both faces throughout
+        // the turn; only their visibility/transform changes at the spine.
+        val faces = if (moving) listOf(state.current, target).distinct().sorted() else listOf(state.current)
+        for (group in faces) for (left in listOf(true, false)) key(group, left) {
+            val front = moving && group == state.current && left == fromLeft
+            val back = moving && group == target && left != fromLeft
+            val rotating = front || back
+            val sign = if (fromLeft) 1f else -1f
+            val angle = if (front) sign * 180f * p.coerceAtMost(.5f) else if (back) -sign * 180f * (1f - p.coerceAtLeast(.5f)) else 0f
+            val visible = !rotating || (front && p < .5f) || (back && p >= .5f)
             val w = if (left) leftWidth else rightWidth
             val x = if (left) 0.dp else leftWidth + gap
             Box(
-                Modifier.offset(x = x).width(w).fillMaxHeight()
-                    .then(if (rotating) Modifier.graphicsLayer {
-                        transformOrigin = TransformOrigin(if (left) 1f else 0f, .5f)
+                Modifier.offset(x = x).width(w).fillMaxHeight().zIndex(if (rotating) 2f else 0f)
+                    .graphicsLayer {
+                        // Both faces use the same physical spine, even if the hinge has width.
+                        val halfGap = gap.toPx() * .5f / size.width.coerceAtLeast(1f)
+                        transformOrigin = TransformOrigin(if (left) 1f + halfGap else -halfGap, .5f)
                         rotationY = angle
-                        cameraDistance = (size.width * 3f).coerceAtLeast(1f)
+                        cameraDistance = (size.width * 6f).coerceAtLeast(1f)
+                        alpha = if (visible) 1f else 0f
                         clip = false
-                    } else Modifier)
+                    }
                     .background(background)
                     .then(if (rotating) Modifier.drawWithContent {
                         drawContent()
-                        val strength = (.30f * sin(p * Math.PI).toFloat()).coerceIn(0f, .30f)
-                        val shades = listOf(Color.Black.copy(alpha = strength), Color.White.copy(alpha = strength * .30f), Color.Transparent)
+                        val strength = (.20f * sin(p * Math.PI).toFloat()).coerceIn(0f, .20f)
+                        val shades = listOf(Color.Black.copy(alpha = strength), Color.Transparent)
                         drawRect(Brush.horizontalGradient(if (left) shades.reversed() else shades))
                     } else Modifier)
-                    .pointerInput(Unit) { detectTapGestures { emptyTap() } },
+                    .then(if (!moving && group == state.current) Modifier.pointerInput(Unit) { detectTapGestures { emptyTap() } } else Modifier),
                 contentAlignment = Alignment.Center,
-            ) { key(group, left) { page(group, left) } }
-        }
-        if (!moving) {
-            Sheet(true, state.current)
-            Sheet(false, state.current)
-        } else {
-            Sheet(true, if (fromLeft) target else state.current)
-            Sheet(false, if (fromLeft) state.current else target)
-            val sign = if (fromLeft) 1f else -1f
-            if (p < .5f) Sheet(fromLeft, state.current, true, sign * 180f * p)
-            else Sheet(!fromLeft, target, true, -sign * 180f * (1f - p))
+            ) { page(group, left) }
         }
     }
 }

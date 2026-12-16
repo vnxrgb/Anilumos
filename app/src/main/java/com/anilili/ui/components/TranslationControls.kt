@@ -20,9 +20,10 @@ import com.anilili.data.translation.translationLanguageName
 
 @Composable
 internal fun TranslationAttribution(modifier: Modifier = Modifier) {
-    Image(painterResource(R.drawable.google_translate_attribution), "Powered by Google Translate",
-        modifier.background(Color.White).padding(4.dp).height(22.dp).width(240.dp),
-        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+    Text("Powered by Google Translate", modifier = modifier
+        .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(8.dp))
+        .padding(horizontal = 8.dp, vertical = 3.dp),
+        color = Color.White, style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable
