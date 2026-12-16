@@ -4,6 +4,8 @@ package eu.wewox.pagecurl
 /**
  * Used for annotating experimental page curl API that is likely to change or be removed in the future.
  */
+// Keep the opt-in marker in bytecode, not at runtime, as required by AndroidX lint.
+@Retention(AnnotationRetention.BINARY)
 @RequiresOptIn(
     "This API is experimental and is likely to change or to be removed in the future."
 )
