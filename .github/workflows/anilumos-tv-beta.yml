@@ -50,10 +50,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'val tvVersionCode = 27' app/build.gradle.kts
-          grep -Fq 'val tvVersionName = "1.0.1"' app/build.gradle.kts
-          if gh release view "1.0.1" >/dev/null 2>&1; then
-            echo "::error::Release 1.0.1 already exists; refusing overwrite."
+          grep -Fq 'val tvVersionCode = 29' app/build.gradle.kts
+          grep -Fq 'val tvVersionName = "1.0.2"' app/build.gradle.kts
+          if gh release view "1.0.2" >/dev/null 2>&1; then
+            echo "::error::Release 1.0.2 already exists; refusing overwrite."
             exit 1
           fi
 
@@ -163,8 +163,8 @@ jobs:
           test "${fingerprint,,}" = "${ANDROID_SIGNING_CERT_SHA256,,}"
           package_line="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" | head -n 1)"
           [[ "$package_line" == *"name='com.anilumos.app'"* ]]
-          [[ "$package_line" == *"versionName='1.0.1'"* ]]
-          [[ "$package_line" == *"versionCode='27'"* ]]
+          [[ "$package_line" == *"versionName='1.0.2'"* ]]
+          [[ "$package_line" == *"versionCode='29'"* ]]
           badging="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk")"
           grep -Fq "uses-feature-not-required: name='android.hardware.touchscreen'" <<< "$badging"
           grep -Eq "^application:.*banner='" <<< "$badging"
@@ -173,7 +173,7 @@ jobs:
           cp "$apk" dist/Anilumos_tv.apk
           printf '%s\n' "$fingerprint" > dist/SIGNING-CERTIFICATE-SHA256.txt
           (cd dist && sha256sum Anilumos_tv.apk SIGNING-CERTIFICATE-SHA256.txt > SHA256SUMS)
-          printf '%s\n' "AniLumos TV 1.0.1 release: main commit $GITHUB_SHA" > dist/BUILD-REVISION.txt
+          printf '%s\n' "AniLumos TV 1.0.2 release: main commit $GITHUB_SHA" > dist/BUILD-REVISION.txt
 
       - name: Verify release checksum manifest
         shell: bash
@@ -188,13 +188,10 @@ jobs:
           cat > release-notes.txt <<'EOF'
           ## What's New
           
-          - Added primary library selection between AniList and MyAnimeList.
-          - Improved watch progress synchronization.
-          - Improved episode catalogue handling.
-          - Bug fixes, stability and performance improvements.
+          - Playback stability and fullscreen handling improvements.
           
           Based on AniLife. Uses code from Morphe. See LICENSE and notices.
           EOF
-          gh release create "1.0.1" dist/Anilumos_tv.apk \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AniLumos TV v1.0.1" --notes-file release-notes.txt --latest=false
-          echo "TV stable APK: https://github.com/$GITHUB_REPOSITORY/releases/download/1.0.1/Anilumos_tv.apk" >> "$GITHUB_STEP_SUMMARY"
+          gh release create "1.0.2" dist/Anilumos_tv.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AniLumos TV v1.0.2" --notes-file release-notes.txt --latest=false
+          echo "TV stable APK: https://github.com/$GITHUB_REPOSITORY/releases/download/1.0.2/Anilumos_tv.apk" >> "$GITHUB_STEP_SUMMARY"

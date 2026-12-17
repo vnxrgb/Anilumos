@@ -1,1 +1,1 @@
-AniLumos TV v1.0.1 — stable maintenance release (build 27)
+AniLumos TV v1.0.2 — shared playback maintenance release (build 29)
