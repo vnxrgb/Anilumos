@@ -10,7 +10,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
@@ -135,8 +134,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.anilili.data.AppGraph
@@ -296,7 +293,7 @@ fun WatchScreen(
     // video — episode grid, source pickers, season summary — is the anime page's job now, and
     // showing it again on the way out only put a second, worse copy of it between the viewer and
     // the screen they actually wanted. Everything it offered lives in the player's own panels.
-    var fullscreen by remember(animeId, device.isTv) { mutableStateOf(device.isTv || startFullscreen) }
+    var fullscreen by rememberSaveable(animeId, device.isTv) { mutableStateOf(device.isTv || startFullscreen) }
     val journalReporter = com.anilili.ui.journal.LocalJournalReport.current
     val journalData = (state as? UiState.Success)?.data
     androidx.compose.runtime.SideEffect {
@@ -377,29 +374,8 @@ fun WatchScreen(
         if (device.isTv) releaseImageMemoryForPlayback(context)
     }
 
-    // Drive orientation from the fullscreen flag; restore it (and the bars) on leave.
-    val tabletWindow = device.isTablet || LocalConfiguration.current.smallestScreenWidthDp >= 600
-    val multiWindow = Build.VERSION.SDK_INT >= 24 && activity?.isInMultiWindowMode == true
-    DisposableEffect(fullscreen, device.isTv, tabletWindow, multiWindow) {
-        val previousOrientation = activity?.requestedOrientation
-        val manageOrientation = activity != null && !device.isTv && !tabletWindow && !multiWindow
-        if (activity != null && manageOrientation) {
-            activity.requestedOrientation = if (fullscreen) {
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            } else {
-                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            }
-        }
-        onDispose {
-            val w = activity?.window
-            if (activity != null && w != null) {
-                if (manageOrientation && previousOrientation != null) {
-                    activity.requestedOrientation = previousOrientation
-                }
-                WindowInsetsControllerCompat(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-    }
+    // The physical form factor must not change when a phone rotates to a wide window.
+    PlayerOrientationEffect(activity, fullscreen, device.isTv, inPictureInPicture)
 
     PlayerSystemBarsEffect(
         activity = activity,
