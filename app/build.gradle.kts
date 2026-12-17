@@ -20,11 +20,11 @@ val diagnosticBuildSha = providers.environmentVariable("GITHUB_SHA").orNull
             isIgnoreExitValue = true
         }.standardOutput.asText.get().trim()
     }.getOrDefault("unknown").ifBlank { "unknown" }
-val appVersionCode = 24
-val appVersionName = "2.4.0"
+val appVersionCode = 26
+val appVersionName = "2.5.0"
 // Independent TV release numbering; never lower Android versionCode across preview upgrades.
-val tvVersionCode = 25
-val tvVersionName = "1.0.0"
+val tvVersionCode = 27
+val tvVersionName = "1.0.1"
 val tvPhoneSimulator = providers.gradleProperty("tvPhoneSimulator").orNull == "true"
 
 tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {

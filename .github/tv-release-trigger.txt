@@ -1,1 +1,1 @@
-AniLumos TV v1.0.0 — stable release (build 25)
+AniLumos TV v1.0.1 — stable maintenance release (build 27)

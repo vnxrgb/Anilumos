@@ -1,1 +1,1 @@
-v2.4.0 — tested balanced motion and account integration release (build 24)
+v2.5.0 — reader, translation and adaptive tablet stable release (build 26)
