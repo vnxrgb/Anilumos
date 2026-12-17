@@ -10,7 +10,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
@@ -23,6 +22,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -135,8 +136,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.content.ContextCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.anilili.data.AppGraph
@@ -296,7 +295,7 @@ fun WatchScreen(
     // video — episode grid, source pickers, season summary — is the anime page's job now, and
     // showing it again on the way out only put a second, worse copy of it between the viewer and
     // the screen they actually wanted. Everything it offered lives in the player's own panels.
-    var fullscreen by remember(animeId, device.isTv) { mutableStateOf(device.isTv || startFullscreen) }
+    var fullscreen by rememberSaveable(animeId, device.isTv) { mutableStateOf(device.isTv || startFullscreen) }
     val journalReporter = com.anilili.ui.journal.LocalJournalReport.current
     val journalData = (state as? UiState.Success)?.data
     androidx.compose.runtime.SideEffect {
@@ -377,29 +376,8 @@ fun WatchScreen(
         if (device.isTv) releaseImageMemoryForPlayback(context)
     }
 
-    // Drive orientation from the fullscreen flag; restore it (and the bars) on leave.
-    val tabletWindow = device.isTablet || LocalConfiguration.current.smallestScreenWidthDp >= 600
-    val multiWindow = Build.VERSION.SDK_INT >= 24 && activity?.isInMultiWindowMode == true
-    DisposableEffect(fullscreen, device.isTv, tabletWindow, multiWindow) {
-        val previousOrientation = activity?.requestedOrientation
-        val manageOrientation = activity != null && !device.isTv && !tabletWindow && !multiWindow
-        if (activity != null && manageOrientation) {
-            activity.requestedOrientation = if (fullscreen) {
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            } else {
-                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            }
-        }
-        onDispose {
-            val w = activity?.window
-            if (activity != null && w != null) {
-                if (manageOrientation && previousOrientation != null) {
-                    activity.requestedOrientation = previousOrientation
-                }
-                WindowInsetsControllerCompat(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-    }
+    // The physical form factor must not change when a phone rotates to a wide window.
+    PlayerOrientationEffect(activity, fullscreen, device.isTv, inPictureInPicture)
 
     PlayerSystemBarsEffect(
         activity = activity,
@@ -1260,10 +1238,17 @@ private fun WatchContent(
     ) {
         val availableWidthDp = maxWidth
         val availableHeightDp = maxHeight
-        val wideWatch = !fullscreen && !device.isTv && com.anilili.ui.adaptive.tabletWatchTwoPane(
+        val wideWatch = !device.isTv && com.anilili.ui.adaptive.tabletWatchTwoPane(
             availableWidthDp.value, availableHeightDp.value, device.isTablet)
-        AdaptiveWatchColumn(isTv = device.isTv, sideBySide = wideWatch) {
-        val playerModifier = if (fullscreen || wideWatch) {
+        val animateFullscreen = !device.isTv && !afterglowPip && com.anilili.ui.components.rememberLumosMotionEnabled()
+        val fullscreenProgress by animateFloatAsState(
+            targetValue = if (fullscreen) 1f else 0f,
+            animationSpec = if (animateFullscreen) tween(FULLSCREEN_MOTION_MS, easing = FastOutSlowInEasing) else snap(),
+            label = "watchFullscreen",
+        )
+        val showDetails = !fullscreen || (!device.isTv && !afterglowPip && fullscreenProgress < 1f)
+        AdaptiveWatchColumn(isTv = device.isTv, sideBySide = wideWatch, fullscreenProgress = fullscreenProgress) {
+        val playerModifier = if (!device.isTv || fullscreen || wideWatch) {
             Modifier.fillMaxSize()
         } else {
             val naturalHeight = availableWidthDp * 9f / 16f
@@ -1620,7 +1605,7 @@ private fun WatchContent(
             }
         }
 
-        if (fullscreen) return@AdaptiveWatchColumn
+        if (!showDetails) return@AdaptiveWatchColumn
 
         if (!device.isTv) {
             val scheme = MaterialTheme.colorScheme
@@ -1801,12 +1786,13 @@ private fun WatchContent(
     }
 }
 
-/** Keep the player at a stable composition slot through tablet resizing and rotation. The
- * handheld layout measures the same two children in a column or side by side. TV keeps its
- * original focus-aware column. The detail pane is independently scrollable. */
+/** Keep one native player composition slot. Measure its real surface bounds during the
+ * transition rather than scaling a screenshot or recreating the player. Android owns rotation;
+ * the geometry is recalculated for the current window on every measure. */
 @Composable
 private fun AdaptiveWatchColumn(
-    isTv: Boolean, sideBySide: Boolean, content: @Composable ColumnScope.() -> Unit,
+    isTv: Boolean, sideBySide: Boolean, fullscreenProgress: Float,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     if (isTv) {
         Column(Modifier.fillMaxSize(), content = content)
@@ -1814,29 +1800,54 @@ private fun AdaptiveWatchColumn(
         Column(Modifier.fillMaxSize()) {
             val columnScope = this
             androidx.compose.ui.layout.Layout(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().clipToBounds(),
                 content = { content(columnScope) },
             ) { children, constraints ->
                 val w = constraints.maxWidth
                 val h = constraints.maxHeight
                 if (children.isEmpty()) {
                     layout(w, h) {}
-                } else if (sideBySide && children.size == 2) {
-                    val left = (w * .60f).toInt()
-                    val first = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(left, h))
-                    val second = children[1].measure(androidx.compose.ui.unit.Constraints.fixed(w - left, h))
-                    layout(w, h) { first.place(0, 0); second.place(left, 0) }
                 } else {
-                    val first = children[0].measure(androidx.compose.ui.unit.Constraints(
-                        minWidth = w, maxWidth = w, maxHeight = h))
-                    val remaining = (h - first.height).coerceAtLeast(0)
-                    val second = children.getOrNull(1)?.measure(androidx.compose.ui.unit.Constraints.fixed(w, remaining))
-                    layout(w, h) { first.place(0, 0); second?.place(0, first.height) }
+                    val inline = inlineWatchPlayerSize(w, h, sideBySide)
+                    val size = fullscreenPlayerSize(inline, IntSize(w, h), fullscreenProgress)
+                    val first = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(size.width, size.height))
+                    // Keep the detail pane at its normal readable size, then move it out of
+                    // view as the player grows. Never compress its text or lazy lists to zero.
+                    val detailWidth = if (sideBySide) w - inline.width else w
+                    val detailHeight = if (sideBySide) h else h - inline.height
+                    val second = children.getOrNull(1)?.measure(
+                        androidx.compose.ui.unit.Constraints.fixed(detailWidth.coerceAtLeast(0), detailHeight.coerceAtLeast(0)))
+                    layout(w, h) {
+                        second?.placeWithLayer(
+                            if (sideBySide) size.width else 0,
+                            if (sideBySide) 0 else size.height,
+                        ) { alpha = fullscreenDetailAlpha(fullscreenProgress) }
+                        first.place(0, 0, zIndex = 1f)
+                    }
                 }
             }
         }
     }
 }
+
+internal const val FULLSCREEN_MOTION_MS = 300
+
+internal fun inlineWatchPlayerSize(width: Int, height: Int, sideBySide: Boolean): IntSize {
+    if (sideBySide) return IntSize((width * .60f).toInt(), height)
+    val maxFraction = if (width > height) .66f else .62f
+    return IntSize(width, minOf(width * 9f / 16f, height * maxFraction).toInt())
+}
+
+internal fun fullscreenPlayerSize(inline: IntSize, window: IntSize, progress: Float): IntSize {
+    val p = progress.coerceIn(0f, 1f)
+    return IntSize(
+        (inline.width + (window.width - inline.width) * p).toInt(),
+        (inline.height + (window.height - inline.height) * p).toInt(),
+    )
+}
+
+internal fun fullscreenDetailAlpha(progress: Float): Float =
+    (1f - progress.coerceIn(0f, 1f) * 1.8f).coerceIn(0f, 1f)
 
 /** Keep normal pages inset, but release fullscreen as soon as its landscape rotation completes. */
 internal fun statusBarStaysOutsidePlayer(fullscreen: Boolean, windowIsLandscape: Boolean): Boolean =
