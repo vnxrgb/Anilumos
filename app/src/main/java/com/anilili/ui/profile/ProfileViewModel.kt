@@ -89,7 +89,7 @@ class ProfileViewModel : ViewModel() {
     fun loadIfLoggedIn(refresh: Boolean = false) {
         loadJob?.cancel()
         _isRefreshing.value = false
-        val service = AccountService.active
+        val service = AccountService.libraryView
         if (service == null) {
             _profile.value = null
             return
@@ -108,7 +108,9 @@ class ProfileViewModel : ViewModel() {
                     }
                     AccountService.MAL -> repo.malViewer() to repo.malAnimeList()
                 }
-                LibraryStore.hydrateRemoteLibrary(allEntries, customListNames, service)
+                if (AccountService.libraryView != service) return@launch
+                // An alternate view must not replace the primary sync snapshot or import its saves.
+                if (service == AccountService.active) LibraryStore.hydrateRemoteLibrary(allEntries, customListNames, service)
                 // Entries kept in custom lists only belong to no status section.
                 val entries = allEntries.filterNot { it.hiddenFromStatusLists }
                 val watching = entries.filter { it.status == "CURRENT" }

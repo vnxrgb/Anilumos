@@ -1,5 +1,8 @@
 package com.anilili.ui.schedule
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 
@@ -287,7 +290,9 @@ fun ScheduleScreen(
                             onRefresh = vm::refresh,
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            ScheduleList(s.data, scheduled, onAnimeClick, toggleReminder, stepperClearance)
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                ScheduleList(s.data, scheduled, onAnimeClick, toggleReminder, stepperClearance)
+                            }
                         }
                     }
                     }
@@ -309,8 +314,8 @@ fun ScheduleScreen(
                     modifier = Modifier
                         // Centre the capped glass stepper on tablets; do not leave it
                         // anchored to the left while the calendar spans the screen.
-                        .fillMaxWidth()
                         .widthIn(max = 520.dp)
+                        .fillMaxWidth()
                         .align(Alignment.CenterHorizontally)
                         .padding(horizontal = device.pagePadding)
                         .padding(bottom = LocalAppChromeBottomInset.current + 6.dp),
@@ -354,6 +359,32 @@ private fun CalendarSchedule(
         onRefresh = vm::refresh,
         modifier = Modifier.fillMaxSize(),
     ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (LocalAppDeviceProfile.current.isTablet && maxWidth >= 900.dp) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(.46f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    MonthCalendar(month = vm.visibleMonth, days = gridDays, selected = vm.selectedDate,
+                        today = today, counts = dayCounts, countsLoading = countsLoading,
+                        firstDayOfWeek = firstDayOfWeek, onStepMonth = vm::stepMonth, onSelect = vm::selectDate)
+                }
+                Column(Modifier.weight(.54f).fillMaxHeight()) {
+                    SelectedDateLabel(vm.selectedDate)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (state) {
+                            is UiState.Loading -> LoadingBox()
+                            is UiState.Error -> ErrorBox(state.failure, vm::load)
+                            is UiState.Success -> if (groups.isEmpty()) EmptyDayNotice() else {
+                                val dayState = remember(vm.selectedDate) { LazyListState() }
+                                LazyColumn(state = dayState, modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = AppChromeListBottomGap + bottomClearance)) {
+                                    timeSlots(groups, zone, scheduled, onAnimeClick, onToggleReminder)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         // On TV the focused card comes to rest mid-screen, going up as well as down.
         TvCentredScrollSpec {
             LazyColumn(
@@ -395,6 +426,8 @@ private fun CalendarSchedule(
                     }
                 }
             }
+        }
+        }
         }
     }
 }

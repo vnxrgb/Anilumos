@@ -378,8 +378,12 @@ fun WatchScreen(
     }
 
     // Drive orientation from the fullscreen flag; restore it (and the bars) on leave.
-    DisposableEffect(fullscreen, device.isTv) {
-        if (activity != null && !device.isTv) {
+    val tabletWindow = device.isTablet || LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val multiWindow = Build.VERSION.SDK_INT >= 24 && activity?.isInMultiWindowMode == true
+    DisposableEffect(fullscreen, device.isTv, tabletWindow, multiWindow) {
+        val previousOrientation = activity?.requestedOrientation
+        val manageOrientation = activity != null && !device.isTv && !tabletWindow && !multiWindow
+        if (activity != null && manageOrientation) {
             activity.requestedOrientation = if (fullscreen) {
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             } else {
@@ -389,8 +393,8 @@ fun WatchScreen(
         onDispose {
             val w = activity?.window
             if (activity != null && w != null) {
-                if (!device.isTv) {
-                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                if (manageOrientation && previousOrientation != null) {
+                    activity.requestedOrientation = previousOrientation
                 }
                 WindowInsetsControllerCompat(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
             }
@@ -1256,8 +1260,10 @@ private fun WatchContent(
     ) {
         val availableWidthDp = maxWidth
         val availableHeightDp = maxHeight
-        Column(Modifier.fillMaxSize()) {
-        val playerModifier = if (fullscreen) {
+        val wideWatch = !fullscreen && !device.isTv && com.anilili.ui.adaptive.tabletWatchTwoPane(
+            availableWidthDp.value, availableHeightDp.value, device.isTablet)
+        AdaptiveWatchColumn(isTv = device.isTv, sideBySide = wideWatch) {
+        val playerModifier = if (fullscreen || wideWatch) {
             Modifier.fillMaxSize()
         } else {
             val naturalHeight = availableWidthDp * 9f / 16f
@@ -1614,7 +1620,7 @@ private fun WatchContent(
             }
         }
 
-        if (fullscreen) return@Column
+        if (fullscreen) return@AdaptiveWatchColumn
 
         if (!device.isTv) {
             val scheme = MaterialTheme.colorScheme
@@ -1648,10 +1654,11 @@ private fun WatchContent(
                 onSelectEpisode = onSelectEpisode,
                 openSourcePickerRequest = sourcePickerRequest,
                 ambientCards = statusAmbient && ambientPalette.spatialLight != null,
+                episodeColumnsOverride = if (wideWatch) com.anilili.ui.adaptive.tabletEpisodeColumns(availableWidthDp.value * .40f) else null,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
             }
-            return@Column
+            return@AdaptiveWatchColumn
         }
 
         // Browsing state for long-runners. A null range means "not chosen yet", which opens on
@@ -1790,6 +1797,43 @@ private fun WatchContent(
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+        }
+    }
+}
+
+/** Keep the player at a stable composition slot through tablet resizing and rotation. The
+ * handheld layout measures the same two children in a column or side by side. TV keeps its
+ * original focus-aware column. The detail pane is independently scrollable. */
+@Composable
+private fun AdaptiveWatchColumn(
+    isTv: Boolean, sideBySide: Boolean, content: @Composable ColumnScope.() -> Unit,
+) {
+    if (isTv) {
+        Column(Modifier.fillMaxSize(), content = content)
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            val columnScope = this
+            androidx.compose.ui.layout.Layout(
+                modifier = Modifier.fillMaxSize(),
+                content = { content(columnScope) },
+            ) { children, constraints ->
+                val w = constraints.maxWidth
+                val h = constraints.maxHeight
+                if (children.isEmpty()) {
+                    layout(w, h) {}
+                } else if (sideBySide && children.size == 2) {
+                    val left = (w * .60f).toInt()
+                    val first = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(left, h))
+                    val second = children[1].measure(androidx.compose.ui.unit.Constraints.fixed(w - left, h))
+                    layout(w, h) { first.place(0, 0); second.place(left, 0) }
+                } else {
+                    val first = children[0].measure(androidx.compose.ui.unit.Constraints(
+                        minWidth = w, maxWidth = w, maxHeight = h))
+                    val remaining = (h - first.height).coerceAtLeast(0)
+                    val second = children.getOrNull(1)?.measure(androidx.compose.ui.unit.Constraints.fixed(w, remaining))
+                    layout(w, h) { first.place(0, 0); second?.place(0, first.height) }
+                }
+            }
         }
     }
 }
@@ -2452,10 +2496,12 @@ private fun MobileWatchDetails(
     openSourcePickerRequest: Int,
     modifier: Modifier = Modifier,
     ambientCards: Boolean = false,
+    episodeColumnsOverride: Int? = null,
 ) {
     val device = LocalAppDeviceProfile.current
     val isMovie = isMovieFormat(data.seriesFormat)
-    val pad = device.pagePadding
+    val pad = if (episodeColumnsOverride != null) 16.dp else device.pagePadding
+    val episodeColumns = episodeColumnsOverride ?: device.episodeColumns
     val historyEntries by LibraryStore.history.collectAsState()
     val resume = historyEntries.firstOrNull { it.anilistId == data.anilistId }
     // Every episode row asks the same question, so resolve the three state sources once per list
@@ -2519,8 +2565,8 @@ private fun MobileWatchDetails(
     // Browsing state for long-runners; a null range opens on the block that is playing.
     val episodeLayout by SettingsStore.episodeLayout.collectAsState()
     val blurEpisodeImages by SettingsStore.blurEpisodeImages.collectAsState()
-    var episodeQuery by remember(data.anilistId) { mutableStateOf("") }
-    var chosenBlockIndex by remember(data.anilistId) { mutableStateOf<Int?>(null) }
+    var episodeQuery by rememberSaveable(data.anilistId) { mutableStateOf("") }
+    var chosenBlockIndex by rememberSaveable(data.anilistId) { mutableStateOf<Int?>(null) }
     val blocks = remember(data.episodes) { episodeBlocks(data.episodes) }
     // Episodes are selected by index into the full list, so filtering must keep a way back to it.
     val indexByPipeId = remember(data.episodes) {
@@ -2543,8 +2589,8 @@ private fun MobileWatchDetails(
     // The episode grid and artwork fallback are not live playback state.
     // Compute them once for the visible block rather than for each timeline
     // tick, and never scan the whole episode list once per visible row.
-    val shownEpisodeRows = remember(shownEpisodes, device.episodeColumns) {
-        shownEpisodes.chunked(device.episodeColumns)
+    val shownEpisodeRows = remember(shownEpisodes, episodeColumns) {
+        shownEpisodes.chunked(episodeColumns)
     }
     val episodeFallbackImage = remember(shownEpisodes, data.artworkUrl) {
         episodeArtworkFallback(shownEpisodes, data.artworkUrl)
@@ -2662,7 +2708,7 @@ private fun MobileWatchDetails(
                             onClick = { if (index >= 0) onSelectEpisode(index) },
                         )
                     }
-                    repeat(device.episodeColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(episodeColumns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             shownEpisodes.isNotEmpty() -> items(shownEpisodes, key = EpisodeItem::pipeId) { episode ->

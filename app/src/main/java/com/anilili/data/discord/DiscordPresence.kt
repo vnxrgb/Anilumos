@@ -257,10 +257,14 @@ object DiscordPresence {
     private suspend fun publish(watching: DiscordWatching) {
         val token = DiscordAuthManager.freshAccessToken() ?: return
         val largeImage = DiscordAssets.resolve(token, watching.artworkUrl, AppGraph.httpClient)
-        // Both keys resolve out of one listing, and the ids are cached for the process, so a binge
-        // pays a single request no matter how often the badge swaps between the two.
-        val smallImageKey = if (watching.paused) PAUSED_ASSET_KEY else APP_ICON_ASSET_KEY
-        val smallImage = DiscordAssets.applicationAssetId(smallImageKey, AppGraph.httpClient)
+        // Discord's media proxy serves the looping GIF; never publish a presence per animation frame.
+        // Keep the existing static pause badge for paused video and fall back to the app icon if
+        // external registration is unavailable. The resolver caches successful registrations.
+        val smallImage = resolvePresenceBadge(
+            pausedVideo = watching.paused && !watching.isReading,
+            animated = { DiscordAssets.resolve(token, ANILUMOS_RESONANCE_URL, AppGraph.httpClient) },
+            asset = { key -> DiscordAssets.applicationAssetId(key, AppGraph.httpClient) },
+        )
         val status = SettingsStore.discordStatus.value.storedValue
         val nowMs = System.currentTimeMillis()
         val payload = buildPresencePayload(
@@ -287,6 +291,7 @@ object DiscordPresence {
                         "paused" to watching.paused,
                         "episode" to (watching.episodeNumber ?: "none"),
                         "hasCover" to (largeImage != null),
+                        "animatedBadge" to (smallImage?.startsWith("mp:") == true),
                         "retried" to (attempt > 0),
                     ),
                 )

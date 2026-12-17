@@ -18,5 +18,9 @@ enum class AccountService(val label: String) {
                 if (MalAuthManager.isLoggedIn) add(MAL)
             }
         val active: AccountService? get() = linked.firstOrNull()
+        // Display choice only. Do not switch mutation ownership or migrate remote snapshots.
+        val libraryView: AccountService? get() = selectLibraryView(linked, com.anilili.data.settings.SettingsStore.libraryViewService.value)
+        internal fun selectLibraryView(connected: List<AccountService>, preference: String): AccountService? =
+            connected.firstOrNull { it.name == preference } ?: connected.firstOrNull()
     }
 }

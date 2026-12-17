@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application>
+        <!-- Standard ML Kit provider initializes once; models remain on demand. -->
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync" tools:node="merge" />
         <!-- Preload the Google Play services QR scanner module for mobile pairing. -->

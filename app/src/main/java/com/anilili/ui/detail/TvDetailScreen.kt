@@ -270,7 +270,7 @@ internal fun TvDetailContent(
     onStudioClick: (StudioNode) -> Unit,
     onSelectSeason: (Int) -> Unit,
     /** The providers' episode listing for a season, fetched only when a download needs it. */
-    loadProviderCatalog: suspend (Int) -> EpisodesResult,
+    loadProviderCatalog: suspend (Int, com.anilili.data.model.Category, List<Double>, String) -> EpisodesResult,
     primaryActionFocusRequester: FocusRequester,
     onPrimaryFocusAcquired: () -> Unit,
     /** The episode the player's Back was left on, when that is how the viewer arrived. */

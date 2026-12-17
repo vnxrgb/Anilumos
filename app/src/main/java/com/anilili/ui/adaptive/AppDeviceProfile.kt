@@ -64,11 +64,12 @@ data class AppDeviceProfile(
     val uiScale: Float = 1f,
     /** Why [formFactor] is TV, or null when it is not. See [TelevisionSignal]. */
     val televisionSignal: TelevisionSignal? = null,
+    val heightDp: Int = 0,
 ) {
     val isTv: Boolean get() = formFactor == AppFormFactor.TV
     val isTablet: Boolean get() = formFactor == AppFormFactor.TABLET
     val isExpanded: Boolean get() = widthDp >= 840 || isTv
-    val useNavigationRail: Boolean get() = widthDp >= 600 || isTv
+    val useNavigationRail: Boolean get() = isTv || (widthDp >= 600 && (!isTablet || heightDp <= 0 || widthDp > heightDp))
     val useLowCostTvEffects: Boolean
         get() = shouldUseLowCostTvEffects(isTv, isLowRamDevice, memoryClassMb)
 
@@ -179,6 +180,7 @@ fun resolveAppDeviceProfile(
     uiScale: Float = 1f,
     signals: TelevisionSignals = TelevisionSignals(),
     preference: FormFactorPreference = FormFactorPreference.AUTOMATIC,
+    heightDp: Int = 0,
 ): AppDeviceProfile {
     val television = televisionSignal(uiModeType, widthDp, signals, preference)
     val formFactor = when {
@@ -186,7 +188,7 @@ fun resolveAppDeviceProfile(
         widthDp >= TELEVISION_MIN_WIDTH_DP -> AppFormFactor.TABLET
         else -> AppFormFactor.PHONE
     }
-    return AppDeviceProfile(formFactor, widthDp, isLowRamDevice, memoryClassMb, uiScale, television)
+    return AppDeviceProfile(formFactor, widthDp, isLowRamDevice, memoryClassMb, uiScale, television, heightDp)
 }
 
 internal fun shouldUseLowCostTvEffects(isTv: Boolean, isLowRamDevice: Boolean, memoryClassMb: Int?): Boolean =
@@ -220,7 +222,7 @@ fun rememberAppDeviceProfile(): AppDeviceProfile {
         BuildConfig.TV_PHONE_SIMULATOR -> FormFactorPreference.TELEVISION
         else -> preference
     }
-    return remember(uiModeType, configuration.screenWidthDp, lowRam, memoryClassMb, uiScale, signals, resolvedPreference) {
+    return remember(uiModeType, configuration.screenWidthDp, configuration.screenHeightDp, lowRam, memoryClassMb, uiScale, signals, resolvedPreference) {
         resolveAppDeviceProfile(
             uiModeType,
             configuration.screenWidthDp,
@@ -229,6 +231,7 @@ fun rememberAppDeviceProfile(): AppDeviceProfile {
             uiScale,
             signals,
             resolvedPreference,
+            heightDp = configuration.screenHeightDp,
         )
     }
 }

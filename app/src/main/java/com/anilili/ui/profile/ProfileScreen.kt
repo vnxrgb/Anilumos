@@ -364,7 +364,8 @@ fun ProfileScreen(
     }
     val loggedIn = token != null || malLoggedIn
 
-    LaunchedEffect(loggedIn) {
+    val libraryViewPreference by com.anilili.data.settings.SettingsStore.libraryViewService.collectAsState()
+    LaunchedEffect(token, malLoggedIn, libraryViewPreference) {
         // Completed is there signed out too, holding what was marked watched on this device.
         if (!loggedIn) selectedViewNames = listOf(LibraryView.WATCHLIST, LibraryView.COMPLETED).joinToString(",") { it.name }
         vm.loadIfLoggedIn()
@@ -432,9 +433,10 @@ fun ProfileScreen(
         return
     }
 
-    val profile = (profileState as? UiState.Success)?.data
+    val profile = (profileState as? UiState.Success)?.data?.takeIf { it.service == AccountService.libraryView }
+    val alternateLibrary = profile != null && profile.service != AccountService.active
     val combinedWatchlist = remember(profile, watchlist, history) {
-        buildCombinedWatchlist(profile, watchlist, history)
+        buildCombinedWatchlist(profile, if (alternateLibrary) emptyList() else watchlist, history)
     }
     // Signed out, or before the account's lists land, the watchlist is the only list there is —
     // beside Completed, once something has been marked watched on this device.
@@ -455,7 +457,7 @@ fun ProfileScreen(
                     LibraryView.WATCHING -> aniListCards(profile?.watching.orEmpty())
                     LibraryView.REWATCHING -> aniListCards(profile?.rewatching.orEmpty())
                     LibraryView.PAUSED -> aniListCards(profile?.paused.orEmpty())
-                    LibraryView.COMPLETED -> completedCards(profile, localWatched)
+                    LibraryView.COMPLETED -> completedCards(profile, if (alternateLibrary) emptyList() else localWatched)
                     LibraryView.DROPPED -> aniListCards(profile?.dropped.orEmpty())
                 },
                 format = selectedFormat,
@@ -647,7 +649,7 @@ fun ProfileScreen(
                 TvCentredScrollSpec {
                     LazyColumn(
                         state = profileListState,
-                        modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize(),
+                        modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = if (device.isTv) padding.calculateTopPadding() else 8.dp,
                             bottom = padding.calculateBottomPadding()
@@ -773,6 +775,38 @@ fun ProfileScreen(
                             }
                         }
 
+                        if (device.isTablet && device.widthDp / device.uiScale >= 1000f) {
+                            item(key = "tablet-dashboard") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) {
+                                        val journalEntries by com.anilili.data.journal.JournalStore.entries.collectAsState()
+                                        val journalName by com.anilili.data.journal.JournalStore.journalName.collectAsState()
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = device.pagePadding, vertical = 6.dp)
+                                                .tourTarget(TourTarget.JOURNAL_LIBRARY).glassCard(RoundedCornerShape(22.dp)).clickable(onClick = openJournal).padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(com.anilili.data.journal.journalTitle(journalName), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text("${journalEntries.size} saved entries · Private, on-device", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text("Open ›", color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                    Box(Modifier.weight(1f)) {
+                                        val stats = wrappedStats(localActivity, LocalDate.now())
+                                        val artwork = history.firstOrNull { !it.fromRemote && !it.cover.isNullOrBlank() }?.cover
+                                        WrappedSummaryCard(
+                                            stats = stats,
+                                            artwork = artwork,
+                                            onOpen = { wrappedOpen = true },
+                                            modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
                             if (!device.isTv) item(key = "anilumos-journal") {
                                 val journalEntries by com.anilili.data.journal.JournalStore.entries.collectAsState()
                                 val journalName by com.anilili.data.journal.JournalStore.journalName.collectAsState()
@@ -799,6 +833,7 @@ fun ProfileScreen(
                                     modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
                                 )
                             }
+                        }
                         if (listOf("Weekend Queue", "Comfort Rewatches", "Movie Night")
                                 .any { starter -> customLists.none { it.name.equals(starter, ignoreCase = true) } }) {
                             item(key = "anilumos-collection-starters") {
@@ -2835,6 +2870,8 @@ private fun String.toDisplayLabel(): String = when (this) {
 internal fun ConnectedListAccounts(onConnect: (AccountService) -> Unit, onDisconnect: (AccountService) -> Unit) {
     val ani by AuthManager.token.collectAsState()
     val mal by MalAuthManager.loggedIn.collectAsState()
+    val libraryPreference by com.anilili.data.settings.SettingsStore.libraryViewService.collectAsState()
+    val libraryService = AccountService.selectLibraryView(AccountService.linked, libraryPreference)
     var disconnect by remember { mutableStateOf<AccountService?>(null) }
     disconnect?.let { service ->
         MidnightConfirmDialog(
@@ -2850,7 +2887,7 @@ internal fun ConnectedListAccounts(onConnect: (AccountService) -> Unit, onDiscon
         com.anilili.ui.dialogs.MidnightSectionLabel("Connected accounts")
         AccountService.entries.forEach { service ->
             val connected = if (service == AccountService.ANILIST) ani != null else mal
-            val primary = connected && (service == AccountService.ANILIST || ani == null)
+            val primary = connected && service == libraryService
             com.anilili.ui.dialogs.MidnightSettingRow(
                 title = service.label,
                 description = if (primary) "Primary library · syncing" else if (connected) "Connected · syncing" else "Connect account",
@@ -2859,6 +2896,8 @@ internal fun ConnectedListAccounts(onConnect: (AccountService) -> Unit, onDiscon
                 onClick = { if (connected) disconnect = service else onConnect(service) },
             )
         }
-        if (ani != null && mal) com.anilili.ui.dialogs.MidnightInlineNotice("Playback and supported list changes sync to both services. AniList is your primary library view.")
+        if (ani != null && mal) {
+            com.anilili.ui.dialogs.MidnightInlineNotice("Playback and supported list changes sync to both services. Change your primary status-list view in Settings → Accounts.")
+        }
     }
 }

@@ -356,6 +356,7 @@ fun PlayerSurface(
     }
     var selectedAttachedSubtitleUrl by remember(animeId, episode) { mutableStateOf<String?>(null) }
     var openSubtitlesVisible by remember(animeId, episode) { mutableStateOf(false) }
+    val translationAvailable = remember(context) { com.anilili.data.translation.DeviceTranslation.available(context) }
     var sourcesPanelExpanded by remember(animeId, episode) { mutableStateOf(false) }
     val allSubtitles = remember(subtitles, attachedSubtitles) {
         (subtitles + attachedSubtitles).distinctBy(SubtitleItem::url)
@@ -444,6 +445,7 @@ fun PlayerSurface(
     val currentOnFinalProgress by rememberUpdatedState(onFinalProgress)
     val perStream = remember(stream.url) { PlayerStreamState(stream, startPositionMs) }
     var activeStream by perStream.activeStream
+    var translationVisible by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
     // Shared by the media listener and the Up Next controls, across compiled sections.
     val latestEnded by rememberUpdatedState(onEnded)
     var suppressEndAdvance by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
@@ -1479,6 +1481,12 @@ fun PlayerSurface(
         phoneControlsVisible = false
     }
     CompiledSeparately {
+    LaunchedEffect(activeStream.url, inPictureInPicture, controller != null, device.isTv) {
+        if (!device.isTv && !inPictureInPicture && !screenLocked && controller != null) {
+            phoneControlsVisible = true
+            phoneControlsInteraction++
+        }
+    }
     LaunchedEffect(phoneControlsVisible, phoneControlsInteraction, playbackIsPlaying, device.isTv) {
         if (device.isTv || !phoneControlsVisible || !playbackIsPlaying) return@LaunchedEffect
         delay(4_000)
@@ -2758,6 +2766,9 @@ fun PlayerSurface(
                     captionsExpanded = false
                     openSubtitlesVisible = true
                 },
+                onTranslateSubtitles = if (translationAvailable && animeId > 0 && allSubtitles.any(::canTranslateSubtitle)) {
+                    { captionsExpanded = false; translationVisible = true }
+                } else null,
             )
         }
 
@@ -2902,13 +2913,29 @@ fun PlayerSurface(
             )
         }
 
+        if (translationVisible) {
+            SubtitleTranslationDialog(allSubtitles, onAttach = attachSubtitle, onClose = { translationVisible = false })
+        }
         val controlsVisible = if (device.isTv) tvControlsVisible else phoneControlsVisible
+        val translatedSelected = remember(controller, tracksRevision) {
+            controller?.selectedTextLabel()?.startsWith("Google Translate · ") == true
+        }
+        if (translatedSelected && !translationVisible && !inPictureInPicture &&
+            !settingsExpanded && !captionsExpanded && !captionAppearanceVisible && !episodeDrawerExpanded && !openSubtitlesVisible) {
+            // Required attribution stays adjacent to translated captions, not across the top centre.
+            val topCaptions = captionStyle.position == CaptionPosition.TOP
+            com.anilili.ui.components.TranslationAttribution(
+                Modifier.align(if (topCaptions) Alignment.TopEnd else Alignment.BottomEnd)
+                    .padding(end = 12.dp, top = if (topCaptions) (if (controlsVisible) 66.dp else 12.dp) else 0.dp,
+                        bottom = if (topCaptions) 0.dp else (if (controlsVisible) 90.dp else 12.dp)),
+                compact = true)
+        }
         // Every panel is composed above, so anything composed here is painted over it rather than
         // under it — the episode drawer wore a "+85s" across its rows. The control row already
         // stands down for the subtitle browser for the same reason; the skip action stands down for
         // all of them, since none of the picture it acts on is visible behind a panel anyway.
         val panelOwnsScreen = settingsExpanded || captionsExpanded || captionAppearanceVisible ||
-            openSubtitlesVisible || episodeDrawerExpanded
+            openSubtitlesVisible || translationVisible || episodeDrawerExpanded
         // The clock, the skip action and the next-episode card below all stand down for the
         // mini-player too; there is no screen in there for them to own.
         val overlaysHidden = panelOwnsScreen || inPictureInPicture

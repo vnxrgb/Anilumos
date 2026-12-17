@@ -234,6 +234,12 @@ object LibraryStore {
         com.anilili.data.remote.SimklTracker.progress(anilistId, progress)
     }
 
+    fun enqueueUnwatchedSync(anilistId: Int, maxProgress: Int) {
+        if (AccountService.linked.isNotEmpty()) {
+            ListProgressSyncWorker.enqueueCorrection(appContext, anilistId, maxProgress.coerceAtLeast(0))
+        }
+    }
+
     /**
      * Mark one episode watched or unwatched by hand, from the detail screen's episode list.
      *
@@ -640,9 +646,9 @@ object LibraryStore {
         val (finishedElsewhere, stored) = _history.value
             .filterNot { it.fromRemote }
             .partition { row ->
-                row.anilistId in movedOffWatching ||
+                row.explicitlyUnwatched.isEmpty() && (row.anilistId in movedOffWatching ||
                     (row.anilistId in completedLength &&
-                        isFinishedSeriesLeftover(row, "COMPLETED", completedLength[row.anilistId]))
+                        isFinishedSeriesLeftover(row, "COMPLETED", completedLength[row.anilistId])))
             }
         if (finishedElsewhere.isNotEmpty()) {
             DiagnosticsLog.event(

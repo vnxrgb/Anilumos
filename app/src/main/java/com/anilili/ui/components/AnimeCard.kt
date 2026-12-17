@@ -1,5 +1,6 @@
 package com.anilili.ui.components
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
@@ -80,7 +81,7 @@ fun AnimeCard(
     val poster = rememberPosterElements()
     val openPoster: () -> Unit = { if (!current) onClick() }
     val context = LocalContext.current
-    val coverUrl = media.coverImage.large ?: media.coverImage.extraLarge
+    val coverUrl = if (device.isTablet) media.coverImage.extraLarge ?: media.coverImage.large else media.coverImage.large ?: media.coverImage.extraLarge
     val animateCover = !device.isTv && rememberLumosMotionEnabled()
     val coverRequest = remember(context, coverUrl, animateCover) {
         ImageRequest.Builder(context).data(coverUrl).crossfade(if (animateCover) 180 else 0).build()
@@ -388,8 +389,8 @@ internal fun continueCardWidth(): androidx.compose.ui.unit.Dp {
     val device = LocalAppDeviceProfile.current
     return when {
         device.isTv -> 240.dp
+        device.isTablet -> if (LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp) 216.dp else 192.dp
         device.isExpanded -> 220.dp
-        device.isTablet -> 200.dp
         else -> 156.dp
     }
 }

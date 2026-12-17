@@ -1,9 +1,17 @@
 package com.anilili.ui.components
 
+import com.anilili.ui.adaptive.LocalAppDeviceProfile
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.anilili.ui.tour.TourTarget
 import com.anilili.ui.tour.tourTarget
 
 import android.os.Build
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
@@ -84,6 +92,8 @@ data class FloatingNavItem(
 /** The capsule's one height; scrolling no longer changes it. */
 val FloatingNavBarExpandedHeight = 52.dp
 val FloatingNavBarMargin = 9.dp
+val TabletNavRailWidth = 92.dp
+val TabletNavBarExpandedHeight = 68.dp
 
 /** An idle icon's slot: the 48dp touch minimum, so the rest is free for the open pill's label. */
 private val ItemSize = 48.dp
@@ -113,6 +123,8 @@ fun FloatingNavigationBar(
     collapsed: Boolean = false,
     compactRoutes: Set<String> = emptySet(),
 ) {
+    val tablet = LocalAppDeviceProfile.current.isTablet
+    val barHeight = if (tablet) TabletNavBarExpandedHeight else FloatingNavBarExpandedHeight
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -131,7 +143,7 @@ fun FloatingNavigationBar(
         val disappearingAlpha = (1f - progress * 1.4f).coerceIn(0f, 1f)
         val inner = (maxWidth - BarPadding * 2).coerceAtLeast(0.dp)
         val expandedItem = if (items.isEmpty()) ItemSize else inner / items.size
-        val compactItem = FloatingNavBarExpandedHeight.coerceAtMost(inner / 2)
+        val compactItem = barHeight.coerceAtMost(inner / 2)
         val widths = items.map { item ->
             val target = if (item.route in compactRoutes) compactItem else 0.dp
             expandedItem + (target - expandedItem) * progress
@@ -139,13 +151,14 @@ fun FloatingNavigationBar(
         // Keep the layout full-width: only the glass surfaces fold, not the
         // coordinate system. The retained destinations travel to opposite edges.
         Box(
-            modifier = Modifier.fillMaxWidth().height(FloatingNavBarExpandedHeight),
+            modifier = Modifier.fillMaxWidth().height(barHeight),
             contentAlignment = Alignment.Center,
         ) {
             if (progress < 1f) {
                 Box(
                     Modifier.fillMaxWidth().fillMaxHeight()
                         .graphicsLayer { alpha = 1f - glassProgress }
+                        .then(if (tablet) Modifier.clip(BarShape) else Modifier)
                         .opticalGlass(BarShape, enabled = backdrop != null, navigation = true),
                 )
             }
@@ -166,6 +179,7 @@ fun FloatingNavigationBar(
                                     Modifier.align(Alignment.Center)
                                         .size(compactItem)
                                         .graphicsLayer { alpha = glassProgress }
+                                        .then(if (tablet) Modifier.clip(CircleShape) else Modifier)
                                         .opticalGlass(CircleShape, enabled = backdrop != null, navigation = true),
                                 )
                             }
@@ -179,6 +193,7 @@ fun FloatingNavigationBar(
                                     interactionEnabled = keep || !compact,
                                     onClick = { onSelect(item.route) },
                                     compactProgress = if (keep) progress else 0f,
+                                    tablet = tablet,
                                 )
                             } else if (width > 0.dp && progress < .98f) {
                                 Icon(item.icon, contentDescription = null,
@@ -207,6 +222,43 @@ fun FloatingNavigationBar(
                         val center = expandedCenter * (1f - progress) + compactCenter * progress
                         placeable.place((center - placeable.width / 2f).roundToInt(), 0,
                             zIndex = if (route in compactRoutes) 1f else 0f)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The tablet's vertical version of the phone capsule; never part of the recorded backdrop. */
+@Composable
+fun FloatingTabletNavigationRail(
+    items: List<FloatingNavItem>,
+    selectedRoute: String?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: HazeState? = null,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+            .width(TabletNavRailWidth).fillMaxHeight()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val itemHeight = ((maxHeight - 16.dp) / items.size.coerceAtLeast(1)).coerceIn(52.dp, 68.dp)
+        val shape = RoundedCornerShape(50)
+        // Draw the rim and elevation explicitly: the reserved gutter can contain only the canvas.
+        Box(Modifier.fillMaxWidth().shadow(6.dp, shape, clip = false)
+            .opticalGlass(shape, enabled = backdrop != null, navigation = true)
+            .clip(shape).border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .14f), shape)) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                items.forEach { item ->
+                    Box(Modifier.fillMaxWidth().height(itemHeight), contentAlignment = Alignment.Center) {
+                        FloatingNavIcon(item, item.route == selectedRoute, 74.dp, showLabel = true,
+                            onClick = { onSelect(item.route) }, tablet = true)
                     }
                 }
             }
@@ -264,6 +316,7 @@ private fun FloatingNavIcon(
     compactProgress: Float = 0f,
     labelProgress: Float = 0f,
     interactionEnabled: Boolean = true,
+    tablet: Boolean = false,
 ) {
     val iconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) 1f else .86f)
     val shape = RoundedCornerShape(50)
@@ -297,7 +350,7 @@ private fun FloatingNavIcon(
         androidx.compose.foundation.layout.Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 7.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = if (tablet) 4.dp else 7.dp)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .09f * selectionAlpha * (1f - compactProgress)))
                 .padding(vertical = 1.dp),
@@ -306,17 +359,17 @@ private fun FloatingNavIcon(
                 imageVector = item.icon,
                 contentDescription = null,
                 tint = iconColor,
-                modifier = Modifier.size(IconSize + 4.dp * compactProgress),
+                modifier = Modifier.size((if (tablet) 26.dp else IconSize) + 4.dp * compactProgress),
             )
             if (showLabel && labelProgress < 1f) {
                 val captionFraction = (1f - labelProgress * 1.6f).coerceIn(0f, 1f)
-                Box(Modifier.height(13.dp * captionFraction).clip(shape)
+                Box(Modifier.height((if (tablet) 17.dp else 13.dp) * captionFraction).clip(shape)
                     .graphicsLayer { alpha = captionFraction }) {
                 Text(
                     text = item.label,
                     color = iconColor,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
+                        fontSize = if (tablet) 12.sp else 10.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
                     maxLines = 1,

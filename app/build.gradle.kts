@@ -334,6 +334,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    // Fold posture and physical hinge bounds for the manga Book Mode.
+    implementation("androidx.window:window:1.3.0")
+    // PageCurl 1.5.1 source is pinned and vendored under eu/wewox/pagecurl (Apache-2.0).
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -360,6 +363,14 @@ dependencies {
     // scoping it here is what actually makes the TV build smaller, not just tidier.
     "mobileImplementation"(libs.androidx.media3.cast)
     "mobileImplementation"(project(":manga-engine"))
+    // On-device translation and OCR are handheld-only; TV must not package ML Kit.
+    "mobileImplementation"("com.google.mlkit:translate:17.0.3")
+    "mobileImplementation"("com.google.mlkit:language-id:17.0.6")
+    "mobileImplementation"("com.google.mlkit:text-recognition:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-japanese:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-chinese:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-korean:16.0.1")
+    "mobileImplementation"("com.google.mlkit:text-recognition-devanagari:16.0.1")
     // Shared reader composables compile for both form factors; TV never enters manga mode.
     implementation("me.saket.telephoto:zoomable-image-coil:0.16.0")
     implementation(libs.androidx.media3.transformer)

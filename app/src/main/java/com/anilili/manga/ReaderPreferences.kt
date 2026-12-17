@@ -16,7 +16,8 @@ internal enum class ReaderRotation(val label: String, val orientation: Int?) {
     PORTRAIT("Portrait", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT),
     LANDSCAPE("Landscape", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
 }
-internal enum class ReaderLayout(val label: String) { SINGLE("Single"), DOUBLE("Double"), AUTO("Automatic") }
+internal enum class ReaderLayout(val label: String) { SINGLE("Single page"), DOUBLE("Double page"), AUTO("Automatic"), BOOK("Book mode") }
+internal enum class ReaderTransition(val label: String) { CURL("Page curl"), SLIDE("Slide"), INSTANT("Instant") }
 internal enum class ReaderTapZones(val label: String) { SIDES("Left / right"), TOP_BOTTOM("Top / bottom"), OFF("Controls only") }
 internal enum class ReaderSettingsTab(val label: String) { GENERAL("General"), PAGES("Pages"), FILTERS("Filters"), TOOLBAR("Toolbar") }
 
@@ -60,7 +61,8 @@ internal class ReaderPreferences(private val prefs: SharedPreferences) {
     var layout by mutableStateOf(enum("layout", ReaderLayout.AUTO))
     var zones by mutableStateOf(enum("tap_zones", ReaderTapZones.OFF))
     var invertZones by mutableStateOf(prefs.getBoolean("invert_zones", false))
-    var animate by mutableStateOf(prefs.getBoolean("animate_pages", true))
+    var transition by mutableStateOf(enum("page_transition", if (prefs.getBoolean("animate_pages", true)) ReaderTransition.SLIDE else ReaderTransition.INSTANT))
+    val animate: Boolean get() = transition != ReaderTransition.INSTANT
     var pageNumber by mutableStateOf(prefs.getBoolean("page_number", true))
     var volume by mutableStateOf(prefs.getBoolean("volume_keys", false))
     var shift by mutableStateOf(prefs.getBoolean("shift_spread", false))
@@ -71,6 +73,7 @@ internal class ReaderPreferences(private val prefs: SharedPreferences) {
     var padding by mutableFloatStateOf(prefs.getFloat("side_padding", 0f).coerceIn(0f, 32f))
     var gap by mutableFloatStateOf(prefs.getFloat("page_gap", 0f).coerceIn(0f, 32f))
     var autoHide by mutableStateOf(prefs.getBoolean("auto_hide", false))
+    var autoScroll by mutableStateOf(prefs.getBoolean("auto_scroll", false))
     var chapterShortcut by mutableStateOf(prefs.getBoolean("shortcut_chapters", true))
     var ambientShortcut by mutableStateOf(prefs.getBoolean("shortcut_ambient", true))
     var magnifierShortcut by mutableStateOf(prefs.getBoolean("shortcut_magnifier", true))
@@ -78,16 +81,16 @@ internal class ReaderPreferences(private val prefs: SharedPreferences) {
     var pageBookmarkShortcut by mutableStateOf(prefs.getBoolean("shortcut_page_bookmark", true))
     var incognito by mutableStateOf(prefs.getBoolean("incognito", false))
     var secureScreen by mutableStateOf(prefs.getBoolean("secure_screen", false))
-    fun snapshot(): List<Any> = listOf(scale, rotation, layout, zones, invertZones, animate, pageNumber, volume, shift, reverseSpread, grayscale, invert, warm, padding, gap, autoHide, chapterShortcut, ambientShortcut, magnifierShortcut, bookmarkShortcut, pageBookmarkShortcut, incognito, secureScreen)
+    fun snapshot(): List<Any> = listOf(scale, rotation, layout, zones, invertZones, transition, pageNumber, volume, shift, reverseSpread, grayscale, invert, warm, padding, gap, autoHide, autoScroll, chapterShortcut, ambientShortcut, magnifierShortcut, bookmarkShortcut, pageBookmarkShortcut, incognito, secureScreen)
     fun save() {
         prefs.edit().putString("scale", scale.name).putString("rotation", rotation.name)
             .putString("layout", layout.name).putString("tap_zones", zones.name)
-            .putBoolean("invert_zones", invertZones).putBoolean("animate_pages", animate)
+            .putBoolean("invert_zones", invertZones).putBoolean("animate_pages", animate).putString("page_transition", transition.name)
             .putBoolean("page_number", pageNumber).putBoolean("volume_keys", volume)
             .putBoolean("shift_spread", shift).putBoolean("reverse_spread", reverseSpread)
             .putBoolean("grayscale", grayscale).putBoolean("invert_colors", invert)
             .putFloat("warm", warm).putFloat("side_padding", padding).putFloat("page_gap", gap)
-            .putBoolean("auto_hide", autoHide).putBoolean("shortcut_chapters", chapterShortcut)
+            .putBoolean("auto_scroll", autoScroll).putBoolean("auto_hide", autoHide).putBoolean("shortcut_chapters", chapterShortcut)
             .putBoolean("shortcut_ambient", ambientShortcut).putBoolean("shortcut_magnifier", magnifierShortcut)
             .putBoolean("shortcut_bookmark", bookmarkShortcut).putBoolean("shortcut_page_bookmark", pageBookmarkShortcut).putBoolean("incognito", incognito).putBoolean("secure_screen", secureScreen).apply()
     }

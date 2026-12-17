@@ -97,6 +97,22 @@ internal fun validatedDiscordInviteUrl(raw: String): String? {
 internal const val PAUSED_ASSET_KEY = "paused"
 internal const val APP_ICON_ASSET_KEY = "icon"
 
+// Immutable public GIF revision. It remains available even if the preview branch is removed.
+internal const val ANILUMOS_RESONANCE_URL =
+    "https://raw.githubusercontent.com/vnxrgb/Anilumos/96cc236861702c5a6fe99bd10d0cc5755ceec818/docs/assets/anilumos-resonance.gif"
+
+/** Prefer the animation for active watching/reading; preserve the existing static paused badge. */
+internal suspend fun resolvePresenceBadge(
+    pausedVideo: Boolean,
+    animated: suspend () -> String?,
+    asset: suspend (String) -> String?,
+): String? = if (pausedVideo) {
+    asset(PAUSED_ASSET_KEY) ?: asset(APP_ICON_ASSET_KEY)
+} else {
+    animated()?.takeIf { it.startsWith("mp:") } ?: asset(APP_ICON_ASSET_KEY)
+}
+
+
 /**
  * Builds the op 3 payload.
  *
@@ -141,7 +157,7 @@ internal fun buildPresencePayload(
 
     val assets = JSONObject()
     largeImage?.takeIf { it.isNotBlank() }?.let { assets.put("large_image", it) }
-    // The badge carries the app's mark while playing and swaps to the pause glyph when stopped, so
+    // The badge carries the animated app mark while active and swaps to the pause glyph for paused video, so
     // the slot says who is playing this rather than sitting empty for all but one state. The cover
     // is the title's, and a card in a member list is otherwise only identifiable from its header.
     //
@@ -151,7 +167,7 @@ internal fun buildPresencePayload(
         assets.put("small_image", smallImage)
         // Only when paused. Naming the app here would repeat the "Watching Anilili" header for the
         // sake of filling a tooltip, which is exactly what the cover tooltip already avoids.
-        if (watching.paused) assets.put("small_text", "Paused")
+        if (watching.paused && !watching.isReading) assets.put("small_text", "Paused")
     }
     if (assets.length() > 0) activity.put("assets", assets)
 

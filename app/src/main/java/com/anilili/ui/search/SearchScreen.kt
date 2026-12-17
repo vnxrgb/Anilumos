@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -2101,6 +2102,44 @@ private fun FilterSheet(
         return
     }
 
+    // Large handheld windows use a stable two-pane filter dialog instead of a stretched phone sheet.
+    // Narrow split-screen windows retain the original bottom sheet; TV keeps its remote panel.
+    if (device.isTablet && device.widthDp >= 720) {
+        var selectedTab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+        androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.widthIn(max = 980.dp).fillMaxWidth(.94f).fillMaxHeight(.90f).imePadding(),
+                shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.padding(20.dp)) {
+                    header()
+                    HorizontalDivider(Modifier.padding(top = 12.dp))
+                    Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.width(168.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            tabs.forEachIndexed { index, tab ->
+                                val active = tab.activeCount(filters)
+                                Surface(onClick = { selectedTab = index }, shape = RoundedCornerShape(16.dp),
+                                    color = if (selectedTab == index) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    contentColor = if (selectedTab == index) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface) {
+                                    Text(if (active > 0) "${tab.label} · $active" else tab.label,
+                                        Modifier.fillMaxWidth().padding(14.dp), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                        key(selectedTab) {
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                page(tabs[selectedTab.coerceIn(0, tabs.lastIndex)])
+                            }
+                        }
+                    }
+                    showResults()
+                }
+            }
+        }
+        return
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pager = rememberPagerState(pageCount = { tabs.size })
     ModalBottomSheet(

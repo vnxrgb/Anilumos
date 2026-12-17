@@ -1379,6 +1379,38 @@ class MiruroRepository(
             (requested.mapNotNull(available::get) + ambiguous).distinctBy(Media::id)
         }
 
+    /** Discover needs descriptions even when its source is a compact Browse/list/taste record. */
+    suspend fun withDiscoverSynopses(items: List<Media>): List<Media> {
+        val missing = items.filter { it.id > 0 && it.description.isNullOrBlank() }.map { it.id }.distinct()
+        if (missing.isEmpty()) return items
+        val descriptions = cardBatchGate.withLock {
+            val serializer = Media.serializer()
+            val prefix = "discover-synopsis:v1:"
+            val records = mutableMapOf<Int, Media>()
+            missing.forEach { id ->
+                cache.getIfFresh("$prefix$id", serializer, ::airingRecordOutdated)?.let { records[id] = it }
+            }
+            missing.filterNot { it in records }.chunked(50).forEach { chunk ->
+                val fetched = try {
+                    aniList.mediaByIds(chunk, includeSynopsis = true)
+                } catch (error: Exception) {
+                    error.rethrowIfCancellation()
+                    emptyList()
+                }
+                fetched.forEach { records[it.id] = it }
+                if (fetched.isNotEmpty()) cache.putBatch(
+                    fetched.associate { "$prefix${it.id}" to kotlinx.serialization.json.Json.encodeToString(serializer, it) },
+                    INFO_TTL,
+                )
+            }
+            records.mapValues { it.value.description }
+        }
+        return items.map { media ->
+            val synopsis = descriptions[media.id]
+            if (media.description.isNullOrBlank() && !synopsis.isNullOrBlank()) media.copy(description = synopsis) else media
+        }
+    }
+
     private fun airingRecordOutdated(media: Media, fetchedAtMs: Long): Boolean {
         val airsAt = media.nextAiringEpisode?.airingAt?.times(1000) ?: return false
         return airsAt > fetchedAtMs && airsAt <= System.currentTimeMillis()
@@ -1512,6 +1544,26 @@ class MiruroRepository(
      * already on the account, for the same reason the score is: neither service should be handed an
      * entry on a list the viewer never chose.
      */
+    /** A hand-unmarked episode lowers the remote consecutive count, never creates an entry. */
+    internal suspend fun correctUnwatchedProgress(anilistId: Int, maxProgress: Int, service: AccountService, session: String) {
+        require(maxProgress >= 0)
+        if (service.syncSession() != session) return
+        when (service) {
+            AccountService.ANILIST -> aniList.correctUnwatchedProgress(anilistId, maxProgress) {
+                service.syncSession() == session
+            }
+            AccountService.MAL -> {
+                val malId = animeInfo(anilistId)?.idMal?.takeIf { it > 0 }
+                    ?: error("This anime could not be matched to MyAnimeList")
+                val current = mal.listStatus(malId) ?: return
+                if (service.syncSession() != session || current.numEpisodesWatched <= maxProgress) return
+                mal.updateListStatus(malId, progress = maxProgress,
+                    status = "watching".takeIf { current.status == "completed" })
+            }
+        }
+        if (service.syncSession() == session) com.anilili.data.library.LibraryStore.refreshRemoteLibrary(force = true)
+    }
+
     suspend fun setAnimeListProgress(anilistId: Int, progress: Int) {
         require(progress >= 0) { "Unsupported episode count: $progress" }
         writeLinkedAnimeLists { service ->
@@ -2107,6 +2159,10 @@ class MiruroRepository(
      * [maxAgeMs]: see [AppCache.getOrFetch]. A settled title's tree record is still returned as is,
      * since nothing on it can change.
      */
+    suspend fun animeSourceMaterial(id: Int): List<Media> = if (id <= 0) emptyList() else
+        cache.getOrFetch(key = "anime-source-material:v2:$id", serializer = kotlinx.serialization.builtins.ListSerializer(Media.serializer()),
+            ttlMs = INFO_TTL) { aniList.animeSourceMaterial(id) }
+
     suspend fun animeInfo(id: Int, force: Boolean = false, maxAgeMs: Long? = null): Media? = if (isOnePaceMediaId(id)) {
         // Not on AniList at all: the record is built from One Pace's own catalogue.
         anivexa.onePaceMedia()
@@ -2523,7 +2579,7 @@ class MiruroRepository(
     private fun EpisodesResult.withoutDisabledProviders(): EpisodesResult {
         val disabled = SettingsStore.disabledProviders.value
         if (disabled.isEmpty()) return this
-        return EpisodesResult(providers.filterNot { it.name.lowercase() in disabled })
+        return copy(providers = providers.filterNot { it.name.lowercase() in disabled })
     }
 
     /** Extra sources — Anivexa-API (can be slower; loaded in the background by the detail screen). */
@@ -2595,7 +2651,7 @@ class MiruroRepository(
             if (episode.number % 1.0 != 0.0) episode
             else classifications[episode.number.toInt()]?.let { episode.withClassification(it.classification, it.source) } ?: episode
         }
-        return EpisodesResult(providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
+        return copy(providers = providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
     }
 
     /**
@@ -2654,12 +2710,12 @@ class MiruroRepository(
     suspend fun episodes(anilistId: Int): EpisodesResult = coroutineScope {
         val miruro = async {
             runCatching { miruroEpisodes(anilistId) }
-                .onFailure { DiagnosticsLog.throwable("Miruro episodes failed id=$anilistId", it) }
+                .onFailure { it.rethrowIfCancellation(); DiagnosticsLog.throwable("Miruro episodes failed id=$anilistId", it) }
                 .getOrDefault(EpisodesResult(emptyList()))
         }
         val anivexa = async {
             runCatching { anivexaEpisodes(anilistId) }
-                .onFailure { DiagnosticsLog.throwable("Anivexa episodes failed id=$anilistId", it) }
+                .onFailure { it.rethrowIfCancellation(); DiagnosticsLog.throwable("Anivexa episodes failed id=$anilistId", it) }
                 .getOrDefault(EpisodesResult(emptyList()))
         }
         mergeProviders(miruro.await(), anivexa.await())
@@ -2671,6 +2727,7 @@ class MiruroRepository(
         return EpisodesResult(
             (a.providers.filterNot { it.name in replaced } + b.providers)
                 .sortedBy { ProviderCatalog.sortKey(it.name) },
+            cutOff = (a.cutOff + b.cutOff).distinct(),
         )
     }
 
