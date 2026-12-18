@@ -49,9 +49,8 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     val archive = remember { ArchiveMediaSource(AppGraph.metadataCache) }
     val catalog = remember { CinemetaCatalog(AppGraph.metadataCache) }
     val nativeSources = remember { NativeMediaSources.configured() }
-    val hosted = remember { HostedMovieSources(UniversalTmdbMapping.configured()) }
+    val hosted = remember { HostedMovieSources(UniversalTmdbMapping.configured(AppGraph.metadataCache)) }
     val sources = remember(archive, nativeSources, hosted) { listOf<UniversalSource>(openFilm, archive) + nativeSources + hosted }
-    val nativeConfigured = nativeSources.isNotEmpty() || com.anilili.BuildConfig.UNIVERSAL_TMDB_PROXY.isNotBlank()
     var manualTmdbId by remember { mutableStateOf("") }
     var manualSeason by remember { mutableStateOf("1") }
     var manualEpisode by remember { mutableStateOf("1") }
@@ -124,11 +123,8 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                 item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
                 item { Text("License and stream availability are checked during source resolution.") }
             } else {
-                if (nativeConfigured && title.kind == UniversalKind.MOVIE) {
+                if (title.kind == UniversalKind.MOVIE) {
                     item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
-                } else if (!nativeConfigured) {
-                    item { Text("Discovery only · No streaming source connected for this title.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 if (detailBusy) item { CircularProgressIndicator() }
                 detailError?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error) } }
@@ -148,10 +144,10 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                         item { Text("Episodes", style = MaterialTheme.typography.titleMedium) }
                         items(info.episodes(season ?: -1), key = { it.episode }) { episode ->
                             ListItem(headlineContent = { Text("${episode.episode}. ${episode.title ?: "Episode"}") },
-                                supportingContent = { Text(if (nativeConfigured) "Watch episode" else "Streaming unavailable") },
-                                modifier = if (nativeConfigured) Modifier.clickable {
+                                supportingContent = { Text("Watch episode") },
+                                modifier = Modifier.clickable {
                                     playback = UniversalRequest(title, episode.season, episode.episode)
-                                } else Modifier)
+                                })
                         }
                     }
                 }
@@ -199,10 +195,10 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
         }
         item {
             Text(if (archiveMode) "Internet Archive · Openly licensed movies and archived TV broadcasts"
-                else if (nativeConfigured) "Movies and TV series" else "Cinemeta · Metadata only; commercial playback is not connected.",
+                else "Cinemeta discovery · Source availability checked when playing",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (!archiveMode && com.anilili.BuildConfig.DEBUG) item {
+        if (!archiveMode && (com.anilili.BuildConfig.DEBUG || com.anilili.BuildConfig.UNIVERSAL_MEDIA_ENABLED)) item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Test a TMDB title", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(manualTmdbId, { manualTmdbId = it.filter(Char::isDigit).take(9) }, label = { Text("TMDB ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -272,8 +268,6 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                             Text(item.title, style = MaterialTheme.typography.titleMedium)
                             Text(entry.releaseInfo.orEmpty(), style = MaterialTheme.typography.bodySmall)
                             Text(entry.genres.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                            if (!nativeConfigured) Text("Discovery only", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -313,7 +307,11 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
     val intensity by SettingsStore.playerAmbientIntensity.collectAsState()
     var failure by remember(request) { mutableStateOf(false) }
     var retry by remember(request) { mutableIntStateOf(0) }
-    LaunchedEffect(request, sources) {
+    var fullscreen by remember(request) { mutableStateOf(false) }
+    BackHandler(enabled = fullscreen) { fullscreen = false }
+    var resolveRetry by remember(request) { mutableIntStateOf(0) }
+    LaunchedEffect(request, sources, resolveRetry) {
+        done = false
         // Finish direct source resolution first, then offer hosted players as fallback.
         val direct = sources.filterNot { it is HostedMovieSources }
         val embeds = sources.filterIsInstance<HostedMovieSources>()
@@ -332,15 +330,22 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
         }
     }
     val glow = if (ambientEnabled) Modifier.videoAmbientWash(palette, intensity) else Modifier
-    Column(Modifier.fillMaxSize().appCanvas().then(glow).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = onBack) { Text("Back") }
-        Text(request.title.title, style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxSize().appCanvas().then(glow).padding(if (fullscreen) 0.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (fullscreen) 0.dp else 8.dp)) {
+        if (!fullscreen) {
+            TextButton(onClick = onBack) { Text("Back") }
+            Text(request.title.title, style = MaterialTheme.typography.titleLarge)
+        }
         if (found.isEmpty()) {
-            if (!done) CircularProgressIndicator()
-            else Text("No approved playback source is available for this title. Metadata alone does not include streaming rights.")
+            if (!done) {
+                CircularProgressIndicator()
+                Text("Finding available sources…")
+            } else {
+                Text("No playable source or exact title mapping was found.")
+                Button(onClick = { resolveRetry++ }) { Text("Retry sources") }
+            }
         } else {
             val stream = found[index].stream
-            Text(stream.attribution, style = MaterialTheme.typography.bodySmall)
+            if (!fullscreen) Text(stream.attribution, style = MaterialTheme.typography.bodySmall)
             key(index, retry) {
                 val fail: () -> Unit = {
                     if (index + 1 < found.size) { index++; failure = false }
@@ -353,6 +358,8 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
                         referer = null,
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         startPositionMs = position,
+                        isFullscreen = fullscreen,
+                        onToggleFullscreen = { fullscreen = !fullscreen },
                         seriesTitle = request.title.title,
                         episodeTitle = request.episode?.let { "Season ${request.season} · Episode $it" }.orEmpty(),
                         onProgress = { _, p, d -> if (p >= 0 && d > 0) { position = p; onProgress(p, d) } },
@@ -367,11 +374,14 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
             }
             if (failure) {
                 Text(if (done) "Playback failed. Try again." else "Trying remaining sources…", color = MaterialTheme.colorScheme.error)
-                Button(onClick = { failure = false; index = 0; retry++ }) { Text("Retry") }
+                if (done) Button(onClick = { failure = false; index = 0; retry++ }) { Text("Retry") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Source ${index + 1}/${found.size}")
-                if (found.size > 1) TextButton(onClick = { index = (index + 1) % found.size; failure = false }) { Text("Switch source") }
+                if (!fullscreen) {
+                    Text("Source ${index + 1}/${found.size}")
+                    if (found.size > 1) TextButton(onClick = { index = (index + 1) % found.size; failure = false }) { Text("Switch source") }
+                }
+                TextButton(onClick = { fullscreen = !fullscreen }) { Text(if (fullscreen) "Exit fullscreen" else "Fullscreen") }
             }
         }
     }

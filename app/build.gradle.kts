@@ -26,6 +26,7 @@ val appVersionName = "2.5.1"
 val tvVersionCode = 29
 val tvVersionName = "1.0.2"
 val tvPhoneSimulator = providers.gradleProperty("tvPhoneSimulator").orNull == "true"
+val universalMediaPreview = providers.gradleProperty("universalMediaPreview").orNull == "true"
 
 tasks.named<CyclonedxDirectTask>("cyclonedxDirectBom") {
     componentName = "Anilumos"
@@ -82,6 +83,7 @@ android {
         buildConfigField("String", "UNIVERSAL_STREAM_ENDPOINT", buildConfigString(infrastructureValue("UNIVERSAL_STREAM_ENDPOINT", "universalStreamEndpoint")))
         buildConfigField("String", "UNIVERSAL_MEDIA_HOSTS", buildConfigString(infrastructureValue("UNIVERSAL_MEDIA_HOSTS", "universalMediaHosts")))
         buildConfigField("String", "UNIVERSAL_TMDB_PROXY", buildConfigString(infrastructureValue("UNIVERSAL_TMDB_PROXY", "universalTmdbProxy")))
+        buildConfigField("boolean", "UNIVERSAL_MEDIA_ENABLED", universalMediaPreview.toString())
         buildConfigField("String", "ANILIST_CLIENT_ID", buildConfigString(anilistClientId))
         buildConfigField("String", "MAL_CLIENT_ID", buildConfigString(malClientId))
         buildConfigField("String", "MAL_REDIRECT_URI", buildConfigString(malRedirectUri))
@@ -139,6 +141,11 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            if (universalMediaPreview) {
+                applicationIdSuffix = ".universalpreview"
+                versionNameSuffix = "-universal-preview"
+                manifestPlaceholders["appDisplayName"] = "AniLumos Universal Preview"
+            }
             // The simulator is a separate install, even when release-signed for preview updates.
             if (tvPhoneSimulator) {
                 applicationIdSuffix = ".tvsimulator"

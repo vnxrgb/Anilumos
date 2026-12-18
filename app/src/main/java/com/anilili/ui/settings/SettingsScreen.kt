@@ -3568,7 +3568,7 @@ fun SettingsScreen(
             }
 
             settingsSection("about", openSectionId) {
-                if (BuildConfig.DEBUG && onUniversalPreview != null) {
+                if ((BuildConfig.DEBUG || BuildConfig.UNIVERSAL_MEDIA_ENABLED) && onUniversalPreview != null) {
                     item(key = "universal-media-preview") {
                         MidnightSettingRow(
                             title = "Movies & TV series (experimental)",

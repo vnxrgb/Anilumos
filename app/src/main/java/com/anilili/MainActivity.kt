@@ -1104,7 +1104,7 @@ private fun MiruroRoot(
                 if (currentRoute != Routes.HOME) nav.navigateTab(Routes.HOME)
             }
         },
-        com.anilili.manga.LocalOpenUniversalMedia provides (if (BuildConfig.DEBUG && !inPictureInPicture) ({ nav.navigate("universal-preview") { launchSingleTop = true } }) else null),
+        com.anilili.manga.LocalOpenUniversalMedia provides (if ((BuildConfig.DEBUG || BuildConfig.UNIVERSAL_MEDIA_ENABLED) && !inPictureInPicture) ({ nav.navigate("universal-preview") { launchSingleTop = true } }) else null),
         LocalAppChromeTakeover provides chromeTakeover,
         LocalTvHomeTopRequest provides tvHomeTopRequest,
         LocalTvNavigationFocus provides tvNavigationFocus,
@@ -1293,7 +1293,7 @@ private fun MiruroRoot(
                             onNotificationsClick = {
                                 nav.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
                             },
-                            onUniversalMediaClick = if (BuildConfig.DEBUG) ({ nav.navigate("universal-preview") { launchSingleTop = true } }) else null,
+                            onUniversalMediaClick = if (BuildConfig.DEBUG || BuildConfig.UNIVERSAL_MEDIA_ENABLED) ({ nav.navigate("universal-preview") { launchSingleTop = true } }) else null,
                             onRandomClick = {
                                 randomVm.ensurePick()
                                 showRandomPick = true
@@ -2190,7 +2190,7 @@ private fun AppNavHost(
                 }
             }
             composable("universal-preview") {
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.DEBUG || BuildConfig.UNIVERSAL_MEDIA_ENABLED) {
                     TvTopNavigationInset {
                         com.anilili.universal.UniversalPreviewScreen(onBack = { nav.popBackStack() })
                     }
@@ -2198,7 +2198,7 @@ private fun AppNavHost(
             }
             composable(Routes.SETTINGS) {
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route SETTINGS content entered") }
-                TvTopNavigationInset { SettingsScreen(onUniversalPreview = if (BuildConfig.DEBUG) ({ nav.navigate("universal-preview") }) else null) }
+                TvTopNavigationInset { SettingsScreen(onUniversalPreview = if (BuildConfig.DEBUG || BuildConfig.UNIVERSAL_MEDIA_ENABLED) ({ nav.navigate("universal-preview") }) else null) }
             }
 
             composable(
