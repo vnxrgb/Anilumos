@@ -16,6 +16,18 @@ class NativeMediaSourceTest {
         assertFalse(source.supports(UniversalRequest(UniversalTitle(1, UniversalKind.MOVIE, "TMDB only"))))
     }
 
+    @Test fun acceptsExplicitMimeTypesForExtensionlessNativeStreams() {
+        val result = decodeNativeStreams("""{"streams":[
+            {"url":"https://media.example.org/play?id=1","mimeType":"application/vnd.apple.mpegurl"},
+            {"url":"https://media.example.org/play?id=2","mimeType":"application/dash+xml"},
+            {"url":"https://media.example.org/play?id=3","mimeType":"video/mp4"},
+            {"url":"https://media.example.org/embed?id=4","mimeType":"text/html"},
+            {"url":"https://other.example.org/play?id=5","mimeType":"video/mp4"}
+        ]}""", hosts)
+        assertEquals(listOf(UniversalFormat.HLS, UniversalFormat.DASH, UniversalFormat.MP4),
+            result.map { it.format })
+    }
+
     @Test fun acceptsReviewedDirectStreamsAndFiltersUnsafeCandidates() {
         val result = decodeNativeStreams("""{"streams":[
             {"url":"https://media.example.org/video.m3u8","name":"Authorized","subtitles":[{"url":"https://media.example.org/en.vtt","lang":"en"},{"url":"https://other.example.org/evil.vtt","lang":"en"}]},
