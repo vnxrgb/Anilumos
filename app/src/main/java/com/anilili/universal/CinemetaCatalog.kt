@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /** Native metadata-only client for Stremio's published Cinemeta catalog contract. */
 class CinemetaCatalog(private val cache: AppCache) {
-    private val root = "https://v3-cinemeta.strem.io/".toHttpUrl()
+    private val roots = listOf("https://v3-cinemeta.strem.io/", "https://cinemeta.strem.io/").map { it.toHttpUrl() }
     private val client = OkHttpClient.Builder().followRedirects(false)
         .followSslRedirects(false).callTimeout(20, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -24,28 +24,50 @@ class CinemetaCatalog(private val cache: AppCache) {
             if (query.isNotBlank()) add("search=" + java.net.URLEncoder.encode(query.trim().take(120), "UTF-8").replace("+", "%20"))
             if (page > 1) add("skip=" + ((page - 1) * 100))
         }.joinToString("&")
-        val path = root.newBuilder().addPathSegment("catalog").addPathSegment(kind.apiType())
-        if (extra.isBlank()) path.addPathSegment("top.json")
-        else path.addPathSegment("top").addEncodedPathSegment("$extra.json")
-        val url = path.build()
-        val result = cache.getOrFetch("universal:cinemeta:catalog:$url", CinemaList.serializer(), 30 * 60 * 1000L) {
-            fetch(url, CinemaList.serializer())
+        val paths = roots.map { root ->
+            val path = root.newBuilder().addPathSegment("catalog").addPathSegment(kind.apiType())
+            if (extra.isBlank()) path.addPathSegment("top.json")
+            else path.addPathSegment("top").addEncodedPathSegment("$extra.json")
+            path.build()
         }
-        return result.metas.filter { it.identity(kind) != null }.distinctBy { it.id }
+        return withFallback(paths, "catalog", CinemaList.serializer(), 30 * 60 * 1000L)
+            .metas.filter { it.identity(kind) != null }.distinctBy { it.id }
     }
 
     suspend fun details(title: UniversalTitle): CinemaItem {
         val id = requireNotNull(title.imdbId)
-        val url = root.newBuilder().addPathSegment("meta").addPathSegment(title.kind.apiType())
-            .addPathSegment("$id.json").build()
-        return cache.getOrFetch("universal:cinemeta:detail:$url", CinemaDetail.serializer(), 6 * 60 * 60 * 1000L) {
-            fetch(url, CinemaDetail.serializer()).also { require(it.meta.id == id && it.meta.identity(title.kind) != null) }
-        }.meta
+        val urls = roots.map { root ->
+            root.newBuilder().addPathSegment("meta").addPathSegment(title.kind.apiType())
+                .addPathSegment("$id.json").build()
+        }
+        val result = withFallback(urls, "detail", CinemaDetail.serializer(), 6 * 60 * 60 * 1000L)
+        require(result.meta.id == id && result.meta.identity(title.kind) != null)
+        return result.meta
+    }
+
+    private suspend fun <T> withFallback(
+        urls: List<HttpUrl>, type: String, serializer: kotlinx.serialization.KSerializer<T>, ttl: Long,
+    ): T {
+        var last: Exception? = null
+        for (url in urls) {
+            try {
+                return cache.getOrFetch("universal:cinemeta:$type:$url", serializer, ttl) {
+                    fetch(url, serializer)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: IllegalStateException("Catalog unavailable")
     }
 
     private suspend fun <T> fetch(url: HttpUrl, serializer: kotlinx.serialization.KSerializer<T>): T =
         withContext(Dispatchers.IO) {
-            val req = Request.Builder().url(url).header("Accept", "application/json").build()
+            val req = Request.Builder().url(url).header("Accept", "application/json")
+                .header("User-Agent", "AniLumos/1.0 (Android)")
+                .build()
             client.newCall(req).execute().use { response ->
                 check(response.isSuccessful) { "Catalog request failed: HTTP ${response.code}" }
                 json.decodeFromString(serializer, checkNotNull(response.body).string())
