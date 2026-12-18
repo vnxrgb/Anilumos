@@ -622,7 +622,9 @@ private fun UniversalPreviewPlayer(
     val player = remember(stream) { ExoPlayer.Builder(context.applicationContext).build() }
     var view by remember(player) { mutableStateOf<PlayerView?>(null) }
     var playing by remember(player) { mutableStateOf(false) }
-    var subtitlesEnabled by remember(player) { mutableStateOf(true) }
+    var settingsOpen by remember(player) { mutableStateOf(false) }
+    var trackVersion by remember(player) { mutableIntStateOf(0) }
+    var speed by remember(player) { mutableFloatStateOf(1f) }
     NativeVideoAmbientSampler(view, active = ambientEnabled && playing, onPalette = onPalette)
     fun checkpoint() {
         val duration = player.duration
@@ -638,6 +640,7 @@ private fun UniversalPreviewPlayer(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (!isPlaying) checkpoint() }
             override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) checkpoint() }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { trackVersion++ }
             override fun onPlayerError(error: PlaybackException) {
                 checkpoint()
                 latestError()
@@ -661,19 +664,97 @@ private fun UniversalPreviewPlayer(
             player.release()
         }
     }
+    val tracks = remember(trackVersion) { player.currentTracks }
+    val subtitleGroups = tracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT }
+    val audioGroups = tracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+    val qualityGroups = tracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
+    val parameters = player.trackSelectionParameters
     Box(modifier) {
-        AndroidView(factory = { PlayerView(it).apply { useController = true; this.player = player; view = this } },
-            modifier = Modifier.fillMaxSize(), update = { it.player = player })
+        AndroidView(factory = { PlayerView(it).apply {
+            useController = true
+            setShowSubtitleButton(false)
+            this.player = player
+            view = this
+        } }, modifier = Modifier.fillMaxSize(), update = { it.player = player })
         FilledTonalButton(
-            onClick = {
-                subtitlesEnabled = !subtitlesEnabled
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subtitlesEnabled)
-                    .build()
-            },
+            onClick = { settingsOpen = true },
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-        ) {
-            Text(if (subtitlesEnabled) "CC On" else "CC Off")
-        }
+        ) { Text("Playback settings") }
+    }
+    if (settingsOpen) {
+        AlertDialog(
+            onDismissRequest = { settingsOpen = false },
+            title = { Text("Playback settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Subtitles", style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+                            .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_TEXT).build()
+                        trackVersion++
+                    }) { Text("Off") }
+                    subtitleGroups.forEach { group ->
+                        for (i in 0 until group.length) {
+                            if (group.isTrackSupported(i)) {
+                                val format = group.getTrackFormat(i)
+                                TextButton(onClick = {
+                                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                        .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
+                                        .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_TEXT)
+                                        .addOverride(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, listOf(i)))
+                                        .build()
+                                    trackVersion++
+                                }) { Text(format.label ?: format.language ?: "Subtitle ${i + 1}") }
+                            }
+                        }
+                    }
+                    Text("Audio", style = MaterialTheme.typography.titleSmall)
+                    audioGroups.forEach { group ->
+                        for (i in 0 until group.length) {
+                            if (group.isTrackSupported(i)) {
+                                val format = group.getTrackFormat(i)
+                                TextButton(onClick = {
+                                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                        .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO)
+                                        .addOverride(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, listOf(i)))
+                                        .build()
+                                    trackVersion++
+                                }) { Text(format.label ?: format.language ?: "Audio ${i + 1}") }
+                            }
+                        }
+                    }
+                    Text("Quality", style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = {
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO).build()
+                        trackVersion++
+                    }) { Text("Auto") }
+                    qualityGroups.forEach { group ->
+                        for (i in 0 until group.length) {
+                            if (group.isTrackSupported(i)) {
+                                val format = group.getTrackFormat(i)
+                                TextButton(onClick = {
+                                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                        .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO)
+                                        .addOverride(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, listOf(i)))
+                                        .build()
+                                    trackVersion++
+                                }) { Text(if (format.height > 0) "${format.height}p" else "Video ${i + 1}") }
+                            }
+                        }
+                    }
+                    Text("Playback speed", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(0.5f, 1f, 1.5f, 2f).forEach { rate ->
+                            TextButton(onClick = { speed = rate; player.setPlaybackSpeed(rate) }) {
+                                Text("${rate}×")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } }
+        )
     }
 }
