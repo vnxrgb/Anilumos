@@ -220,7 +220,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                                 Box(contentAlignment = Alignment.Center) {
                                     val thumbnail = episode.thumbnail
                                     val valid = remember(thumbnail) {
-                                        thumbnail?.let { UniversalUrlReview.review(it)?.isReviewedHttps(
+                                        thumbnail?.let { runCatching { java.net.URI(it) }.getOrNull()?.isReviewedHttps(
                                             setOf("*.strem.io", "*.stremio.com", "images.metahub.space",
                                                 "image.tmdb.org", "images.tmdb.org")
                                         ) } == true
@@ -403,7 +403,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
 
 @Composable
 private fun CinemaBackdrop(url: String, modifier: Modifier = Modifier) {
-    val reviewed = remember(url) { UniversalUrlReview.review(url) }
+    val reviewed = remember(url) { runCatching { java.net.URI(url) }.getOrNull() }
     val safe = reviewed?.isReviewedHttps(setOf("*.strem.io", "*.stremio.com",
         "images.metahub.space", "image.tmdb.org", "www.themoviedb.org", "images.tmdb.org")) == true
     if (safe) AsyncImage(model = url, contentDescription = null,
@@ -411,6 +411,7 @@ private fun CinemaBackdrop(url: String, modifier: Modifier = Modifier) {
     else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
 }
 
+@Composable
 private fun CinemaPoster(url: String?, modifier: Modifier) {
     val reviewed = url?.let { runCatching { java.net.URI(it) }.getOrNull() }
     val safe = reviewed?.isReviewedHttps(setOf("*.strem.io", "*.stremio.com", "images.metahub.space", "image.tmdb.org", "image.tmdb.org", "www.themoviedb.org", "images.tmdb.org")) == true
