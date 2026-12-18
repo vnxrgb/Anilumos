@@ -75,6 +75,7 @@ private data class NativeCandidate(
     val url: String? = null,
     val name: String? = null,
     val title: String? = null,
+    val mimeType: String? = null,
     val subtitles: List<NativeCaption> = emptyList(),
     val behaviorHints: NativeHints? = null,
 )
@@ -93,8 +94,15 @@ internal fun decodeNativeStreams(payload: String, hosts: Set<String>): List<Univ
         if (candidate.behaviorHints?.notWebReady == true || candidate.behaviorHints?.proxyHeaders != null) return@mapNotNull null
         val uri = candidate.url?.let { runCatching { URI(it) }.getOrNull() } ?: return@mapNotNull null
         if (!uri.isReviewedHttps(reviewed)) return@mapNotNull null
+        // Media URLs may use extensionless signed paths. Honor a declared MIME type
+        // instead of silently rejecting a legitimate native HLS/DASH/MP4 response.
         val path = uri.path.orEmpty().lowercase(Locale.ROOT)
+        val declaredType = candidate.mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
         val format = when {
+            declaredType in setOf("application/vnd.apple.mpegurl", "application/x-mpegurl") ->
+                UniversalFormat.HLS
+            declaredType == "application/dash+xml" -> UniversalFormat.DASH
+            declaredType == "video/mp4" -> UniversalFormat.MP4
             path.endsWith(".m3u8") -> UniversalFormat.HLS
             path.endsWith(".mpd") -> UniversalFormat.DASH
             path.endsWith(".mp4") -> UniversalFormat.MP4
