@@ -1,10 +1,13 @@
 package com.anilili.universal
 
 import java.net.URI
+import kotlinx.serialization.Serializable
 
 /** Separate from AniList IDs; TMDB IDs are scoped by type. */
+@Serializable
 enum class UniversalKind { MOVIE, SERIES }
 
+@Serializable
 data class UniversalTitle(
     val tmdbId: Int,
     val kind: UniversalKind,
@@ -24,6 +27,7 @@ data class UniversalTitle(
     }
 }
 
+@Serializable
 data class UniversalRequest(
     val title: UniversalTitle,
     val season: Int? = null,

@@ -27,6 +27,12 @@ import com.anilili.data.AppGraph
 import com.anilili.ui.theme.appCanvas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import com.anilili.data.settings.SettingsStore
+import com.anilili.ui.watch.NativeVideoAmbientSampler
+import com.anilili.ui.watch.VideoAmbientPalette
+import com.anilili.ui.watch.videoAmbientWash
 
 private val openFilm = OpenFilmTestSource()
 private val demoTitle = UniversalTitle(10378, UniversalKind.MOVIE, "Big Buck Bunny", 2008)
@@ -35,6 +41,10 @@ private val demoTitle = UniversalTitle(10378, UniversalKind.MOVIE, "Big Buck Bun
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun UniversalPreviewScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val library = remember(context) { UniversalLibrary(context) }
+    var history by remember(library) { mutableStateOf(library.history()) }
+    var favorites by remember(library) { mutableStateOf(library.favorites()) }
     val archive = remember { ArchiveMediaSource(AppGraph.metadataCache) }
     val catalog = remember { CinemetaCatalog(AppGraph.metadataCache) }
     val nativeSources = remember { NativeMediaSources.configured() }
@@ -94,7 +104,8 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     BackHandler { close() }
     val request = playback
     if (request != null) {
-        UniversalPreviewPlayback(request, sources, close)
+        val start = remember(request) { history.firstOrNull { it.request.progressKey() == request.progressKey() && it.resumable }?.positionMs ?: 0L }
+        UniversalPreviewPlayback(request, sources, start, onProgress = { p, d -> history = library.record(request, p, d) }, onBack = close)
         return
     }
     val title = selected
@@ -103,6 +114,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { TextButton(onClick = close) { Text("Back") } }
             item { Text(title.title, style = MaterialTheme.typography.headlineMedium) }
+            item { TextButton(onClick = { favorites = library.toggle(title) }) { Text(if (favorites.any { it.libraryKey() == title.libraryKey() }) "Remove from My List" else "Add to My List") } }
             if (title.archiveIdentifier != null || title == demoTitle) {
                 item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
                 item { Text("License and stream availability are checked during source resolution.") }
@@ -185,6 +197,28 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                 else if (nativeConfigured) "Movies and TV series" else "Cinemeta · Metadata only; commercial playback is not connected.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (page == 1 && submitted.isBlank()) {
+            val recent = history.filter { it.resumable && it.request.title.kind == kind && sources.any { source -> source.supports(it.request) } }.take(8)
+            if (recent.isNotEmpty()) item { Text("Continue watching", style = MaterialTheme.typography.titleMedium) }
+            items(recent, key = { "progress:" + it.request.progressKey() }) { entry ->
+                ElevatedCard(onClick = { playback = entry.request }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(entry.request.title.title)
+                        Text(entry.request.season?.let { "Season $it · Episode ${entry.request.episode}" } ?: "Movie",
+                            style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(progress = { (entry.positionMs.toDouble() / entry.durationMs).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            val saved = favorites.filter { it.kind == kind }.take(20)
+            if (saved.isNotEmpty()) item { Text("My List", style = MaterialTheme.typography.titleMedium) }
+            items(saved, key = { "favorite:" + it.libraryKey() }) { entry ->
+                ElevatedCard(onClick = { selected = entry }, modifier = Modifier.fillMaxWidth()) {
+                    Text(entry.title, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
         if (busy) item { CircularProgressIndicator() }
         error?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error) } }
         if (archiveMode) {
@@ -247,11 +281,14 @@ private fun CinemaPoster(url: String?, modifier: Modifier) {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<UniversalSource>, onBack: () -> Unit) {
+private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<UniversalSource>, startPosition: Long, onProgress: (Long, Long) -> Unit, onBack: () -> Unit) {
     var found by remember(request) { mutableStateOf<List<UniversalEvent.Found>>(emptyList()) }
     var done by remember(request) { mutableStateOf(false) }
     var index by remember(request) { mutableIntStateOf(0) }
-    var position by remember(request) { mutableLongStateOf(0L) }
+    var position by remember(request) { mutableLongStateOf(startPosition) }
+    var palette by remember(request) { mutableStateOf(VideoAmbientPalette.Empty) }
+    val ambientEnabled by SettingsStore.playerAmbientGlow.collectAsState()
+    val intensity by SettingsStore.playerAmbientIntensity.collectAsState()
     var failure by remember(request) { mutableStateOf(false) }
     var retry by remember(request) { mutableIntStateOf(0) }
     LaunchedEffect(request, sources) {
@@ -267,7 +304,8 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
             index++
         }
     }
-    Column(Modifier.fillMaxSize().appCanvas().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val glow = if (ambientEnabled) Modifier.videoAmbientWash(palette, intensity) else Modifier
+    Column(Modifier.fillMaxSize().appCanvas().then(glow).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = onBack) { Text("Back") }
         Text(request.title.title, style = MaterialTheme.typography.titleLarge)
         if (found.isEmpty()) {
@@ -277,7 +315,7 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
             val stream = found[index].stream
             Text(stream.attribution, style = MaterialTheme.typography.bodySmall)
             key(index, retry) {
-                UniversalPreviewPlayer(stream, sources.first { it.id == found[index].sourceId }.reviewedHosts, position, onPosition = { position = it }, onError = {
+                UniversalPreviewPlayer(stream, sources.first { it.id == found[index].sourceId }.reviewedHosts, position, onPosition = { p, d -> position = p; onProgress(p, d) }, ambientEnabled = ambientEnabled, onPalette = { palette = it }, onError = {
                     if (index + 1 < found.size) { index++; failure = false }
                     else failure = true
                 }, modifier = Modifier.fillMaxWidth().weight(1f))
@@ -300,7 +338,9 @@ private fun UniversalPreviewPlayer(
     stream: UniversalStream,
     reviewedHosts: Set<String>,
     position: Long,
-    onPosition: (Long) -> Unit,
+    onPosition: (Long, Long) -> Unit,
+    ambientEnabled: Boolean,
+    onPalette: (VideoAmbientPalette) -> Unit,
     onError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -309,15 +349,30 @@ private fun UniversalPreviewPlayer(
     val latestError by rememberUpdatedState(onError)
     val latestPosition by rememberUpdatedState(onPosition)
     val player = remember(stream) { ExoPlayer.Builder(context.applicationContext).build() }
+    var view by remember(player) { mutableStateOf<PlayerView?>(null) }
+    var playing by remember(player) { mutableStateOf(false) }
+    NativeVideoAmbientSampler(view, active = ambientEnabled && playing, onPalette = onPalette)
+    fun checkpoint() {
+        val duration = player.duration
+        if (duration > 0) latestPosition(player.currentPosition.coerceIn(0L, duration), duration)
+    }
+    LaunchedEffect(player) {
+        while (isActive) {
+            delay(5_000)
+            if (player.isPlaying) checkpoint()
+        }
+    }
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (!isPlaying) checkpoint() }
+            override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) checkpoint() }
             override fun onPlayerError(error: PlaybackException) {
-                latestPosition(player.currentPosition.coerceAtLeast(0L))
+                checkpoint()
                 latestError()
             }
         }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
+            if (event == Lifecycle.Event.ON_STOP) { checkpoint(); player.pause() }
         }
         player.addListener(listener)
         lifecycle.addObserver(observer)
@@ -328,12 +383,12 @@ private fun UniversalPreviewPlayer(
             player.playWhenReady = true
         } catch (_: Exception) { latestError() }
         onDispose {
-            latestPosition(player.currentPosition.coerceAtLeast(0L))
+            checkpoint()
             lifecycle.removeObserver(observer)
             player.removeListener(listener)
             player.release()
         }
     }
-    AndroidView(factory = { PlayerView(it).apply { useController = true; this.player = player } },
+    AndroidView(factory = { PlayerView(it).apply { useController = true; this.player = player; view = this } },
         modifier = modifier, update = { it.player = player })
 }
