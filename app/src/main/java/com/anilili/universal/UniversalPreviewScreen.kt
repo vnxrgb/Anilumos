@@ -13,6 +13,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextOverflow
@@ -124,42 +132,105 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     }
     val title = selected
     if (title != null) {
-        LazyColumn(Modifier.fillMaxSize().appCanvas(), contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { TextButton(onClick = close) { Text("Back") } }
-            item { Text(title.title, style = MaterialTheme.typography.headlineMedium) }
-            item { TextButton(onClick = { favorites = library.toggle(title) }) { Text(if (favorites.any { it.libraryKey() == title.libraryKey() }) "Remove from My List" else "Add to My List") } }
-            if (title.archiveIdentifier != null || title == demoTitle) {
-                item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
-                item { Text("License and stream availability are checked during source resolution.") }
-            } else {
-                if (title.kind == UniversalKind.MOVIE) {
-                    item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
+        val info = detail
+        val isSaved = favorites.any { it.libraryKey() == title.libraryKey() }
+        LazyColumn(
+            Modifier.fillMaxSize().appCanvas(),
+            contentPadding = PaddingValues(bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Box(Modifier.fillMaxWidth().height(if (configuration.screenWidthDp >= 700) 340.dp else 245.dp)) {
+                    val backdrop = info?.background ?: info?.poster
+                    if (!backdrop.isNullOrBlank()) {
+                        CinemaBackdrop(backdrop, Modifier.fillMaxSize())
+                    }
+                    Box(Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = .28f), Color.Transparent, Color.Black.copy(alpha = .95f)))
+                    ))
+                    IconButton(onClick = close, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                    Text(title.title, style = MaterialTheme.typography.headlineLarge,
+                        color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 16.dp),
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                if (detailBusy) item { CircularProgressIndicator() }
-                detailError?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error) } }
-                detail?.let { info ->
-                    item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            CinemaPoster(info.poster, Modifier.width(100.dp).height(148.dp))
-                            Text(info.description.orEmpty(), modifier = Modifier.weight(1f))
+            }
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        title.year?.let { Text(it.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Text(if (title.kind == UniversalKind.MOVIE) "Movie" else "TV Series",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        info?.genres?.take(2)?.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (title.kind == UniversalKind.MOVIE || title.archiveIdentifier != null || title == demoTitle) {
+                            Button(onClick = { playback = UniversalRequest(title) }) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play")
+                            }
+                        }
+                        OutlinedButton(onClick = { favorites = library.toggle(title) }) {
+                            Icon(if (isSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isSaved) "In My List" else "My List")
                         }
                     }
-                    if (title.kind == UniversalKind.SERIES) {
-                        item { Text("Seasons", style = MaterialTheme.typography.titleMedium) }
+                    info?.description?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (detailBusy) item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            detailError?.let { msg -> item {
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    Text(msg, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { selected = null; selected = title }) { Text("Retry details") }
+                }
+            } }
+            if (title.kind == UniversalKind.SERIES && info != null) {
+                item {
+                    Text("Episodes", style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(horizontal = 20.dp))
+                }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(info.seasons()) { number ->
                             FilterChip(selected = season == number, onClick = { season = number },
                                 label = { Text(if (number == 0) "Specials" else "Season $number") })
                         }
-                        item { Text("Episodes", style = MaterialTheme.typography.titleMedium) }
-                        items(info.episodes(season ?: -1), key = { it.episode }) { episode ->
-                            ListItem(headlineContent = { Text("${episode.episode}. ${episode.title ?: "Episode"}") },
-                                supportingContent = { Text("Watch episode") },
-                                modifier = Modifier.clickable {
-                                    playback = UniversalRequest(title, episode.season, episode.episode)
-                                })
-                        }
                     }
+                }
+                val episodes = info.episodes(season ?: -1)
+                items(episodes, key = { it.episode }) { episode ->
+                    ListItem(
+                        headlineContent = {
+                            Text("${episode.episode}. ${episode.title?.takeIf { it.isNotBlank() } ?: "Episode ${episode.episode}"}",
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        },
+                        leadingContent = {
+                            Surface(shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.width(108.dp).height(64.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                }
+                            }
+                        },
+                        supportingContent = { Text("S${episode.season} · E${episode.episode}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        modifier = Modifier.clickable {
+                            playback = UniversalRequest(title, episode.season, episode.episode)
+                        }.padding(horizontal = 8.dp),
+                    )
+                }
+                if (episodes.isEmpty()) item {
+                    Text("No episodes available for this season.", modifier = Modifier.padding(horizontal = 20.dp))
                 }
             }
         }
@@ -286,6 +357,16 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
 }
 
 @Composable
+@Composable
+private fun CinemaBackdrop(url: String, modifier: Modifier = Modifier) {
+    val reviewed = remember(url) { UniversalUrlReview.review(url) }
+    val safe = reviewed?.isReviewedHttps(setOf("*.strem.io", "*.stremio.com",
+        "images.metahub.space", "image.tmdb.org", "www.themoviedb.org", "images.tmdb.org")) == true
+    if (safe) AsyncImage(model = url, contentDescription = null,
+        modifier = modifier, contentScale = ContentScale.Crop)
+    else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+}
+
 private fun CinemaPoster(url: String?, modifier: Modifier) {
     val reviewed = url?.let { runCatching { java.net.URI(it) }.getOrNull() }
     val safe = reviewed?.isReviewedHttps(setOf("*.strem.io", "*.stremio.com", "images.metahub.space", "image.tmdb.org", "image.tmdb.org", "www.themoviedb.org", "images.tmdb.org")) == true
