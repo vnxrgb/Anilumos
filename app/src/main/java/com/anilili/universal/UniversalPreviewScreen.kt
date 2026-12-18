@@ -33,6 +33,7 @@ import com.anilili.data.settings.SettingsStore
 import com.anilili.ui.watch.NativeVideoAmbientSampler
 import com.anilili.ui.watch.VideoAmbientPalette
 import com.anilili.ui.watch.videoAmbientWash
+import com.anilili.ui.watch.EmbedWebView
 
 private val openFilm = OpenFilmTestSource()
 private val demoTitle = UniversalTitle(10378, UniversalKind.MOVIE, "Big Buck Bunny", 2008)
@@ -48,8 +49,12 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     val archive = remember { ArchiveMediaSource(AppGraph.metadataCache) }
     val catalog = remember { CinemetaCatalog(AppGraph.metadataCache) }
     val nativeSources = remember { NativeMediaSources.configured() }
-    val sources = remember(archive, nativeSources) { listOf<UniversalSource>(openFilm, archive) + nativeSources }
-    val nativeConfigured = nativeSources.isNotEmpty()
+    val hosted = remember { HostedMovieSources(UniversalTmdbMapping.configured()) }
+    val sources = remember(archive, nativeSources, hosted) { listOf<UniversalSource>(openFilm, archive) + nativeSources + hosted }
+    val nativeConfigured = nativeSources.isNotEmpty() || com.anilili.BuildConfig.UNIVERSAL_TMDB_PROXY.isNotBlank()
+    var manualTmdbId by remember { mutableStateOf("") }
+    var manualSeason by remember { mutableStateOf("1") }
+    var manualEpisode by remember { mutableStateOf("1") }
     var archiveMode by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(UniversalKind.MOVIE) }
     var query by remember { mutableStateOf("") }
@@ -197,6 +202,23 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                 else if (nativeConfigured) "Movies and TV series" else "Cinemeta · Metadata only; commercial playback is not connected.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (!archiveMode && com.anilili.BuildConfig.DEBUG) item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Test a TMDB title", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(manualTmdbId, { manualTmdbId = it.filter(Char::isDigit).take(9) }, label = { Text("TMDB ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (kind == UniversalKind.SERIES) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(manualSeason, { manualSeason = it.filter(Char::isDigit).take(3) }, label = { Text("Season") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(manualEpisode, { manualEpisode = it.filter(Char::isDigit).take(4) }, label = { Text("Episode") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                val id = manualTmdbId.toIntOrNull()
+                val s = manualSeason.toIntOrNull()
+                val e = manualEpisode.toIntOrNull()
+                Button(enabled = id != null && id > 0 && (kind == UniversalKind.MOVIE || (s != null && s >= 0 && e != null && e > 0)), onClick = {
+                    val title = UniversalTitle(requireNotNull(id), kind, "TMDB $id")
+                    playback = if (kind == UniversalKind.MOVIE) UniversalRequest(title) else UniversalRequest(title, requireNotNull(s), requireNotNull(e))
+                }) { Text("Test hosted players") }
+            }
+        }
         if (page == 1 && submitted.isBlank()) {
             val recent = history.filter { it.resumable && it.request.title.kind == kind && sources.any { source -> source.supports(it.request) } }.take(8)
             if (recent.isNotEmpty()) item { Text("Continue watching", style = MaterialTheme.typography.titleMedium) }
@@ -292,8 +314,13 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
     var failure by remember(request) { mutableStateOf(false) }
     var retry by remember(request) { mutableIntStateOf(0) }
     LaunchedEffect(request, sources) {
-        UniversalSourceEngine(sources, timeoutMs = 25_000).resolve(request).collect { event ->
-            if (event is UniversalEvent.Found) found = found + event
+        // Finish direct source resolution first, then offer hosted players as fallback.
+        val direct = sources.filterNot { it is HostedMovieSources }
+        val embeds = sources.filterIsInstance<HostedMovieSources>()
+        for (group in listOf(direct, embeds)) {
+            UniversalSourceEngine(group, timeoutMs = 25_000).resolve(request).collect { event ->
+                if (event is UniversalEvent.Found) found = found + event
+            }
         }
         done = true
     }
@@ -315,10 +342,28 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
             val stream = found[index].stream
             Text(stream.attribution, style = MaterialTheme.typography.bodySmall)
             key(index, retry) {
-                UniversalPreviewPlayer(stream, sources.first { it.id == found[index].sourceId }.reviewedHosts, position, onPosition = { p, d -> position = p; onProgress(p, d) }, ambientEnabled = ambientEnabled, onPalette = { palette = it }, onError = {
+                val fail: () -> Unit = {
                     if (index + 1 < found.size) { index++; failure = false }
                     else failure = true
-                }, modifier = Modifier.fillMaxWidth().weight(1f))
+                }
+                if (stream.format == UniversalFormat.EMBED) {
+                    LaunchedEffect(stream) { palette = VideoAmbientPalette.Empty }
+                    EmbedWebView(
+                        url = stream.uri.toASCIIString(),
+                        referer = null,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        startPositionMs = position,
+                        seriesTitle = request.title.title,
+                        episodeTitle = request.episode?.let { "Season ${request.season} · Episode $it" }.orEmpty(),
+                        onProgress = { _, p, d -> if (p >= 0 && d > 0) { position = p; onProgress(p, d) } },
+                        onPlaybackError = { _, _, p -> position = p.coerceAtLeast(0L); fail() },
+                    )
+                } else {
+                    UniversalPreviewPlayer(stream, sources.first { it.id == found[index].sourceId }.reviewedHosts,
+                        position, onPosition = { p, d -> position = p; onProgress(p, d) },
+                        ambientEnabled = ambientEnabled, onPalette = { palette = it }, onError = fail,
+                        modifier = Modifier.fillMaxWidth().weight(1f))
+                }
             }
             if (failure) {
                 Text(if (done) "Playback failed. Try again." else "Trying remaining sources…", color = MaterialTheme.colorScheme.error)

@@ -43,7 +43,7 @@ data class UniversalRequest(
     }
 }
 
-enum class UniversalFormat { MP4, HLS, DASH }
+enum class UniversalFormat { MP4, HLS, DASH, EMBED }
 
 data class UniversalSubtitle(
     val uri: URI,

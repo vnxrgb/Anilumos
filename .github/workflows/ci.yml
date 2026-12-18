@@ -17,6 +17,7 @@ env:
   GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
   UNIVERSAL_STREAM_ENDPOINT: ${{ vars.UNIVERSAL_STREAM_ENDPOINT }}
   UNIVERSAL_MEDIA_HOSTS: ${{ vars.UNIVERSAL_MEDIA_HOSTS }}
+  UNIVERSAL_TMDB_PROXY: ${{ vars.UNIVERSAL_TMDB_PROXY }}
 
 jobs:
   unit-tests:

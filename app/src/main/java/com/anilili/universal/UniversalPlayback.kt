@@ -35,6 +35,7 @@ object UniversalPlayback {
                 UniversalFormat.MP4 -> MimeTypes.VIDEO_MP4
                 UniversalFormat.HLS -> MimeTypes.APPLICATION_M3U8
                 UniversalFormat.DASH -> MimeTypes.APPLICATION_MPD
+                UniversalFormat.EMBED -> error("Embed pages are not native media sources")
             })
             .setSubtitleConfigurations(stream.subtitles.map {
                 MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it.uri.toASCIIString()))
