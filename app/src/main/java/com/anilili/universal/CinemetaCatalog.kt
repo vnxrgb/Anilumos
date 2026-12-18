@@ -123,7 +123,15 @@ data class CinemaItem(
         .distinctBy { it.episode }.sortedBy { it.episode }
 }
 @Serializable
-data class CinemaEpisode(val season: Int = -1, val episode: Int = 0, val title: String? = null)
+data class CinemaEpisode(
+    val season: Int = -1,
+    val episode: Int = 0,
+    val title: String? = null,
+    val overview: String? = null,
+    val thumbnail: String? = null,
+    val released: String? = null,
+    val runtime: Int? = null,
+)
 @Serializable
 data class CinemaList(val metas: List<CinemaItem> = emptyList())
 @Serializable

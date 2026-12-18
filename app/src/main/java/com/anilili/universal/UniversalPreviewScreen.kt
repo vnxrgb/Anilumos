@@ -218,12 +218,31 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.width(108.dp).height(64.dp)) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    val thumbnail = episode.thumbnail
+                                    val valid = remember(thumbnail) {
+                                        thumbnail?.let { UniversalUrlReview.review(it)?.isReviewedHttps(
+                                            setOf("*.strem.io", "*.stremio.com", "images.metahub.space",
+                                                "image.tmdb.org", "images.tmdb.org")
+                                        ) } == true
+                                    }
+                                    if (valid) AsyncImage(model = thumbnail, contentDescription = null,
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    else Icon(Icons.Default.PlayArrow, contentDescription = null)
                                 }
                             }
                         },
-                        supportingContent = { Text("S${episode.season} · E${episode.episode}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val duration = episode.runtime?.takeIf { it > 0 }?.let { " · ${it} min" }.orEmpty()
+                                Text("S${episode.season} · E${episode.episode}$duration",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                episode.overview?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        },
                         modifier = Modifier.clickable {
                             playback = UniversalRequest(title, episode.season, episode.episode)
                         }.padding(horizontal = 8.dp),
