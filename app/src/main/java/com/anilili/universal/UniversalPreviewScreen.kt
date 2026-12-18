@@ -296,22 +296,48 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
         if (page == 1 && submitted.isBlank()) {
             val recent = history.filter { it.resumable && it.request.title.kind == kind && sources.any { source -> source.supports(it.request) } }.take(8)
             if (recent.isNotEmpty()) item { Text("Continue watching", style = MaterialTheme.typography.titleMedium) }
-            items(recent, key = { "progress:" + it.request.progressKey() }) { entry ->
-                ElevatedCard(onClick = { playback = entry.request }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(entry.request.title.title)
-                        Text(entry.request.season?.let { "Season $it · Episode ${entry.request.episode}" } ?: "Movie",
-                            style = MaterialTheme.typography.bodySmall)
-                        LinearProgressIndicator(progress = { (entry.positionMs.toDouble() / entry.durationMs).toFloat().coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth())
+            if (recent.isNotEmpty()) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recent, key = { "progress:" + it.request.progressKey() }) { entry ->
+                        ElevatedCard(onClick = { playback = entry.request }, modifier = Modifier.width(220.dp)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.fillMaxWidth().height(100.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null,
+                                        modifier = Modifier.size(34.dp))
+                                }
+                                Text(entry.request.title.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(entry.request.season?.let { "S$it · E${entry.request.episode}" } ?: "Movie",
+                                    style = MaterialTheme.typography.bodySmall)
+                                LinearProgressIndicator(progress = {
+                                    if (entry.durationMs > 0) (entry.positionMs.toDouble() / entry.durationMs).toFloat().coerceIn(0f, 1f)
+                                    else 0f
+                                }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
                     }
                 }
             }
             val saved = favorites.filter { it.kind == kind }.take(20)
             if (saved.isNotEmpty()) item { Text("My List", style = MaterialTheme.typography.titleMedium) }
-            items(saved, key = { "favorite:" + it.libraryKey() }) { entry ->
-                ElevatedCard(onClick = { selected = entry }, modifier = Modifier.fillMaxWidth()) {
-                    Text(entry.title, modifier = Modifier.padding(12.dp))
+            if (saved.isNotEmpty()) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(saved, key = { "favorite:" + it.libraryKey() }) { entry ->
+                        ElevatedCard(onClick = { selected = entry }, modifier = Modifier.width(150.dp)) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center) {
+                                    Text(entry.title.take(42), style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.padding(12.dp), maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(entry.title, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -375,7 +401,6 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
 @Composable
 private fun CinemaBackdrop(url: String, modifier: Modifier = Modifier) {
     val reviewed = remember(url) { UniversalUrlReview.review(url) }
