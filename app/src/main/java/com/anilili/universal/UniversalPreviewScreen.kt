@@ -1,6 +1,15 @@
 package com.anilili.universal
 
 import androidx.activity.compose.BackHandler
+import android.app.Activity
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.view.WindowManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
@@ -70,6 +79,8 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var detailError by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    val configuration = LocalConfiguration.current
+    val gridColumns = if (configuration.screenWidthDp >= 700) 5 else 3
 
     LaunchedEffect(archiveMode, kind, submitted, page, generation) {
         listing = emptyList()
@@ -240,7 +251,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                 }
             }
         } else {
-            items(listing.chunked(3), key = { row -> row.first().id }) { row ->
+            items(listing.chunked(gridColumns), key = { row -> row.first().id }) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { entry ->
                         val item = entry.identity(kind)
@@ -256,7 +267,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                             }
                         } else Spacer(Modifier.weight(1f))
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(gridColumns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -277,7 +288,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
 @Composable
 private fun CinemaPoster(url: String?, modifier: Modifier) {
     val reviewed = url?.let { runCatching { java.net.URI(it) }.getOrNull() }
-    val safe = reviewed?.isReviewedHttps(setOf("*.strem.io", "*.stremio.com")) == true
+    val safe = reviewed?.isReviewedHttps(setOf("*.strem.io", "*.stremio.com", "images.metahub.space", "image.tmdb.org", "image.tmdb.org", "www.themoviedb.org", "images.tmdb.org")) == true
     Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         if (safe) AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
@@ -296,6 +307,26 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
     var failure by remember(request) { mutableStateOf(false) }
     var retry by remember(request) { mutableIntStateOf(0) }
     var fullscreen by remember(request) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val activity = remember(context) {
+        var current: android.content.Context = context
+        while (current is ContextWrapper && current !is Activity) current = current.baseContext
+        current as? Activity
+    }
+    DisposableEffect(activity, fullscreen) {
+        val previous = activity?.requestedOrientation
+        val window = activity?.window
+        val previousFlags = window?.attributes?.flags ?: 0
+        if (fullscreen) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            window?.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+        onDispose {
+            if (previous != null) activity.requestedOrientation = previous
+            if (window != null && previousFlags and WindowManager.LayoutParams.FLAG_FULLSCREEN == 0)
+                window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+    }
     BackHandler(enabled = fullscreen) { fullscreen = false }
     var resolveRetry by remember(request) { mutableIntStateOf(0) }
     LaunchedEffect(request, sources, resolveRetry) {
@@ -333,7 +364,7 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
             }
         } else {
             val stream = found[index].stream
-            if (!fullscreen) Text(stream.attribution, style = MaterialTheme.typography.bodySmall)
+
             key(index, retry) {
                 val fail: () -> Unit = {
                     if (index + 1 < found.size) { index++; failure = false }
@@ -364,12 +395,8 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
                 Text(if (done) "Playback failed. Try again." else "Trying remaining sources…", color = MaterialTheme.colorScheme.error)
                 if (done) Button(onClick = { failure = false; index = 0; retry++ }) { Text("Retry") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!fullscreen) {
-                    Text("Source ${index + 1}/${found.size}")
-                    if (found.size > 1) TextButton(onClick = { index = (index + 1) % found.size; failure = false }) { Text("Switch source") }
-                }
-                TextButton(onClick = { fullscreen = !fullscreen }) { Text(if (fullscreen) "Exit fullscreen" else "Fullscreen") }
+            if (!fullscreen && found.size > 1) {
+                TextButton(onClick = { index = (index + 1) % found.size; failure = false }) { Text("Change server") }
             }
         }
     }

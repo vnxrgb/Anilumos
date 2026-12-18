@@ -30,8 +30,32 @@ class CinemetaCatalog(private val cache: AppCache) {
             else path.addPathSegment("top").addEncodedPathSegment("$extra.json")
             path.build()
         }
-        return withFallback(paths, "catalog", CinemaList.serializer(), 30 * 60 * 1000L)
-            .metas.filter { it.identity(kind) != null }.distinctBy { it.id }
+        val result = runCatching {
+            withFallback(paths, "catalog", CinemaList.serializer(), 30 * 60 * 1000L)
+                .metas.filter { it.identity(kind) != null }.distinctBy { it.id }
+        }
+        if (result.isSuccess && result.getOrThrow().isNotEmpty()) return result.getOrThrow()
+        if (query.isNotBlank() || page > 1) return result.getOrThrow()
+        // The upstream "top" endpoint intermittently fails while its search catalog is healthy.
+        // Populate discovery from several stable, broad title searches rather than a blank screen.
+        val candidates = listOf("the", "a", "love", "man")
+        val entries = mutableListOf<CinemaItem>()
+        for (term in candidates) {
+            val searchPaths = roots.map { root ->
+                root.newBuilder().addPathSegment("catalog").addPathSegment(kind.apiType())
+                    .addPathSegment("top").addEncodedPathSegment("search=$term.json").build()
+            }
+            try {
+                entries += withFallback(searchPaths, "discovery", CinemaList.serializer(), 30 * 60 * 1000L)
+                    .metas.filter { it.identity(kind) != null }
+                if (entries.distinctBy { it.id }.size >= 36) break
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { }
+        }
+        val distinct = entries.distinctBy { it.id }
+        if (distinct.isNotEmpty()) return distinct
+        return result.getOrThrow()
     }
 
     suspend fun details(title: UniversalTitle): CinemaItem {
