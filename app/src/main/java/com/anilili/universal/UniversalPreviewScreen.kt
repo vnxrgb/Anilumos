@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.horizontalScroll
@@ -290,6 +291,46 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
         }
         if (submitted.isNotBlank()) item {
             Text("Results for “$submitted”", style = MaterialTheme.typography.titleMedium)
+        } else if (!archiveMode && page == 1 && listing.isNotEmpty()) {
+            val featured = listing.firstOrNull { !it.background.isNullOrBlank() } ?: listing.first()
+            val featuredTitle = featured.identity(kind)
+            if (featuredTitle != null) item {
+                Box(
+                    Modifier.fillMaxWidth().height(if (configuration.screenWidthDp >= 700) 370.dp else 270.dp)
+                        .clickable { selected = featuredTitle }
+                        .clip(RoundedCornerShape(24.dp))
+                ) {
+                    val artwork = featured.background ?: featured.poster
+                    if (!artwork.isNullOrBlank()) CinemaBackdrop(artwork, Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = .12f), Color.Black.copy(alpha = .18f),
+                            Color.Black.copy(alpha = .92f)))))
+                    Column(
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(featured.name, color = Color.White,
+                            style = MaterialTheme.typography.headlineMedium, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            featured.releaseInfo?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, color = Color.White.copy(alpha = .85f),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                            featured.genres.take(2).forEach {
+                                Text(it, color = Color.White.copy(alpha = .85f),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        Button(onClick = { selected = featuredTitle }) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Explore")
+                        }
+                    }
+                }
+            }
+            item { Text("Discover", style = MaterialTheme.typography.titleLarge) }
         } else item {
             Text(if (archiveMode) "Open Media" else "Discover", style = MaterialTheme.typography.titleLarge)
         }
