@@ -23,14 +23,56 @@ internal class MangaDiscoverySource : MangaSource {
         val country = when (kind) { MangaKind.MANGA -> "JP"; MangaKind.MANHWA -> "KR"; MangaKind.MANHUA -> "CN"; else -> null }
         val page = offset / limit + 1
         val response = AppGraph.aniList.mangaDiscovery(query.trim().take(200), country, genre, order == MangaOrder.RECENT, page, limit)
-        return decodeDiscoveryPage(response, offset, limit)
+        val decoded = decodeDiscoveryPage(response, offset, limit)
+        return decoded.copy(items = decoded.items.map(::rememberDetails))
     }
+
+    // Bounded, transient cache of full responses, shared by home and details within this screen.
+    private val detailCache = LinkedHashMap<String, Pair<Long, MangaTitle>>(96, .75f, true)
+
+    private fun rememberDetails(title: MangaTitle): MangaTitle {
+        val complete = title.copy(catalogueDetailsLoaded = true)
+        synchronized(detailCache) {
+            detailCache[complete.id] = android.os.SystemClock.elapsedRealtime() to complete
+            while (detailCache.size > 96) detailCache.remove(detailCache.keys.first())
+        }
+        return complete
+    }
+
+    suspend fun titleById(id: Int): MangaTitle? =
+        decodeDiscoveryPage(AppGraph.aniList.mangaSavedUpdates(listOf(id)), 0, 30).items
+            .firstOrNull { it.id == id.toString() }?.let(::rememberDetails)
+
+    suspend fun completeDetails(title: MangaTitle): MangaTitle =
+        resolveCatalogueDetails(title) { id ->
+            val cached = synchronized(detailCache) {
+                detailCache[id.toString()]?.takeIf {
+                    android.os.SystemClock.elapsedRealtime() - it.first < 5 * 60_000L
+                }?.second
+            }
+            cached ?: titleById(id)
+        }
     suspend fun relatedTitles(mangaId: String): List<MangaTitle> {
         val id = mangaId.toIntOrNull()?.takeIf { it > 0 } ?: return emptyList()
         return decodeDiscoveryPage(AppGraph.aniList.mangaRelations(id), 0, 30).items.filter { it.id != mangaId }
     }
+    suspend fun recommendedTitles(mangaId: String): List<MangaTitle> {
+        val id = mangaId.toIntOrNull()?.takeIf { it > 0 } ?: return emptyList()
+        return decodeDiscoveryPage(AppGraph.aniList.mangaRecommendations(id), 0, 24).items.filter { it.id != mangaId }
+    }
     override suspend fun chapters(mangaId: String, language: String): List<MangaChapter> = emptyList()
     override suspend fun pages(chapterId: String): List<MangaPage> = throw UnsupportedOperationException("Catalogue only")
+}
+
+/** A saved provider link is not a full catalogue title. Resolve only the explicitly linked ID. */
+internal suspend fun resolveCatalogueDetails(
+    title: MangaTitle, load: suspend (Int) -> MangaTitle?,
+): MangaTitle {
+    if (title.sourceId != MangaDiscoverySource.ID || title.catalogueDetailsLoaded) return title
+    val id = title.id.toIntOrNull()?.takeIf { it > 0 } ?: error("Invalid catalogue title ID")
+    val resolved = load(id) ?: error("Catalogue details unavailable")
+    check(resolved.sourceId == MangaDiscoverySource.ID && resolved.id == title.id) { "Catalogue title mismatch" }
+    return resolved.copy(catalogueDetailsLoaded = true)
 }
 
 private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull

@@ -37,9 +37,10 @@ internal fun completedMangaChapter(number: String?): Int? = number?.trim()?.toDo
 internal class MangaAccountTracking(private val service: AccountService, private val profile: String?) {
     private val mal = MalClient(AppGraph.httpClient, Json { ignoreUnknownKeys = true })
     private val aniToken = AuthManager.current()
+    private val session = service.syncSession()
     private var accountId: Int? = null
     private fun checkSession() {
-        check(AccountService.active == service && Profiles.activeId.value == profile) { "Account changed" }
+        check(service in AccountService.linked && session != null && session == service.syncSession() && Profiles.activeId.value == profile) { "Account changed" }
         if (service == AccountService.ANILIST) check(aniToken != null && aniToken == AuthManager.current()) { "Account changed" }
     }
     private suspend fun viewerId(): Int {
@@ -102,6 +103,28 @@ internal class MangaAccountTracking(private val service: AccountService, private
             mal.saveMangaStatus(malId, aniToMalStatus(status), progress, score)
         }
     }
+    /** Explicit list edits mirror to both accounts; status-only edits preserve each count. */
+    suspend fun saveLinked(title: MangaTitle, status: String, progress: Int?, score: Int?) {
+        checkSession()
+        val trackers = AccountService.linked.map { target ->
+            target to if (target == service) this else MangaAccountTracking(target, profile)
+        }
+        val failures = mutableListOf<String>()
+        for ((target, tracker) in trackers) {
+            try {
+                require(target != AccountService.MAL || status != "REPEATING") { "Rereading is not supported by this MAL editor" }
+                val count = progress ?: tracker.entry(title)?.progress ?: 0
+                tracker.save(title, status, count, score)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (trackers.size == 1) throw e
+                failures += target.label
+            }
+        }
+        check(failures.isEmpty()) { "List update incomplete: ${failures.joinToString(", ")}" }
+    }
+
     /** On a chapter finish, update only an existing reading entry, never lower its progress,
      * never replace a rating, and never reopen a completed/dropped/paused title automatically. */
     suspend fun finishChapter(title: MangaTitle, number: String?) {
@@ -178,7 +201,7 @@ internal fun MangaAccountDialog(service: AccountService, tracking: MangaAccountT
         else Button(enabled = !busy && !failed && progress.toIntOrNull() != null && (rating.isBlank() || rating.toIntOrNull()?.let { it in 0..10 } == true) && (service != AccountService.MAL || title.malId != null) && status in statuses.map { it.first }, onClick = {
             scope.launch {
                 busy = true; failed = false
-                try { tracking.save(title, status, progress.toInt(), rating.toIntOrNull()); onSaved(); onDismiss() }
+                try { tracking.saveLinked(title, status, progress.toInt(), rating.toIntOrNull()); onSaved(); onDismiss() }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { failed = true }
                 finally { busy = false }

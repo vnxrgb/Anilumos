@@ -131,6 +131,25 @@ object DiscordPresence {
         if (shouldPublish(watching)) requestPublish()
     }
 
+    /** Reader pages share the existing rate-limited connection without playback timestamps. */
+    fun reading(session: String, title: String, chapterNumber: String?, chapterTitle: String?,
+                page: Int, totalPages: Int, cover: String?, anilistId: Int) {
+        if (!enabled || !DiscordAuthManager.isLoggedIn) return
+        val reading = DiscordWatching(
+            seriesTitle = title, episodeNumber = chapterNumber, episodeTitle = chapterTitle,
+            totalEpisodes = null, artworkUrl = cover, anilistId = anilistId,
+            positionMs = 0L, durationMs = 0L, paused = false,
+            readingSession = session, readingPage = page, readingPageCount = totalPages,
+        )
+        current = reading
+        ensureWatchdog()
+        if (shouldPublish(reading)) requestPublish()
+    }
+
+    fun stopReading(session: String) {
+        if (current?.readingSession == session) stop()
+    }
+
     /** Takes the card down. Called when the player is left, and when the feature is turned off. */
     fun stop() {
         synchronized(this) {
@@ -144,6 +163,7 @@ object DiscordPresence {
         publishedAtMs = 0L
         scope.launch {
             publishMutex.withLock {
+                if (current != null) return@withLock // A new activity has already taken over.
                 val active = gateway ?: return@withLock
                 gateway = null
                 // Closing the session is what removes the status. Sending an empty activity list
@@ -165,6 +185,7 @@ object DiscordPresence {
     private fun shouldPublish(watching: DiscordWatching): Boolean {
         if (watching.cardIdentity != publishedIdentity) return true
         if (publishedAtMs == 0L) return true
+        if (watching.isReading) return false
         // Where the card claims the viewer is by now, against where they actually are. Ordinary
         // playback tracks this within a tick; a seek does not.
         val projected = publishedPositionMs + (SystemClock.elapsedRealtime() - publishedAtMs)
@@ -198,7 +219,7 @@ object DiscordPresence {
                 try {
                     publishMutex.withLock {
                         val latest = current ?: return@withLock
-                        publish(latest.copy(paused = latest.paused || isSilent()))
+                        publish(if (latest.isReading) latest else latest.copy(paused = latest.paused || isSilent()))
                     }
                 } finally {
                     // Also on cancellation, so a stop() mid-publish cannot strand the flag set and
@@ -216,6 +237,10 @@ object DiscordPresence {
                 while (isActive) {
                     delay(WATCHDOG_INTERVAL_MS)
                     val live = current ?: continue
+                    if (live.isReading) {
+                        if (shouldPublish(live) && (pendingPublishJob?.isActive != true)) requestPublish()
+                        continue
+                    }
                     val silent = isSilent()
                     if (silent == live.paused) continue
                     current = live.copy(paused = silent)
@@ -232,10 +257,14 @@ object DiscordPresence {
     private suspend fun publish(watching: DiscordWatching) {
         val token = DiscordAuthManager.freshAccessToken() ?: return
         val largeImage = DiscordAssets.resolve(token, watching.artworkUrl, AppGraph.httpClient)
-        // Both keys resolve out of one listing, and the ids are cached for the process, so a binge
-        // pays a single request no matter how often the badge swaps between the two.
-        val smallImageKey = if (watching.paused) PAUSED_ASSET_KEY else APP_ICON_ASSET_KEY
-        val smallImage = DiscordAssets.applicationAssetId(smallImageKey, AppGraph.httpClient)
+        // Discord's media proxy serves the looping GIF; never publish a presence per animation frame.
+        // Keep the existing static pause badge for paused video and fall back to the app icon if
+        // external registration is unavailable. The resolver caches successful registrations.
+        val smallImage = resolvePresenceBadge(
+            pausedVideo = watching.paused && !watching.isReading,
+            animated = { DiscordAssets.resolve(token, ANILUMOS_RESONANCE_URL, AppGraph.httpClient) },
+            asset = { key -> DiscordAssets.applicationAssetId(key, AppGraph.httpClient) },
+        )
         val status = SettingsStore.discordStatus.value.storedValue
         val nowMs = System.currentTimeMillis()
         val payload = buildPresencePayload(
@@ -262,6 +291,7 @@ object DiscordPresence {
                         "paused" to watching.paused,
                         "episode" to (watching.episodeNumber ?: "none"),
                         "hasCover" to (largeImage != null),
+                        "animatedBadge" to (smallImage?.startsWith("mp:") == true),
                         "retried" to (attempt > 0),
                     ),
                 )

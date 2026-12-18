@@ -15,6 +15,11 @@ import com.anilili.data.model.MediaTitle
 import com.anilili.data.model.CoverImage
 import com.anilili.ui.random.RandomAnimeState
 import com.anilili.ui.random.MangaDiscoverCardStack
+import com.anilili.ui.random.LandscapeDiscoverInfo
+import com.anilili.ui.random.LandscapeDiscoverLayout
+import com.anilili.ui.random.DiscoverWideHeader
+import com.anilili.ui.random.DiscoverWideActions
+import com.anilili.ui.random.SwipeHint
 import com.anilili.ui.random.DiceSource
 import com.anilili.ui.dialogs.CoverScreenWithDialogWindow
 import com.anilili.ui.dialogs.rememberPopupBackdrop
@@ -153,28 +158,32 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
     val skip = { if (!busy) { if (index + 1 < deck.size) index++ else refresh++ } }
     val backdrop = rememberPopupBackdrop()
     val loader = MangaNetwork.catalogueImageLoader(LocalContext.current)
-    val filters: @Composable () -> Unit = {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val device = LocalAppDeviceProfile.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val wide = !device.isTv && configuration.screenWidthDp > configuration.screenHeightDp
+    val filters: @Composable (Boolean) -> Unit = { landscape ->
+        val colors = FilterChipDefaults.filterChipColors(
+            containerColor = Color.Black.copy(alpha = .32f), labelColor = Color.White.copy(alpha = .85f),
+            selectedContainerColor = if (landscape) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .20f),
+            selectedLabelColor = if (landscape) MaterialTheme.colorScheme.onPrimary else Color.White,
+        )
+        LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp), contentPadding = PaddingValues(horizontal = if (landscape) 0.dp else 20.dp)) {
             items(listOf(MangaKind.ALL, MangaKind.MANGA, MangaKind.MANHWA, MangaKind.MANHUA)) { value ->
-                FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.label) }, shape = CircleShape, colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = .36f), labelColor = Color.White, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+                FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.label) }, shape = CircleShape, colors = colors,
+                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = kind == value, borderColor = Color.White.copy(alpha = if (landscape) .85f else .22f), selectedBorderColor = if (landscape) Color.Transparent else Color.White.copy(alpha = .48f)))
             }
         }
-        Text("Discover by mood", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .8f))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Discover by mood", modifier = Modifier.fillMaxWidth().padding(horizontal = if (landscape) 0.dp else 24.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .8f))
+        LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp), contentPadding = PaddingValues(horizontal = if (landscape) 0.dp else 20.dp)) {
             items(listOf(DiceSource.ANYWHERE) + DiceSource.MOODS) { value ->
-                FilterChip(selected = mood == value, onClick = { mood = value }, label = { Text(value.label) }, shape = CircleShape, colors = FilterChipDefaults.filterChipColors(containerColor = Color.Black.copy(alpha = .36f), labelColor = Color.White, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+                FilterChip(selected = mood == value, onClick = { mood = value }, label = { Text(value.label) }, shape = CircleShape, colors = colors,
+                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = mood == value, borderColor = Color.White.copy(alpha = if (landscape) .85f else .22f), selectedBorderColor = if (landscape) Color.Transparent else Color.White.copy(alpha = .48f)))
             }
         }
-    }
-    val buttons: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = skip, enabled = !busy, modifier = Modifier.weight(1f), shape = CircleShape, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text(if (failed || title == null) "Retry" else "Skip") }
-            Button(onClick = { title?.let(onChoose) }, enabled = title != null && !busy, modifier = Modifier.weight(1f), shape = CircleShape) { Text("Read") }
-        }
-        Text("Swipe left to skip · Swipe right to read", color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium)
     }
     BoxWithConstraints(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.popupGlass(backdrop) else Modifier)
-        .background(Color.Black.copy(alpha = if (backdrop != null) .65f else .88f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
+        .background(Color.Black.copy(alpha = if (wide) { if (backdrop != null) .65f else .88f } else { if (backdrop != null) .38f else .35f }))
+        .windowInsetsPadding(WindowInsets.safeDrawing)) {
         val landscape = maxWidth > maxHeight
         val card: @Composable (Modifier) -> Unit = { modifier ->
             Box(modifier, contentAlignment = Alignment.Center) {
@@ -184,31 +193,29 @@ private fun MangaMoodDiscovery(initialKind: MangaKind, onChoose: (MangaTitle) ->
                 } else MangaDiscoverCardStack(
                     RandomAnimeState(pick = title?.discoveryCard(), upNext = next?.discoveryCard(), rolling = busy),
                     loader, skip, { id -> deck.firstOrNull { it.id == id.toString() }?.let(onChoose) },
-                    Modifier.fillMaxSize()
+                    Modifier.fillMaxSize(), posterOnly = landscape
                 )
             }
         }
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Discover manga", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = Color.White)
-                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close discover", tint = Color.White) }
-            }
-            if (landscape) Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                BoxWithConstraints(Modifier.weight(.46f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    val width = minOf(maxWidth, maxHeight / 1.5f, 380.dp)
-                    card(Modifier.width(width).aspectRatio(2f / 3f))
-                }
-                Column(Modifier.weight(.54f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    filters()
-                    buttons()
-                }
-            } else {
-                filters()
+        if (landscape) {
+            LandscapeDiscoverLayout(
+                header = { DiscoverWideHeader("Discover manga", onClose) },
+                poster = card,
+                information = { filters(true); title?.let { LandscapeDiscoverInfo(it.discoveryCard()) } },
+                actions = {
+                    DiscoverWideActions("Read", if (failed || title == null) "Retry" else "Skip", !busy, title != null && !busy,
+                        onSkip = skip, onOpen = { title?.let(onChoose) })
+                },
+            )
+        } else {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                com.anilili.ui.random.DiscoverPortraitHeader("Discover manga", onClose)
+                filters(false)
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    val width = minOf(maxWidth - 20.dp, maxHeight / 1.5f, 380.dp).coerceAtLeast(1.dp)
-                    card(Modifier.width(width).aspectRatio(2f / 3f))
+                    val height = com.anilili.ui.random.discoverPortraitCardHeight(maxWidth, maxHeight, device.isTablet)
+                    card(Modifier.size(height / 1.5f, height))
                 }
-                buttons()
+                SwipeHint(isTv = false, readAction = true)
             }
         }
     }
@@ -281,21 +288,33 @@ private fun MangaPublicationCalendar(onChoose: (MangaTitle) -> Unit, onClose: ()
         topBar = { PageTitleBar("Publication calendar", leading = { IconButton(onClick = onClose) { Icon(Icons.Default.ArrowBack, "Back") } },
             trailing = { IconButton(onClick = { refresh++ }, enabled = !busy) { Icon(Icons.Default.Refresh, "Refresh calendar") } }) }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxSize(), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Text("First publication dates from AniList · not chapter release dates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                item {
-                    MonthCalendar(month, monthGridDays(month, firstDay), selected, today,
-                        byDay.mapValues { ScheduleDayCount(it.value.size, atLeast = truncated) }, busy, firstDay,
-                        onStepMonth = { delta -> month = month.plusMonths(delta); selected = month.atDay(1) },
-                        onSelect = { date -> selected = date; if (YearMonth.from(date) != month) month = YearMonth.from(date) })
-                }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val split = device.isTablet && maxWidth >= 900.dp && maxWidth > maxHeight
+            val calendar: @Composable () -> Unit = {
+                Text("First publication dates from AniList · not chapter release dates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MonthCalendar(month, monthGridDays(month, firstDay), selected, today,
+                    byDay.mapValues { ScheduleDayCount(it.value.size, atLeast = truncated) }, busy, firstDay,
+                    onStepMonth = { delta -> month = month.plusMonths(delta); selected = month.atDay(1) },
+                    onSelect = { date -> selected = date; if (YearMonth.from(date) != month) month = YearMonth.from(date) })
+            }
+            val dayEntries: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
                 if (failed) item { TextButton(onClick = { refresh++ }) { Text("Could not load calendar · Retry") } }
                 if (truncated) item { Text("Showing up to 150 listings for this month.", style = MaterialTheme.typography.labelSmall) }
                 item { Text(selected.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault())), style = MaterialTheme.typography.titleMedium) }
                 if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (!busy && !failed && entries.isEmpty()) item { Text("No dated publications found.") }
                 items(entries, key = { it.id }) { title -> MangaToolTitle(title, onChoose) }
+            }
+            if (split) {
+                Row(Modifier.widthIn(max = 1280.dp).fillMaxSize().padding(horizontal = device.pagePadding), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(.46f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { calendar() }
+                    LazyColumn(Modifier.weight(.54f).fillMaxHeight(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = dayEntries)
+                }
+            } else {
+                LazyColumn(Modifier.widthIn(max = 820.dp).fillMaxSize(), contentPadding = PaddingValues(start = device.pagePadding, end = device.pagePadding, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { calendar() } }
+                    dayEntries()
+                }
             }
         }
     }

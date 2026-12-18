@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -188,7 +189,10 @@ fun RandomAnimeDialog(
     onDismiss: () -> Unit,
 ) {
     val pick = state.pick
-    val isTv = LocalAppDeviceProfile.current.isTv
+    val device = LocalAppDeviceProfile.current
+    val isTv = device.isTv
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val wide = !isTv && configuration.screenWidthDp > configuration.screenHeightDp
     // One swipe per card, so the card dealt next starts at rest however far the last was thrown.
     val swipe = remember(pick?.id) { SwipeState() }
     PickTheme(pick?.coverImage?.color) {
@@ -212,12 +216,12 @@ fun RandomAnimeDialog(
                     }
                     .then(
                         if (backdrop != null) {
-                            Modifier.popupGlass(backdrop).background(Color.Black.copy(alpha = 0.38f))
+                            Modifier.popupGlass(backdrop).background(Color.Black.copy(alpha = if (wide) 0.65f else 0.38f))
                         } else {
                             // A television has no glass to hide the page behind, and the page there is
                             // busy — a hero, a header, rails — so it is dimmed nearly away rather than
                             // left to compete with the card and collide with the header.
-                            Modifier.background(Color.Black.copy(alpha = if (isTv) 0.86f else 0.35f))
+                            Modifier.background(Color.Black.copy(alpha = if (isTv) 0.86f else if (wide) 0.88f else 0.35f))
                         },
                     )
                     // A tap on the dim, not on the card, puts the stack away.
@@ -227,13 +231,13 @@ fun RandomAnimeDialog(
                     .then(if (isTv) Modifier.padding(horizontal = 48.dp, vertical = 27.dp) else Modifier),
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                if (!isTv && maxWidth > maxHeight && (maxHeight < 520.dp || LocalAppDeviceProfile.current.isTablet)) {
+                if (!isTv && maxWidth > maxHeight) {
                     LandscapeDiscover(state, swipe, onSkip, onOpen, onSource, onDismiss)
                 } else Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    DialogHeader(onDismiss)
+                    DiscoverPortraitHeader("Discover", onDismiss)
                     if (isTv) {
                         val sources = state.sources.filter { it.moodGenre == null }
                         if (sources.size > 1) SourceChips(sources, state.source.key, onSource, true)
@@ -258,7 +262,7 @@ fun RandomAnimeDialog(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val height = min(min(maxWidth - 40.dp, MaxCardWidth) * CardAspect, maxHeight - 16.dp)
+                        val height = discoverPortraitCardHeight(maxWidth, maxHeight, device.isTablet)
                         CardStack(
                             state = state,
                             swipe = swipe,
@@ -288,67 +292,99 @@ private fun LandscapeDiscover(
 ) {
     val scope = rememberCoroutineScope()
     val pick = state.pick
-    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BoxWithConstraints(Modifier.weight(.40f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            val cardHeight = min(maxHeight - 12.dp, min(maxWidth - 12.dp, MaxCardWidth) * CardAspect)
-                .coerceAtLeast(1.dp)
-            CardStack(state, swipe, onSkip, onOpen,
-                modifier = Modifier.size(width = cardHeight / CardAspect, height = cardHeight),
-                posterOnly = true)
-        }
-        Column(Modifier.weight(.60f).fillMaxHeight()) {
-            DialogHeader(onDismiss)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(bottom = 4.dp)) {
-                SourceChips(state.sources.filter { it.moodGenre == null }, state.source.key, onSource, false)
-                val moods = state.sources.filter { it.moodGenre != null }
-                if (moods.isNotEmpty()) {
-                    Text("Discover by mood", modifier = Modifier.padding(start = 20.dp, top = 2.dp),
-                        color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.labelMedium)
-                    SourceChips(moods, state.source.key, onSource, false)
-                }
-                if (pick != null) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                        Text(pick.title.preferred, color = Color.White,
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        PickFacts(pick, Modifier.padding(top = 4.dp))
-                        if (pick.genres.isNotEmpty()) GenreChips(pick.genres.take(3), Modifier.padding(top = 6.dp))
-                        plainSynopsis(pick.description)?.let {
-                            Text(it, color = Color.White.copy(alpha = .82f),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
-                }
+    LandscapeDiscoverLayout(
+        header = { DiscoverWideHeader("Discover", onDismiss) },
+        poster = { modifier -> CardStack(state, swipe, onSkip, onOpen, modifier = modifier, posterOnly = true) },
+        information = {
+            SourceChips(state.sources.filter { it.moodGenre == null }, state.source.key, onSource, false, wide = true)
+            val moods = state.sources.filter { it.moodGenre != null }
+            if (moods.isNotEmpty()) {
+                Text("Discover by mood", color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelMedium)
+                SourceChips(moods, state.source.key, onSource, false, wide = true)
             }
-            // Fixed action row is always reachable, even when the list of moods or synopsis scrolls.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { if (pick == null) onSkip() else scope.launch { swipe.leanAndThrow(-1, onSkip) } },
-                    enabled = pick != null || state.failure != null,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White,
-                        containerColor = Color.White.copy(alpha = .12f)),
-                ) { Text("Skip") }
-                OutlinedButton(
-                    onClick = { pick?.let { media -> scope.launch { swipe.leanAndThrow(1) { onOpen(media.id) } } } },
-                    enabled = pick != null,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black,
-                        containerColor = Color.White.copy(alpha = .90f)),
-                ) { Text("Watch") }
+            pick?.let { LandscapeDiscoverInfo(it) }
+        },
+        actions = {
+            DiscoverWideActions(
+                action = "Watch",
+                skipLabel = if (state.failure != null) "Retry" else "Skip",
+                canSkip = pick != null || state.failure != null,
+                canOpen = pick != null,
+                onSkip = { if (pick == null) onSkip() else scope.launch { swipe.leanAndThrow(-1, onSkip) } },
+                onOpen = { pick?.let { media -> scope.launch { swipe.leanAndThrow(1) { onOpen(media.id) } } } },
+            )
+        },
+    )
+}
+
+/** A shared portrait card size, keeping the phone/TV proportions and using more of a tablet. */
+internal fun discoverPortraitCardHeight(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, tablet: Boolean): androidx.compose.ui.unit.Dp {
+    val maxCard = if (tablet) min(width * .82f, 460.dp) else min(width - 40.dp, MaxCardWidth)
+    return min(maxCard * CardAspect, height - if (tablet) 24.dp else 16.dp).coerceAtLeast(1.dp)
+}
+
+/** Both media types use exactly the same wide layout, based on manga Discover. */
+@Composable
+internal fun LandscapeDiscoverLayout(
+    header: @Composable () -> Unit,
+    poster: @Composable (Modifier) -> Unit,
+    information: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        header()
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.weight(.40f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                val width = min(min(maxWidth, maxHeight / CardAspect), 340.dp).coerceAtLeast(1.dp)
+                poster(Modifier.size(width, width * CardAspect))
+            }
+            Column(Modifier.weight(.60f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    information()
+                }
+                actions()
             }
         }
     }
 }
 
 @Composable
-internal fun MangaDiscoverCardStack(state: RandomAnimeState, imageLoader: coil.ImageLoader, onSkip: () -> Unit, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun DiscoverWideHeader(title: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = Color.White)
+        IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close discover", tint = Color.White) }
+    }
+}
+
+@Composable
+internal fun DiscoverWideActions(action: String, skipLabel: String, canSkip: Boolean, canOpen: Boolean, onSkip: () -> Unit, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(onClick = onSkip, enabled = canSkip, modifier = Modifier.weight(1f), shape = CircleShape,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text(skipLabel) }
+        Button(onClick = onOpen, enabled = canOpen, modifier = Modifier.weight(1f), shape = CircleShape) { Text(action) }
+    }
+    Text("Swipe left to skip · Swipe right to ${action.lowercase()}", color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.labelMedium)
+}
+
+@Composable
+internal fun LandscapeDiscoverInfo(pick: Media) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(pick.title.preferred, color = Color.White,
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        PickFacts(pick, Modifier.padding(top = 4.dp))
+        if (pick.genres.isNotEmpty()) GenreChips(pick.genres.take(3), Modifier.padding(top = 6.dp))
+        Text(plainSynopsis(pick.description) ?: "Synopsis unavailable.",
+            color = Color.White.copy(alpha = .82f),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+internal fun MangaDiscoverCardStack(state: RandomAnimeState, imageLoader: coil.ImageLoader, onSkip: () -> Unit, onOpen: (Int) -> Unit, modifier: Modifier = Modifier, posterOnly: Boolean = false) {
     val swipe = remember(state.pick?.id) { SwipeState() }
-    CardStack(state, swipe, onSkip, onOpen, modifier, readAction = true, imageLoader = imageLoader)
+    CardStack(state, swipe, onSkip, onOpen, modifier, posterOnly = posterOnly, readAction = true, imageLoader = imageLoader)
 }
 
 @Composable
@@ -707,9 +743,9 @@ private fun CardInfo(media: Media, modifier: Modifier = Modifier) {
             GenreChips(genres, Modifier.fillMaxWidth().padding(top = 10.dp))
         }
         val synopsis = remember(media.description) { plainSynopsis(media.description) }
-        if (synopsis != null) {
+        run {
             Text(
-                text = synopsis,
+                text = synopsis ?: "Synopsis unavailable.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.78f),
                 // Up to three, but only as many as the text fills: a short synopsis keeps its one
@@ -757,7 +793,7 @@ private fun Stamp(
  * has no swipe, so the television names the arrows instead.
  */
 @Composable
-private fun SwipeHint(isTv: Boolean) {
+internal fun SwipeHint(isTv: Boolean, readAction: Boolean = false) {
     Text(
         text = buildAnnotatedString {
             if (isTv) {
@@ -768,7 +804,7 @@ private fun SwipeHint(isTv: Boolean) {
                 append("Swipe ")
                 withStyle(SpanStyle(color = Midnight.Red, fontWeight = FontWeight.W800)) { append("left to skip") }
                 append("  ·  ")
-                withStyle(SpanStyle(color = Midnight.Green, fontWeight = FontWeight.W800)) { append("right to watch") }
+                withStyle(SpanStyle(color = Midnight.Green, fontWeight = FontWeight.W800)) { append(if (readAction) "right to read" else "right to watch") }
             }
         },
         style = MaterialTheme.typography.labelMedium,
@@ -810,7 +846,7 @@ private fun PickTheme(colour: String?, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun DialogHeader(onDismiss: () -> Unit) {
+internal fun DiscoverPortraitHeader(title: String, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -818,7 +854,7 @@ private fun DialogHeader(onDismiss: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Discover",
+            text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
@@ -853,14 +889,15 @@ private fun SourceChips(
     selectedKey: String,
     onSource: (String) -> Unit,
     isTv: Boolean,
+    wide: Boolean = false,
 ) {
     val accent = LocalMidnightAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = if (isTv) 8.dp else 20.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = if (wide) 0.dp else if (isTv) 8.dp else 20.dp, vertical = if (wide) 0.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         sources.forEach { source ->
@@ -882,15 +919,15 @@ private fun SourceChips(
                     FilterChipDefaults.filterChipColors(
                         containerColor = Color.Black.copy(alpha = 0.32f),
                         labelColor = Color.White.copy(alpha = 0.85f),
-                        selectedContainerColor = if (isTv) accent else Color.White.copy(alpha = 0.20f),
-                        selectedLabelColor = if (isTv) Color.Black else Color.White,
+                        selectedContainerColor = if (wide) MaterialTheme.colorScheme.primary else if (isTv) accent else Color.White.copy(alpha = 0.20f),
+                        selectedLabelColor = if (wide) MaterialTheme.colorScheme.onPrimary else if (isTv) Color.Black else Color.White,
                     ),
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = selected,
-                    borderColor = Color.White.copy(alpha = 0.22f),
-                    selectedBorderColor = if (isTv) Color.Transparent else Color.White.copy(alpha = 0.48f),
+                    borderColor = Color.White.copy(alpha = if (wide) .85f else .22f),
+                    selectedBorderColor = if (wide || isTv) Color.Transparent else Color.White.copy(alpha = 0.48f),
                 ),
                 modifier = Modifier.focusFill(focus, shape),
             )

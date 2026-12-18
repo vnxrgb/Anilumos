@@ -1,5 +1,7 @@
 package com.anilili.ui.downloads
 
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.anilili.ui.components.glassCard
 import com.anilili.ui.components.cinematicSecondaryButtonColors
 import com.anilili.ui.components.cinematicSecondaryButtonBorder
@@ -211,8 +213,8 @@ fun DownloadsScreen(
     // open series the moment it cannot be found, and a search term that happened not to match the
     // series already on screen would otherwise read as the page throwing you out of it.
     val openSeries = allSeries.firstOrNull { it.anilistId == openSeriesId }
-    var selectedCategory by remember(openSeriesId) { mutableStateOf<String?>(null) }
-    var selectedBlock by remember(openSeriesId, selectedCategory) { mutableStateOf(0) }
+    var selectedCategory by rememberSaveable(openSeriesId) { mutableStateOf<String?>(null) }
+    var selectedBlock by rememberSaveable(openSeriesId, selectedCategory) { mutableStateOf(0) }
     var episodePendingRemovalId by remember { mutableStateOf<String?>(null) }
     var seriesPendingRemoval by remember { mutableStateOf<OfflineSeries?>(null) }
     val episodePendingRemoval = episodes.firstOrNull { it.id == episodePendingRemovalId }
@@ -558,6 +560,26 @@ fun DownloadsScreen(
             return@Column
         }
 
+        Row(Modifier.fillMaxSize()) {
+        if (device.isTablet && device.widthDp / device.uiScale >= 900f) {
+            LazyColumn(Modifier.width(256.dp).fillMaxHeight().padding(start = 16.dp, end = 8.dp),
+                contentPadding = PaddingValues(bottom = LocalAppChromeBottomInset.current + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { Text("Downloaded titles", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp)) }
+                items(allSeries, key = { it.anilistId }) { entry ->
+                    Surface(onClick = { openSeriesId = entry.anilistId }, enabled = !selecting,
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                        color = if (entry.anilistId == openSeriesId) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = if (entry.anilistId == openSeriesId) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                            Text("${entry.episodes.size} episodes", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
         val categories = openSeries.episodes.map { it.metadata.category }.distinct()
         val categoryEpisodes = openSeries.episodes.filter {
             selectedCategory == null || it.metadata.category == selectedCategory
@@ -706,6 +728,8 @@ fun DownloadsScreen(
                     }
                 }
             }
+        }
+        }
         }
     }
 }

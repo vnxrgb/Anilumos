@@ -34,6 +34,8 @@ import com.anilili.playback.offlineEpisodes
 import com.anilili.ui.components.EpisodeDownloadAction
 import com.anilili.ui.dialogs.MidnightConfirmDialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
@@ -85,7 +87,7 @@ internal fun rememberSeasonDownloads(
     shown: List<EpisodeItem>,
     scopeLabel: String,
     /** The providers' episode listing for a season, fetched only when a download needs it. */
-    loadProviderCatalog: suspend (Int) -> EpisodesResult,
+    loadProviderCatalog: suspend (Int, com.anilili.data.model.Category, List<Double>, String) -> EpisodesResult,
     /**
      * Whether the dialog opens with every episode on show ticked. The phone's list has its own
      * arrow on every row, so its batch control is only ever asked for a run. On television the
@@ -147,14 +149,15 @@ internal fun rememberSeasonDownloads(
         val id = downloadIdFor(episode)
         awaitingCatalogIds = awaitingCatalogIds + id
         downloadScope.launch {
-            val catalog = runCatching { loadProviderCatalog(seasonId) }
+            val catalog = runCatching { withTimeoutOrNull(45_000L) { loadProviderCatalog(seasonId, downloadCategory, listOf(episode.number), preferredProvider) } }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     DiagnosticsLog.throwable("Detail download catalog failed id=$seasonId", error)
                 }
                 .getOrNull()
             if (catalog == null || catalog.isEmpty) {
                 awaitingCatalogIds = awaitingCatalogIds - id
-                Toast.makeText(context, "No source lists this episode yet.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Could not find a download source. Check your connection and try again.", Toast.LENGTH_LONG).show()
                 return@launch
             }
             BulkEpisodeDownloads.enqueueEpisode(
@@ -254,7 +257,7 @@ internal fun rememberSeasonDownloads(
         }
         // Stepping through the resolution tabs would otherwise resolve a server per tab.
         delay(QUALITY_CHECK_DEBOUNCE_MS)
-        val catalog = runCatching { loadProviderCatalog(seasonId) }.getOrNull()
+        val catalog = runCatching { withTimeoutOrNull(45_000L) { loadProviderCatalog(seasonId, batchCategory, listOf(sample.number), batchProvider) } }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             ?.takeUnless { it.isEmpty }
             ?: return@LaunchedEffect
         checkBatchQuality(
@@ -345,8 +348,9 @@ internal fun rememberSeasonDownloads(
                 batchDialogVisible = false
                 batchPreparing = true
                 downloadScope.launch {
-                    val catalog = runCatching { loadProviderCatalog(seasonId) }
+                    val catalog = runCatching { withTimeoutOrNull(45_000L) { loadProviderCatalog(seasonId, category, chosen.map { it.number }, provider) } }
                         .onFailure { error ->
+                            if (error is CancellationException) throw error
                             DiagnosticsLog.throwable("Detail batch catalog failed id=$seasonId", error)
                         }
                         .getOrNull()
@@ -354,7 +358,7 @@ internal fun rememberSeasonDownloads(
                     if (catalog == null || catalog.isEmpty) {
                         Toast.makeText(
                             context,
-                            "No source lists these episodes yet.",
+                            "Could not find download sources. Check your connection and try again.",
                             Toast.LENGTH_LONG,
                         ).show()
                         return@launch

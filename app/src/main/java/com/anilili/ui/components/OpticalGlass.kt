@@ -31,7 +31,9 @@ fun Modifier.opticalGlass(
     darkChrome: Boolean = false,
 ): Modifier {
     val source = LocalOpticalBackdrop.current
-    if (LocalAppDeviceProfile.current.isTv) {
+    val device = LocalAppDeviceProfile.current
+    val tabletNavigation = navigation && device.isTablet
+    if (device.isTv) {
         // Retain the rounded glass material, but avoid recording and refracting the entire TV viewport.
         val colors = MaterialTheme.colorScheme
         val base = if (darkChrome) Color(0xFF16161D) else colors.surfaceContainerHigh
@@ -55,10 +57,11 @@ fun Modifier.opticalGlass(
         backdrop = source,
         shape = { shape },
         effects = {
-            blur((if (navigation) 7.dp else 10.dp).toPx())
+            blur((if (tabletNavigation) 12.dp else if (navigation) 7.dp else 10.dp).toPx())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                lens(refractionHeight = 14.dp.toPx(), refractionAmount = 12.dp.toPx(),
-                    depthEffect = true, chromaticAberration = true)
+                lens(refractionHeight = (if (tabletNavigation) 8.dp else 14.dp).toPx(),
+                    refractionAmount = (if (tabletNavigation) 6.dp else 12.dp).toPx(),
+                    depthEffect = true, chromaticAberration = !tabletNavigation)
             }
         },
         highlight = { Highlight(width = 0.4.dp) },

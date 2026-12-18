@@ -55,12 +55,12 @@ class RandomAnimeViewModel(app: Application) : AndroidViewModel(app) {
     private var deck = anywhereDeck()
 
     private fun anywhereDeck() = RandomAnimeDeck(
-        fetchPage = { page -> repo.randomPool(page).items },
+        fetchPage = { page -> repo.withDiscoverSynopses(repo.randomPool(page).items) },
         pageCount = RANDOM_POOL_PAGES,
         // A title already started is not a discovery. Hiding it is the point of rolling.
         skip = { WatchedTitles.hides(it, WatchedFilter.STARTED) },
         // Every third card leans toward the viewer's taste; the rest stay random.
-        tasteSource = { Recommendations.diceCandidates() },
+        tasteSource = { repo.withDiscoverSynopses(Recommendations.diceCandidates()) },
     )
 
     /**
@@ -72,16 +72,16 @@ class RandomAnimeViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun moodDeck(genre: String): RandomAnimeDeck = RandomAnimeDeck(
         fetchPage = { page ->
-            repo.discover(DiscoverFilters(genres = setOf(genre), excludedGenres = MoodPolicy.excludedGenres(genre), hideWatched = WatchedFilter.STARTED), page).items
-                .filter { MoodPolicy.matches(it, genre) }
+            repo.withDiscoverSynopses(repo.discover(DiscoverFilters(genres = setOf(genre), excludedGenres = MoodPolicy.excludedGenres(genre), hideWatched = WatchedFilter.STARTED), page).items
+                .filter { MoodPolicy.matches(it, genre) })
         },
         pageCount = 8,
         strictSkip = true,
         sparsePages = true,
         skip = { WatchedTitles.hides(it, WatchedFilter.STARTED) },
         tasteSource = {
-            Recommendations.forYou(limit = 60)?.items.orEmpty()
-                .filter { MoodPolicy.matches(it, genre) }
+            repo.withDiscoverSynopses(Recommendations.forYou(limit = 60)?.items.orEmpty()
+                .filter { MoodPolicy.matches(it, genre) })
         },
         tasteEvery = 3,
     )
@@ -89,7 +89,7 @@ class RandomAnimeViewModel(app: Application) : AndroidViewModel(app) {
     private fun listDeck(ids: List<Int>): RandomAnimeDeck {
         val pages = ids.sorted().chunked(LIST_PAGE)
         return RandomAnimeDeck(
-            fetchPage = { page -> pages.getOrNull(page - 1)?.let { repo.mediaByIds(it) }.orEmpty() },
+            fetchPage = { page -> repo.withDiscoverSynopses(pages.getOrNull(page - 1)?.let { repo.mediaByIds(it) }.orEmpty()) },
             pageCount = pages.size,
         )
     }

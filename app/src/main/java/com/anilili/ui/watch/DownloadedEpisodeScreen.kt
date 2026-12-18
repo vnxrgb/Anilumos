@@ -10,7 +10,6 @@ import com.anilili.data.model.SkipTimes
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -48,8 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.anilili.data.AppGraph
 import com.anilili.data.library.HistoryEntry
 import com.anilili.data.library.LibraryStore
@@ -117,21 +114,8 @@ fun DownloadedEpisodeScreen(
         if (device.isTv) releaseImageMemoryForPlayback(context)
     }
 
-    // Auto rotate downloaded video to fullscreen landscape without needing to rotate device manually
-    DisposableEffect(Unit, device.isTv) {
-        if (activity != null && !device.isTv) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        }
-        onDispose {
-            val w = activity?.window
-            if (activity != null && w != null) {
-                if (!device.isTv) {
-                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
-                WindowInsetsControllerCompat(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-    }
+    // Offline and streaming playback share the same rotation ownership policy.
+    PlayerOrientationEffect(activity, fullscreen = true, isTv = device.isTv)
 
     // Either copy will do. The cached download is preferred when both exist, because that is the
     // one the player already knows how to seek through with its persisted stream keys; an exported

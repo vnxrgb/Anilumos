@@ -1,1 +1,1 @@
-v2.3.0 — Smart Downloads
+v2.5.1 — fullscreen playback hotfix (build 28)

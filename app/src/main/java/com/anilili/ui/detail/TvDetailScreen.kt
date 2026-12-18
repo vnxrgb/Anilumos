@@ -3,6 +3,8 @@
 package com.anilili.ui.detail
 
 import com.anilili.ui.adaptive.FocusFillRest
+import com.anilili.ui.adaptive.LocalAppDeviceProfile
+import com.anilili.ui.components.AnimeCard
 import android.view.inputmethod.EditorInfo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.horizontalScroll
@@ -268,7 +270,7 @@ internal fun TvDetailContent(
     onStudioClick: (StudioNode) -> Unit,
     onSelectSeason: (Int) -> Unit,
     /** The providers' episode listing for a season, fetched only when a download needs it. */
-    loadProviderCatalog: suspend (Int) -> EpisodesResult,
+    loadProviderCatalog: suspend (Int, com.anilili.data.model.Category, List<Double>, String) -> EpisodesResult,
     primaryActionFocusRequester: FocusRequester,
     onPrimaryFocusAcquired: () -> Unit,
     /** The episode the player's Back was left on, when that is how the viewer arrived. */
@@ -1767,6 +1769,7 @@ private fun TvRelatedCompactRail(
     onAnimeClick: (Int) -> Unit,
 ) {
     val listState = remember(resetKey) { LazyListState() }
+    val posterWidth = LocalAppDeviceProfile.current.posterWidth
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).focusGroup(),
@@ -1775,7 +1778,7 @@ private fun TvRelatedCompactRail(
     ) {
         itemsIndexed(related, key = { _, card -> card.media.id }) { index, card ->
             val media = card.media
-            Column(Modifier.width(TvRelatedCardWidth)) {
+            Column(Modifier.width(posterWidth)) {
                 if (labelShelves) {
                     // Every card keeps the line, blank past a shelf's first, so the rail stays level.
                     Text(
@@ -1787,109 +1790,11 @@ private fun TvRelatedCompactRail(
                         modifier = Modifier.padding(bottom = 6.dp),
                     )
                 }
-                TvRelatedCardBody(card, onClick = { onAnimeClick(media.id) })
+                AnimeCard(media = media, onClick = { onAnimeClick(media.id) }, modifier = Modifier.fillMaxWidth())
             }
         }
     }
 }
-
-/**
- * A Related card built like Continue watching's: the artwork is the whole card, darkened from the
- * left so the text on it stays legible, with the kind in a pill up top and the title along the foot.
- * The old card was a 16:9 picture over two captions, and a rail of them read as one title repeated.
- */
-@Composable
-private fun TvRelatedCardBody(card: TvRelatedCard, onClick: () -> Unit) {
-    val media = card.media
-    var focused by remember { mutableStateOf(false) }
-    val accent = MaterialTheme.colorScheme.primary
-    val scale by animateFloatAsState(if (focused) 1.045f else 1f, label = "tv-related-card-scale")
-    Box(
-        modifier = Modifier
-            .width(TvRelatedCardWidth)
-            .height(TvRelatedCardHeight)
-            // Lifted by hand rather than through focusHighlight, which clips inside itself and
-            // would shave off the halo; this is how the episode cards beside it do it.
-            .zIndex(if (focused) 1f else 0f)
-            .scale(scale)
-            .onFocusChanged { focused = it.isFocused }
-            .focusHalo(focused, TvCardCornerShape)
-            .clip(TvCardCornerShape)
-            .clickable(onClickLabel = "Open ${media.title.preferred}", onClick = onClick)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        AsyncImage(
-            model = media.bannerImage ?: media.coverImage.best,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-            // High, so a portrait cover standing in for a missing banner keeps its faces.
-            alignment = BiasAlignment(0f, -0.45f),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(.94f),
-                        .5f to Color.Black.copy(if (focused) .68f else .78f),
-                        1f to Color.Black.copy(if (focused) .1f else .35f),
-                    ),
-                ),
-        )
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(start = 18.dp, end = 28.dp, top = 14.dp, bottom = 16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                card.kind?.let { kind ->
-                    // The same tinted glass as the episode pill on Continue watching.
-                    val pillShape = RoundedCornerShape(6.dp)
-                    Box(
-                        Modifier
-                            .padding(end = 8.dp)
-                            .clip(pillShape)
-                            .background(if (focused) accent.copy(.24f) else Color.White.copy(.10f))
-                            .border(1.dp, if (focused) accent.copy(.5f) else Color.White.copy(.22f), pillShape)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            kind.uppercase(),
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Black,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (card.details.isNotEmpty()) {
-                    Text(
-                        card.details,
-                        color = Color.White.copy(.75f),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                media.title.preferred,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                lineHeight = 20.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** Continue watching's proportions, so the two kinds of wide card read as one family. */
-private val TvRelatedCardWidth = 300.dp
-private val TvRelatedCardHeight = 118.dp
 
 internal fun tvEpisodeScrollIndex(
     episodes: List<EpisodeItem>,

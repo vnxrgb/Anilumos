@@ -48,6 +48,7 @@ object AuthManager {
     }
 
     val isLoggedIn: Boolean get() = current() != null
+    internal fun syncSession(): String? = if (isLoggedIn) tokenStore.sessionId() else null
     val isConfigured: Boolean get() = CLIENT_ID.isNotBlank()
     fun viewerId(): Int? = current()?.let(::jwtSubject)
 
@@ -69,6 +70,7 @@ object AuthManager {
     fun setToken(token: String) {
         val normalized = token.trim()
         require(normalized.isNotEmpty()) { "AniList returned an empty token" }
+        tokenStore.rotateSession()
         tokenStore.save(normalized)
         _token.value = normalized
         pendingStore.clear()

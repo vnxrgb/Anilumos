@@ -68,6 +68,7 @@ object MalAuthManager {
     }
 
     val isLoggedIn: Boolean get() = _tokens.value != null
+    internal fun syncSession(): String? = if (isLoggedIn) tokenStore.sessionId() else null
     val isConfigured: Boolean get() = CLIENT_ID.isNotBlank() && REDIRECT_URI.isNotBlank()
 
     fun authorizeUrl(): String {
@@ -141,7 +142,9 @@ object MalAuthManager {
             .add("redirect_uri", REDIRECT_URI)
             .add("code_verifier", verifier)
             .build()
-        store(requestTokens(body))
+        val replacement = requestTokens(body)
+        tokenStore.rotateSession()
+        store(replacement)
         DiagnosticsLog.event("MAL login: token exchange succeeded")
     }
 
@@ -156,29 +159,43 @@ object MalAuthManager {
      */
     suspend fun freshAccessToken(): String? {
         val current = _tokens.value ?: return null
-        val now = System.currentTimeMillis()
-        if (now < current.expiresAtMs - EXPIRY_MARGIN_MS) return current.accessToken
+        if (System.currentTimeMillis() < current.expiresAtMs - EXPIRY_MARGIN_MS) return current.accessToken
         return refreshMutex.withLock {
             val latest = _tokens.value ?: return@withLock null
-            if (System.currentTimeMillis() < latest.expiresAtMs - EXPIRY_MARGIN_MS) {
-                return@withLock latest.accessToken
+            if (System.currentTimeMillis() < latest.expiresAtMs - EXPIRY_MARGIN_MS) latest.accessToken
+            else refreshLocked(latest)?.accessToken
+        }
+    }
+
+    /** A 401 can invalidate a token before its advertised expiry. Never replay on another account. */
+    internal suspend fun recoverRejectedAccessToken(rejected: String): String? = refreshMutex.withLock {
+        val latest = _tokens.value ?: return@withLock null
+        if (latest.accessToken != rejected) return@withLock null
+        DiagnosticsLog.event("MAL access token rejected; attempting one forced refresh")
+        refreshLocked(latest)?.accessToken?.takeIf { it != rejected }
+    }
+
+    private suspend fun refreshLocked(latest: MalTokens): MalTokens? = withContext(Dispatchers.IO) {
+        val body = FormBody.Builder()
+            .add("client_id", CLIENT_ID)
+            .add("grant_type", "refresh_token")
+            .add("refresh_token", latest.refreshToken)
+            .build()
+        try {
+            val replacement = requestTokens(body)
+            if (_tokens.value != latest) return@withContext null
+            store(replacement)
+            DiagnosticsLog.event("MAL token refresh succeeded")
+            replacement
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            DiagnosticsLog.throwable("MAL token refresh failed", error)
+            // A rejected refresh grant requires reconnecting; a network outage must not erase it.
+            if (_tokens.value == latest && error is MalTokenEndpointException && error.httpCode in setOf(400, 401)) {
+                logout()
             }
-            withContext(Dispatchers.IO) {
-                val body = FormBody.Builder()
-                    .add("client_id", CLIENT_ID)
-                    .add("grant_type", "refresh_token")
-                    .add("refresh_token", latest.refreshToken)
-                    .build()
-                runCatching { requestTokens(body) }
-                    .onSuccess { store(it) }
-                    .onFailure { error ->
-                        DiagnosticsLog.throwable("MAL token refresh failed", error)
-                        // Only drop the session when the old access token is truly dead;
-                        // a transient network failure keeps the session for a later retry.
-                        if (System.currentTimeMillis() >= latest.expiresAtMs) logout()
-                    }
-                _tokens.value?.accessToken
-            }
+            null
         }
     }
 
@@ -200,7 +217,7 @@ object MalAuthManager {
         val request = Request.Builder().url(TOKEN_ENDPOINT).post(body).build()
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) error("MAL token endpoint HTTP ${response.code}: ${text.take(200)}")
+            if (!response.isSuccessful) throw MalTokenEndpointException(response.code)
             val parsed = json.decodeFromString(MalTokenResponse.serializer(), text)
             return MalTokens(
                 accessToken = parsed.accessToken,
@@ -220,6 +237,8 @@ object MalAuthManager {
         .also(SecureRandom()::nextBytes)
         .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }
 }
+
+private class MalTokenEndpointException(val httpCode: Int) : IllegalStateException("MAL token endpoint HTTP $httpCode")
 
 @Serializable
 private data class MalTokenResponse(

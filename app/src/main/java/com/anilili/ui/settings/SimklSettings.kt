@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
  * television, or a phone without a browser, shows a code for simkl.com/pin instead.
  */
 @Composable
-internal fun SimklSettingRow() {
+internal fun SimklSettingRow(title: String) {
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
     val scope = rememberCoroutineScope()
@@ -114,7 +114,7 @@ internal fun SimklSettingRow() {
 
     Column {
         MidnightSettingRow(
-            title = "Simkl",
+            title = title,
             description = if (loggedIn) {
                 "What you watch is tracked on Simkl too"
             } else {

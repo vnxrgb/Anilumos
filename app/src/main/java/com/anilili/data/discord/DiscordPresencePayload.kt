@@ -1,6 +1,5 @@
 package com.anilili.data.discord
 
-import com.anilili.BuildConfig
 import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,6 +18,9 @@ data class DiscordWatching(
     val positionMs: Long,
     val durationMs: Long,
     val paused: Boolean,
+    val readingSession: String? = null,
+    val readingPage: Int? = null,
+    val readingPageCount: Int? = null,
 ) {
     /**
      * The identity of the *thing being watched*, with the clock deliberately left out. Two updates
@@ -31,7 +33,9 @@ data class DiscordWatching(
      * card published in between would otherwise keep the bare number for the whole episode.
      */
     val cardIdentity: String
-        get() = "$anilistId/$seriesTitle/$episodeNumber/$episodeTitle/$paused"
+        get() = "$anilistId/$seriesTitle/$episodeNumber/$episodeTitle/$paused/$readingSession/$readingPage/$readingPageCount"
+
+    val isReading: Boolean get() = readingSession != null
 }
 
 /**
@@ -59,10 +63,10 @@ private const val MAX_TEXT = 128
 private const val MAX_BUTTON_LABEL = 32
 private const val MAX_BUTTON_URL = 512
 
-/** The card's one button, which opens the project's Discord server (Settings > About's link). */
-internal const val WATCH_BUTTON_LABEL = "Get Anilife"
-internal val WATCH_BUTTON_URL: String?
-    get() = validatedDiscordInviteUrl(BuildConfig.DISCORD_INVITE_URL)
+/** Public official website, as linked by the project's README. */
+internal const val ANILUMOS_WEBSITE = "https://anilumos.onrender.com"
+internal const val GET_ANILUMOS_BUTTON = "Get AniLumos"
+internal const val ANILIST_BUTTON = "View on AniList"
 
 /** Accept only Discord's documented HTTPS invite forms; never turn a bad value into another link. */
 internal fun validatedDiscordInviteUrl(raw: String): String? {
@@ -93,6 +97,22 @@ internal fun validatedDiscordInviteUrl(raw: String): String? {
 internal const val PAUSED_ASSET_KEY = "paused"
 internal const val APP_ICON_ASSET_KEY = "icon"
 
+// Immutable public GIF revision. It remains available even if the preview branch is removed.
+internal const val ANILUMOS_RESONANCE_URL =
+    "https://raw.githubusercontent.com/vnxrgb/Anilumos/96cc236861702c5a6fe99bd10d0cc5755ceec818/docs/assets/anilumos-resonance.gif"
+
+/** Prefer the animation for active watching/reading; preserve the existing static paused badge. */
+internal suspend fun resolvePresenceBadge(
+    pausedVideo: Boolean,
+    animated: suspend () -> String?,
+    asset: suspend (String) -> String?,
+): String? = if (pausedVideo) {
+    asset(PAUSED_ASSET_KEY) ?: asset(APP_ICON_ASSET_KEY)
+} else {
+    animated()?.takeIf { it.startsWith("mp:") } ?: asset(APP_ICON_ASSET_KEY)
+}
+
+
 /**
  * Builds the op 3 payload.
  *
@@ -112,8 +132,8 @@ internal fun buildPresencePayload(
     nowMs: Long,
 ): JSONObject {
     val activity = JSONObject()
-        .put("name", appName.take(MAX_TEXT))
-        .put("type", DiscordActivityType.WATCHING)
+        .put("name", if (watching.isReading) appName.take(MAX_TEXT) else presenceActivityName(watching.seriesTitle, appName))
+        .put("type", if (watching.isReading) DiscordActivityType.PLAYING else DiscordActivityType.WATCHING)
         // A number rather than a string. Snowflakes are usually quoted in Discord's REST
         // payloads, but op 3 is the Social SDK's own path and the shape that is known to be
         // accepted there is the numeric one; an int64 survives it exactly.
@@ -121,23 +141,23 @@ internal fun buildPresencePayload(
         .put("platform", "android")
 
     presenceText(watching.seriesTitle)?.let { series ->
-        activity.put("details", series)
-        // The member list reads "Watching <series>" rather than "Watching Anilili", as the desktop
-        // app's card does. Only with a series line to point at; without one the name stays.
-        activity.put("status_display_type", DiscordStatusDisplayType.DETAILS)
+        activity.put("details", if (watching.isReading) ("Reading $series").take(MAX_TEXT) else series)
+        // Request the dynamic activity name in the status line as well as the card.
+        // Discord may substitute the registered application name on some surfaces.
+        activity.put("status_display_type", DiscordStatusDisplayType.NAME)
     }
-    presenceText(stateLine(watching))?.let { activity.put("state", it) }
+    presenceText(if (watching.isReading) readingStateLine(watching) else stateLine(watching))?.let { activity.put("state", it) }
 
     // A paused episode gets no timestamps at all. Discord has no way to hold a progress bar
     // still, so the choice is between a bar that keeps advancing while nothing plays and no bar
     // at all — and a card that lies about where a viewer is is worse than one that stays quiet.
-    if (!watching.paused) {
+    if (!watching.paused && !watching.isReading) {
         timestamps(watching, nowMs)?.let { activity.put("timestamps", it) }
     }
 
     val assets = JSONObject()
     largeImage?.takeIf { it.isNotBlank() }?.let { assets.put("large_image", it) }
-    // The badge carries the app's mark while playing and swaps to the pause glyph when stopped, so
+    // The badge carries the animated app mark while active and swaps to the pause glyph for paused video, so
     // the slot says who is playing this rather than sitting empty for all but one state. The cover
     // is the title's, and a card in a member list is otherwise only identifiable from its header.
     //
@@ -147,22 +167,37 @@ internal fun buildPresencePayload(
         assets.put("small_image", smallImage)
         // Only when paused. Naming the app here would repeat the "Watching Anilili" header for the
         // sake of filling a tooltip, which is exactly what the cover tooltip already avoids.
-        if (watching.paused) assets.put("small_text", "Paused")
+        if (watching.paused && !watching.isReading) assets.put("small_text", "Paused")
     }
     if (assets.length() > 0) activity.put("assets", assets)
 
-    // The button sends whoever sees the card to the project rather than to the series: there are no
-    // per-title pages to link, and a viewer who wants the series can find it once they have the app.
-    WATCH_BUTTON_URL?.let { inviteUrl ->
-        activity.put("buttons", JSONArray().put(WATCH_BUTTON_LABEL.take(MAX_BUTTON_LABEL)))
-        activity.put(
-            "metadata",
-            JSONObject().put("button_urls", JSONArray().put(inviteUrl.take(MAX_BUTTON_URL))),
-        )
+    // Discord supports two buttons. Only exact, positive catalogue IDs receive a media link;
+    // provider-only titles still get the official app website, never an invented catalogue URL.
+    val buttons = JSONArray()
+    val urls = JSONArray()
+    if (watching.anilistId > 0) {
+        val kind = if (watching.isReading) "manga" else "anime"
+        buttons.put(ANILIST_BUTTON.take(MAX_BUTTON_LABEL))
+        urls.put("https://anilist.co/$kind/${watching.anilistId}".take(MAX_BUTTON_URL))
     }
+    buttons.put(GET_ANILUMOS_BUTTON.take(MAX_BUTTON_LABEL))
+    urls.put(ANILUMOS_WEBSITE.take(MAX_BUTTON_URL))
+    activity.put("buttons", buttons)
+    activity.put("metadata", JSONObject().put("button_urls", urls))
 
     return sessionPresence(status, nowMs).put("activities", JSONArray().put(activity))
 }
+
+/** Pages are discrete positions, not a ticking video clock. */
+internal fun readingStateLine(reading: DiscordWatching): String =
+    listOfNotNull(
+        reading.episodeNumber?.takeIf { it.isNotBlank() }?.let { "Chapter $it" }
+            ?: reading.episodeTitle?.takeIf { it.isNotBlank() } ?: "Reading",
+        reading.readingPage?.takeIf { it > 0 }?.let { page ->
+            val total = reading.readingPageCount?.takeIf { it >= page }
+            if (total != null) "Page $page/$total" else "Page $page"
+        },
+    ).joinToString(" · ")
 
 /** The payload that takes the card down while leaving the connection up. */
 internal fun clearedPresencePayload(status: String = "online", nowMs: Long = 0L): JSONObject =
@@ -236,5 +271,16 @@ private fun timestamps(watching: DiscordWatching, nowMs: Long): JSONObject? {
  * Discord drops a `details` or `state` under two characters rather than showing it, so a
  * one-character value is the same as none and is reported as none here.
  */
+/** Leave room for the app suffix even when a catalogue title is very long. */
+internal fun presenceActivityName(seriesTitle: String, appName: String): String {
+    val name = appName.trim().take(MAX_TEXT)
+    val title = presenceText(seriesTitle) ?: return name
+    val suffix = " on $name"
+    val available = MAX_TEXT - suffix.length
+    if (available < 2) return name
+    val shortened = if (title.length > available) title.take(available - 1).trimEnd() + "…" else title
+    return shortened + suffix
+}
+
 private fun presenceText(value: String?): String? =
     value?.trim()?.takeIf { it.length >= 2 }?.take(MAX_TEXT)

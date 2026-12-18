@@ -80,7 +80,7 @@ internal fun EmbedTouchControls(
         bottomLeftIcons = {
             onLock?.let { lock -> PlayerLockButton(onLock = lock) }
         },
-    ) {
+        bottomRightIcons = {
         onEpisodes?.let { openEpisodes ->
             PlayerControlIconButton(
                 "Episode list",
@@ -117,5 +117,6 @@ internal fun EmbedTouchControls(
                 },
             )
         }
-    }
+        },
+    )
 }

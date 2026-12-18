@@ -51,23 +51,63 @@ class DiscordPresencePayloadTest {
     private fun JSONObject.activity(): JSONObject = getJSONArray("activities").getJSONObject(0)
 
     @Test
+    fun `active presence prefers the registered Resonance GIF`() = kotlinx.coroutines.runBlocking {
+        val resolved = resolvePresenceBadge(false, { "mp:external/example/resonance.gif" }, { error("Static asset should not be requested") })
+        assertEquals("mp:external/example/resonance.gif", resolved)
+        assertEquals(resolved, payload(watching(), smallImage = resolved).activity().getJSONObject("assets").getString("small_image"))
+        assertEquals(resolved, payload(watching().copy(readingSession = "reader"), smallImage = resolved).activity().getJSONObject("assets").getString("small_image"))
+    }
+
+    @Test
+    fun `failed GIF registration falls back to the static icon`() = kotlinx.coroutines.runBlocking {
+        for (unavailable in listOf(null, "invalid-reference")) {
+            assertEquals(ICON_ASSET_ID, resolvePresenceBadge(false, { unavailable }, { key ->
+                assertEquals(APP_ICON_ASSET_KEY, key)
+                ICON_ASSET_ID
+            }))
+        }
+        assertNull(resolvePresenceBadge(false, { null }, { null }))
+    }
+
+    @Test
+    fun `paused video preserves pause asset without fetching GIF`() = kotlinx.coroutines.runBlocking {
+        assertEquals(PAUSED_ASSET_ID, resolvePresenceBadge(true, { error("Paused video should not fetch GIF") }, { key ->
+            assertEquals(PAUSED_ASSET_KEY, key)
+            PAUSED_ASSET_ID
+        }))
+        assertEquals(ICON_ASSET_ID, resolvePresenceBadge(true, { null }, { key ->
+            if (key == PAUSED_ASSET_KEY) null else ICON_ASSET_ID
+        }))
+    }
+
+    @Test
     fun `the card names the series and the episode`() {
         val activity = payload(watching()).activity()
 
-        assertEquals("Anilili", activity.getString("name"))
+        assertEquals("Frieren: Beyond Journey's End on Anilili", activity.getString("name"))
         assertEquals(3, activity.getInt("type"))
         assertEquals("Frieren: Beyond Journey's End", activity.getString("details"))
         assertEquals("Ep: 7/28", activity.getString("state"))
     }
 
-    /** The member list reads "Watching <series>", as on desktop, not "Watching Anilili". */
+    /** Ask the member list to read the dynamic activity name, including the app suffix. */
     @Test
     fun `the member list shows the series`() {
-        assertEquals(2, payload(watching()).activity().getInt("status_display_type"))
+        assertEquals(DiscordStatusDisplayType.NAME, payload(watching()).activity().getInt("status_display_type"))
 
         // No series line to point at: the app's name is left in place.
         val untitled = payload(watching(seriesTitle = "K")).activity()
         assertFalse(untitled.has("status_display_type"))
+        assertEquals("Anilili", untitled.getString("name"))
+    }
+
+    @Test
+    fun `long activity names retain app branding within Discord text limit`() {
+        val name = presenceActivityName("A".repeat(200), "AniLumos")
+        assertTrue(name.length <= 128)
+        assertTrue(name.endsWith("… on AniLumos"))
+        assertEquals("AniLumos", presenceActivityName("   ", "AniLumos"))
+        assertEquals("Overgeared on AniLumos", presenceActivityName(" Overgeared ", "AniLumos"))
     }
 
     /**
@@ -200,26 +240,38 @@ class DiscordPresencePayloadTest {
     }
 
     @Test
-    fun `the button opens the configured Anilife Discord invite`() {
-        val activity = payload(watching()).activity()
-
-        if (WATCH_BUTTON_URL != null) {
-            assertEquals("Get Anilife", activity.getJSONArray("buttons").getString(0))
-            assertEquals(
-                WATCH_BUTTON_URL,
-                activity.getJSONObject("metadata").getJSONArray("button_urls").getString(0),
-            )
-        } else {
-            assertFalse(activity.has("buttons"))
-            assertFalse(activity.has("metadata"))
-        }
+    fun `anime buttons open the exact AniList title and official AniLumos website`() {
+        val activity = payload(watching(anilistId = 154587)).activity()
+        val buttons = activity.getJSONArray("buttons")
+        val urls = activity.getJSONObject("metadata").getJSONArray("button_urls")
+        assertEquals(2, buttons.length())
+        assertEquals(2, urls.length())
+        assertEquals("View on AniList", buttons.getString(0))
+        assertEquals("https://anilist.co/anime/154587", urls.getString(0))
+        assertEquals("Get AniLumos", buttons.getString(1))
+        assertEquals("https://anilumos.onrender.com", urls.getString(1))
     }
 
     @Test
-    fun `the watch button does not depend on an AniList id`() {
-        val activity = payload(watching(anilistId = 0)).activity()
+    fun `manga buttons point to the manga catalogue instead of anime`() {
+        val activity = payload(watching(anilistId = 85143).copy(readingSession = "reader")).activity()
+        val urls = activity.getJSONObject("metadata").getJSONArray("button_urls")
+        assertEquals(2, activity.getJSONArray("buttons").length())
+        assertEquals("https://anilist.co/manga/85143", urls.getString(0))
+        assertEquals(ANILUMOS_WEBSITE, urls.getString(1))
+    }
 
-        assertEquals(WATCH_BUTTON_URL != null, activity.has("buttons"))
+    @Test
+    fun `unmapped titles only show Get AniLumos`() {
+        for (id in listOf(0, -1)) {
+            val activity = payload(watching(anilistId = id)).activity()
+            val buttons = activity.getJSONArray("buttons")
+            val urls = activity.getJSONObject("metadata").getJSONArray("button_urls")
+            assertEquals(1, buttons.length())
+            assertEquals(1, urls.length())
+            assertEquals("Get AniLumos", buttons.getString(0))
+            assertEquals(ANILUMOS_WEBSITE, urls.getString(0))
+        }
     }
 
     @Test
@@ -310,6 +362,30 @@ class DiscordPresencePayloadTest {
      * Discord advances the bar by itself, so a card that differs only in position is the same
      * card, and republishing it would burn the gateway's five-per-twenty-seconds budget to no end.
      */
+    @Test
+    fun `manga activity shows title chapter and page without video timestamps`() {
+        val reading = watching(seriesTitle = "Lookism", episodeNumber = "25", positionMs = 5000).copy(
+            readingSession = "reader", readingPage = 4, readingPageCount = 20,
+        )
+        val activity = payload(reading, largeImage = "mp:external/abc/def.png").activity()
+        assertEquals(DiscordActivityType.PLAYING, activity.getInt("type"))
+        assertEquals("Anilili", activity.getString("name"))
+        assertEquals("Reading Lookism", activity.getString("details"))
+        assertEquals("Chapter 25 · Page 4/20", activity.getString("state"))
+        assertEquals("mp:external/abc/def.png", activity.getJSONObject("assets").getString("large_image"))
+        assertFalse(activity.has("timestamps"))
+        assertTrue(reading.cardIdentity != reading.copy(readingPage = 5).cardIdentity)
+        assertTrue(reading.cardIdentity != reading.copy(readingSession = "other").cardIdentity)
+    }
+
+    @Test
+    fun `unnumbered chapter and unknown page total remain readable`() {
+        val reading = watching(episodeNumber = null, episodeTitle = "Prologue").copy(
+            readingSession = "reader", readingPage = 3, readingPageCount = null,
+        )
+        assertEquals("Prologue · Page 3", readingStateLine(reading))
+    }
+
     @Test
     fun `the card identity ignores the clock`() {
         assertEquals(

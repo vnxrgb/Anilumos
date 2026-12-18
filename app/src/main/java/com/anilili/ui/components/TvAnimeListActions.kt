@@ -93,6 +93,8 @@ internal fun TvAnimeListActionsCard(
     cover: String?,
     metadata: String?,
     service: AccountService?,
+    destinationLabel: String = service?.label.orEmpty(),
+    canDelete: Boolean = false,
     currentStatus: String?,
     busyStatus: String?,
     deleting: Boolean,
@@ -207,7 +209,7 @@ internal fun TvAnimeListActionsCard(
                         }
                     } else {
                         Text(
-                            "MOVE ON ${service.label.uppercase()} TO",
+                            "MOVE ON ${destinationLabel.uppercase()} TO",
                             color = Color.White.copy(.55f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -313,8 +315,8 @@ internal fun TvAnimeListActionsCard(
                             }
                             // Only for a title the account holds; on anything else it could not
                             // do what it says.
-                            if (currentStatus != null) {
-                                val label = "Delete from ${service.label}"
+                            if (currentStatus != null || canDelete) {
+                                val label = "Delete from $destinationLabel"
                                 TvListIconButton(
                                     icon = Icons.Filled.DeleteOutline,
                                     label = label,

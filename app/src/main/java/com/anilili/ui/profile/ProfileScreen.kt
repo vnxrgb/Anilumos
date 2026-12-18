@@ -364,7 +364,8 @@ fun ProfileScreen(
     }
     val loggedIn = token != null || malLoggedIn
 
-    LaunchedEffect(loggedIn) {
+    val libraryViewPreference by com.anilili.data.settings.SettingsStore.libraryViewService.collectAsState()
+    LaunchedEffect(token, malLoggedIn, libraryViewPreference) {
         // Completed is there signed out too, holding what was marked watched on this device.
         if (!loggedIn) selectedViewNames = listOf(LibraryView.WATCHLIST, LibraryView.COMPLETED).joinToString(",") { it.name }
         vm.loadIfLoggedIn()
@@ -432,9 +433,10 @@ fun ProfileScreen(
         return
     }
 
-    val profile = (profileState as? UiState.Success)?.data
+    val profile = (profileState as? UiState.Success)?.data?.takeIf { it.service == AccountService.libraryView }
+    val alternateLibrary = profile != null && profile.service != AccountService.active
     val combinedWatchlist = remember(profile, watchlist, history) {
-        buildCombinedWatchlist(profile, watchlist, history)
+        buildCombinedWatchlist(profile, if (alternateLibrary) emptyList() else watchlist, history)
     }
     // Signed out, or before the account's lists land, the watchlist is the only list there is —
     // beside Completed, once something has been marked watched on this device.
@@ -455,7 +457,7 @@ fun ProfileScreen(
                     LibraryView.WATCHING -> aniListCards(profile?.watching.orEmpty())
                     LibraryView.REWATCHING -> aniListCards(profile?.rewatching.orEmpty())
                     LibraryView.PAUSED -> aniListCards(profile?.paused.orEmpty())
-                    LibraryView.COMPLETED -> completedCards(profile, localWatched)
+                    LibraryView.COMPLETED -> completedCards(profile, if (alternateLibrary) emptyList() else localWatched)
                     LibraryView.DROPPED -> aniListCards(profile?.dropped.orEmpty())
                 },
                 format = selectedFormat,
@@ -587,6 +589,8 @@ fun ProfileScreen(
             onOpenDetails = { profileSheetVisible = false; onOpenDetails(it) },
             onSync = { vm.loadIfLoggedIn() },
             onLogout = { profileSheetVisible = false; vm.logout() },
+            onConnect = { profileSheetVisible = false; loginService = it },
+            onDisconnect = { profileSheetVisible = false; vm.disconnect(it) },
             onClose = { profileSheetVisible = false; tvProfileFocusReturn = true },
         )
         return
@@ -600,6 +604,8 @@ fun ProfileScreen(
             onPair = { profileSheetVisible = false; showPairing = true },
             onSync = { vm.loadIfLoggedIn() },
             onLogout = { profileSheetVisible = false; vm.logout() },
+            onConnect = { profileSheetVisible = false; loginService = it },
+            onDisconnect = { profileSheetVisible = false; vm.disconnect(it) },
             onDismiss = { profileSheetVisible = false },
         )
     }
@@ -643,7 +649,7 @@ fun ProfileScreen(
                 TvCentredScrollSpec {
                     LazyColumn(
                         state = profileListState,
-                        modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize(),
+                        modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTablet) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize(),
                         contentPadding = PaddingValues(
                             top = if (device.isTv) padding.calculateTopPadding() else 8.dp,
                             bottom = padding.calculateBottomPadding()
@@ -769,6 +775,38 @@ fun ProfileScreen(
                             }
                         }
 
+                        if (device.isTablet && device.widthDp / device.uiScale >= 1000f) {
+                            item(key = "tablet-dashboard") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) {
+                                        val journalEntries by com.anilili.data.journal.JournalStore.entries.collectAsState()
+                                        val journalName by com.anilili.data.journal.JournalStore.journalName.collectAsState()
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = device.pagePadding, vertical = 6.dp)
+                                                .tourTarget(TourTarget.JOURNAL_LIBRARY).glassCard(RoundedCornerShape(22.dp)).clickable(onClick = openJournal).padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(com.anilili.data.journal.journalTitle(journalName), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text("${journalEntries.size} saved entries · Private, on-device", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text("Open ›", color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                    Box(Modifier.weight(1f)) {
+                                        val stats = wrappedStats(localActivity, LocalDate.now())
+                                        val artwork = history.firstOrNull { !it.fromRemote && !it.cover.isNullOrBlank() }?.cover
+                                        WrappedSummaryCard(
+                                            stats = stats,
+                                            artwork = artwork,
+                                            onOpen = { wrappedOpen = true },
+                                            modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
                             if (!device.isTv) item(key = "anilumos-journal") {
                                 val journalEntries by com.anilili.data.journal.JournalStore.entries.collectAsState()
                                 val journalName by com.anilili.data.journal.JournalStore.journalName.collectAsState()
@@ -795,6 +833,7 @@ fun ProfileScreen(
                                     modifier = Modifier.padding(horizontal = device.pagePadding, vertical = 6.dp),
                                 )
                             }
+                        }
                         if (listOf("Weekend Queue", "Comfort Rewatches", "Movie Night")
                                 .any { starter -> customLists.none { it.name.equals(starter, ignoreCase = true) } }) {
                             item(key = "anilumos-collection-starters") {
@@ -1480,12 +1519,14 @@ private fun ProfileSheet(
     onPair: () -> Unit,
     onSync: () -> Unit,
     onLogout: () -> Unit,
+    onConnect: (AccountService) -> Unit,
+    onDisconnect: (AccountService) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val success = state as? UiState.Success
     val viewer = success?.data?.viewer
     val service = success?.data?.service ?: AccountService.active
-    val serviceLabel = service?.label ?: "your account"
+    val serviceLabel = if (AccountService.linked.size > 1) "both accounts" else service?.label ?: "your account"
     var confirmingLogout by remember { mutableStateOf(false) }
     var dashboardTab by rememberSaveable { mutableStateOf(DashboardTab.OVERVIEW) }
     val drawerScroll = rememberScrollState()
@@ -1523,6 +1564,8 @@ private fun ProfileSheet(
             onSync = onSync,
             onDismiss = onDismiss,
         )
+        Spacer(Modifier.height(18.dp))
+        ConnectedListAccounts(onConnect, onDisconnect)
         Spacer(Modifier.height(18.dp))
         when (state) {
             is UiState.Success -> {
@@ -2298,6 +2341,8 @@ private fun SavedAnimeCard(
     val poster = rememberPosterElements()
     val scope = rememberCoroutineScope()
     val service = AccountService.active
+    val linkedServices = AccountService.linked
+    val destinationLabel = linkedServices.joinToString(" & ") { it.label }
     var actionsVisible by remember { mutableStateOf(false) }
     var confirmingDelete by remember(entry.id) { mutableStateOf(false) }
     var deleting by remember(entry.id) { mutableStateOf(false) }
@@ -2317,10 +2362,10 @@ private fun SavedAnimeCard(
     }
     if (confirmingDelete && service != null) {
         MidnightConfirmDialog(
-            kicker = "Remove from ${service.label}",
-            title = "Delete this from your list?",
-            body = "${entry.title} comes off your ${service.label} list completely — its status, " +
-                "episode count and score with it, and there is no undo on either service. It " +
+            kicker = "Remove from $destinationLabel",
+            title = if (linkedServices.size > 1) "Delete this from both lists?" else "Delete this from your list?",
+            body = "${entry.title} comes off $destinationLabel completely — its status, " +
+                "episode count and score with it, and there is no undo. It " +
                 "leaves this device's watchlist and Continue Watching too. Downloaded episodes stay.",
             confirmText = "Delete",
             confirmEnabled = !deleting,
@@ -2342,7 +2387,7 @@ private fun SavedAnimeCard(
                                 // be a toast.
                                 val failure = error.toFailure(
                                     AnililiError.ACCOUNT_LIST_ENTRY_DELETE_FAILED,
-                                    service.label,
+                                    (error as? com.anilili.data.MiruroRepository.LinkedListUpdateException)?.failedServices?.joinToString(" & ") ?: destinationLabel,
                                     attributes = mapOf(
                                         "from" to "my_library_card",
                                         "service" to service.name,
@@ -2819,3 +2864,40 @@ private fun String.toDisplayLabel(): String = when (this) {
     else -> lowercase().replace('_', ' ').replaceFirstChar { it.titlecase(Locale.getDefault()) }
 }
 
+
+/** A single glass settings surface shared by the phone/tablet sheet and TV profile. */
+@Composable
+internal fun ConnectedListAccounts(onConnect: (AccountService) -> Unit, onDisconnect: (AccountService) -> Unit) {
+    val ani by AuthManager.token.collectAsState()
+    val mal by MalAuthManager.loggedIn.collectAsState()
+    val libraryPreference by com.anilili.data.settings.SettingsStore.libraryViewService.collectAsState()
+    val libraryService = AccountService.selectLibraryView(AccountService.linked, libraryPreference)
+    var disconnect by remember { mutableStateOf<AccountService?>(null) }
+    disconnect?.let { service ->
+        MidnightConfirmDialog(
+            kicker = "Connected accounts",
+            title = "Disconnect ${service.label}?",
+            body = "This service will stop receiving updates. Your online list remains intact and any other connected service stays signed in.",
+            confirmText = "Disconnect",
+            onConfirm = { disconnect = null; onDisconnect(service) },
+            onDismiss = { disconnect = null },
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.anilili.ui.dialogs.MidnightSectionLabel("Connected accounts")
+        AccountService.entries.forEach { service ->
+            val connected = if (service == AccountService.ANILIST) ani != null else mal
+            val primary = connected && service == libraryService
+            com.anilili.ui.dialogs.MidnightSettingRow(
+                title = service.label,
+                description = if (primary) "Primary library · syncing" else if (connected) "Connected · syncing" else "Connect account",
+                connected = connected,
+                connectedText = if (connected) "Connected" else "Not connected",
+                onClick = { if (connected) disconnect = service else onConnect(service) },
+            )
+        }
+        if (ani != null && mal) {
+            com.anilili.ui.dialogs.MidnightInlineNotice("Playback and supported list changes sync to both services. Change your primary status-list view in Settings → Accounts.")
+        }
+    }
+}

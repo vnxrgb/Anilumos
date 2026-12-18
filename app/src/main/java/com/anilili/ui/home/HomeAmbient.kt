@@ -3,6 +3,7 @@ package com.anilili.ui.home
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +63,7 @@ internal fun HomeAmbient(artwork: String, listState: LazyListState, modifier: Mo
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { left = Color.Transparent; right = Color.Transparent }
     }
-    val a by animateColorAsState(left, tween(750), label = "homeAmbientLeft")
+    val a by animateColorAsState(left, tween(420, easing = FastOutSlowInEasing), label = "homeAmbientLeft")
     val b by animateColorAsState(right, tween(750), label = "homeAmbientRight")
     val light = MaterialTheme.colorScheme.background.luminance() > .5f
     val device = com.anilili.ui.adaptive.LocalAppDeviceProfile.current

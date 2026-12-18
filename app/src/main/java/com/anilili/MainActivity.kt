@@ -1,5 +1,14 @@
 package com.anilili
 
+import com.anilili.ui.components.TabletNavBarExpandedHeight
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import com.anilili.ui.components.LocalAppChromeStartInset
+import com.anilili.ui.components.TabletNavRailWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.anilili.ui.easteregg.HiddenSparks
 import com.anilili.ui.theme.appCanvas
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -240,6 +249,7 @@ import com.anilili.ui.components.FloatingNavItem
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.anilili.ui.components.FloatingNavigationBar
+import com.anilili.ui.components.FloatingTabletNavigationRail
 import com.anilili.ui.components.LaunchSplashFadeMillis
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.LocalAppChromeReveal
@@ -857,7 +867,7 @@ private fun MiruroRoot(
     // A screen exiting through an animation must not override the screen coming in.
     var artworkBarReport by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val browsingBars = !deviceProfile.isTv && !inPictureInPicture &&
-        (currentRoute == Routes.HOME || currentRoute == Routes.DETAIL)
+        (currentRoute == Routes.HOME || currentRoute == Routes.DETAIL || currentRoute == Routes.MANGA_DETAIL)
     SideEffect {
         // Default to white during the transition into an artwork route. The visible entry
         // then reports whether its artwork has actually scrolled clear.
@@ -868,7 +878,7 @@ private fun MiruroRoot(
     // The anime page keeps the phone's tab bar (and the tablet's rail): it is where most browsing
     // lands, and without the bar every jump to another tab from there cost a Back first. No tab is
     // lit on it, because it belongs to whichever tab the viewer came from.
-    val showPhoneNavigation = showBottomBar || currentRoute == Routes.DETAIL
+    val showPhoneNavigation = showBottomBar || currentRoute == Routes.DETAIL || currentRoute == Routes.MANGA_DETAIL
     val menuLanguage by SettingsStore.menuLanguage.collectAsState()
     val appLayoutMode by SettingsStore.appLayoutMode.collectAsState()
     val cinema = !deviceProfile.isTv && appLayoutMode == AppLayoutMode.CINEMA
@@ -918,7 +928,7 @@ private fun MiruroRoot(
     // more, so without this a hidden bar would be inherited by the next destination — which lands
     // you on a page with no title, no search and no way to ask for them but a scroll it may not
     // even have.
-    LaunchedEffect(backStack?.destination?.route) { chromeVisible = true; dockCollapsed = false }
+    LaunchedEffect(backStack?.destination?.route, deviceProfile.useNavigationRail) { chromeVisible = true; dockCollapsed = false }
     val revealChrome = remember { { chromeVisible = true; dockCollapsed = false } }
     val chromeScrollConnection = remember(deviceProfile.isTv, chromeHideThresholdPx, staticChrome) {
         object : NestedScrollConnection {
@@ -1058,6 +1068,7 @@ private fun MiruroRoot(
 
     val navBarInsetForChrome = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hasPhoneBottomBarForChrome = showPhoneNavigation && !deviceProfile.useNavigationRail
+    val bottomChromeHeight = if (deviceProfile.isTablet) TabletNavBarExpandedHeight + FloatingNavBarMargin else PhoneNavigationBarHeight
     // Resolved here, once, for the two screens that print a time of day: the television's top-bar
     // clock and Schedule's air times.
     val systemUses24Hour = rememberSystemUses24Hour()
@@ -1075,9 +1086,16 @@ private fun MiruroRoot(
     val journalProfileOverlay by com.anilili.ui.profiles.ProfilesUi.overlay.collectAsState()
     val chromeTakeover = remember { AppChromeTakeover() }
     val opticalBackdrop = rememberLayerBackdrop()
-    val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode)
+    val tabletDetail = deviceProfile.isTablet && currentRoute in setOf(Routes.DETAIL, Routes.MANGA_DETAIL)
+    val fullBleedTabletRail = deviceProfile.isTablet && deviceProfile.useNavigationRail && showPhoneNavigation && !chromeTakeover.active &&
+        currentRoute in setOf(Routes.HOME, Routes.DETAIL, Routes.MANGA_DETAIL)
+    val tabletStartInset = if (fullBleedTabletRail) TabletNavRailWidth +
+        WindowInsets.safeDrawing.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current) else 0.dp
+    val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode || (currentRoute == Routes.MANGA_DETAIL && !deviceProfile.isTv))
     CompositionLocalProvider(
         com.anilili.manga.LocalMangaProviderState provides mangaProviders,
+        com.anilili.manga.LocalOpenMangaDetails provides (if (deviceProfile.isTv) null else { id: Int -> nav.navigate(Routes.mangaDetail(id)) }),
+        com.anilili.manga.LocalOpenAnimeDetails provides { id -> nav.navigate(Routes.detail(id)) },
         com.anilili.manga.LocalContentMode provides if (mangaMode) com.anilili.manga.ContentMode.MANGA else com.anilili.manga.ContentMode.ANIME,
         com.anilili.manga.LocalContentModeSwitchEnabled provides (!deviceProfile.isTv && !inPictureInPicture),
         com.anilili.manga.LocalSelectContentMode provides { mode ->
@@ -1106,10 +1124,11 @@ private fun MiruroRoot(
         LocalSystemUses24Hour provides systemUses24Hour,
         LocalTimeOfDayFormatter provides timeOfDayFormatter(clockFormat, systemUses24Hour),
         LocalTvTopNavigationVisible provides !cinema,
-        LocalAppChromeVisible provides (chromeVisible || deviceProfile.isTv),
+        LocalAppChromeVisible provides (chromeVisible || deviceProfile.isTv || tabletDetail),
         LocalAppChromeReveal provides revealChrome,
+        LocalAppChromeStartInset provides tabletStartInset,
         LocalAppChromeBottomInset provides if (hasPhoneBottomBarForChrome) {
-            PhoneNavigationBarHeight + navBarInsetForChrome
+            bottomChromeHeight + navBarInsetForChrome
         } else if (!deviceProfile.isTv && deviceProfile.useNavigationRail && showPhoneNavigation) {
             navBarInsetForChrome
         } else {
@@ -1153,6 +1172,7 @@ private fun MiruroRoot(
             // A sign-in page drawn over the tab keeps the layout beneath it as it was and only
             // loses the capsule, its blur and the tab swipe — see [AppChromeTakeover].
             val showPhoneCapsule = hasPhoneBottomBar && !chromeTakeover.active
+            val showTabletCapsule = deviceProfile.isTablet && !deviceProfile.isTv && deviceProfile.useNavigationRail && showPhoneNavigation && !chromeTakeover.active
             // The capsule floats over the content rather than displacing it — lists reserve its
             // height once, via LocalAppChromeBottomInset, and keep it. Tab content also draws
             // behind the system navigation area for a fully edge-to-edge viewport; non-tab screens
@@ -1188,7 +1208,7 @@ private fun MiruroRoot(
                         TvHomeUpAction.TOP -> { tvHomeTopRequest.request(); true }
                     }
                 }) {
-                Box((if (showPhoneCapsule && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if (showPhoneCapsule && !deviceProfile.isTv && !inPictureInPicture && Build.VERSION.SDK_INT >= 31) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
+                Box((if ((showPhoneCapsule || showTabletCapsule) && navBackdrop != null) Modifier.fillMaxSize().hazeSource(navBackdrop) else Modifier.fillMaxSize()).then(if ((showPhoneCapsule || showTabletCapsule) && !deviceProfile.isTv && !inPictureInPicture && Build.VERSION.SDK_INT >= 31) Modifier.layerBackdrop(opticalBackdrop) else Modifier).appCanvas()) {
                     Row(
                         Modifier
                             .fillMaxSize()
@@ -1196,7 +1216,9 @@ private fun MiruroRoot(
                                 bottom = if (hasPhoneBottomBar || (!deviceProfile.isTv && deviceProfile.useNavigationRail && showPhoneNavigation)) 0.dp else innerPadding.calculateBottomPadding(),
                             ),
                     ) {
-                        if (!chromeTakeover.active && showPhoneNavigation &&
+                        if (showTabletCapsule) {
+                            if (!fullBleedTabletRail) Spacer(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)).width(TabletNavRailWidth))
+                        } else if (!chromeTakeover.active && showPhoneNavigation &&
                             (deviceProfile.useNavigationRail && !deviceProfile.isTv ||
                                 deviceProfile.isTv && cinema)) {
                             AppNavigationRail(
@@ -1254,6 +1276,15 @@ private fun MiruroRoot(
                         )
                     }
                 }
+                    if (showTabletCapsule) {
+                        FloatingTabletNavigationRail(
+                            items = railTabs.map { tab -> FloatingNavItem(tab.route, tab.navigationLabel(menuLanguage, cinema), tab.navigationIcon(cinema)) },
+                            selectedRoute = currentRoute,
+                            onSelect = { route -> chromeVisible = true; dockCollapsed = false; nav.navigateTab(route) },
+                            backdrop = navBackdrop,
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
+                    }
                     if (showTvTopNavigation) {
                         AppTvTopNavigation(
                             currentRoute = currentRoute,
@@ -1318,11 +1349,11 @@ private fun MiruroRoot(
                     collapsed = dockCollapsed && !com.anilili.ui.tour.WhatsNewTour.active,
                     compactRoutes = setOf(Routes.HOME, Routes.SEARCH),
                     backdrop = navBackdrop,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomCenter).then(if (deviceProfile.isTablet) Modifier.widthIn(max = 640.dp) else Modifier),
                 )
             }
             run {
-                com.anilili.ui.easteregg.HiddenSparkText(Modifier.align(Alignment.BottomCenter).zIndex(20f).padding(bottom = navBarInsetForChrome + (if (showPhoneCapsule) PhoneNavigationBarHeight + 12.dp else 20.dp)), enabled = !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !showRandomPick && !chromeTakeover.active)
+                com.anilili.ui.easteregg.HiddenSparkText(Modifier.align(Alignment.BottomCenter).zIndex(20f).padding(bottom = navBarInsetForChrome + (if (showPhoneCapsule) bottomChromeHeight + 12.dp else 20.dp)), enabled = !inPictureInPicture && !Routes.hostsPlayer(currentRoute) && !showRandomPick && !chromeTakeover.active)
             }
             if (!deviceProfile.isTv) com.anilili.ui.journal.JournalOverlay(
                 visible = !inPictureInPicture && currentRoute != null &&
@@ -1331,7 +1362,7 @@ private fun MiruroRoot(
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),
                 anime = journalContext,
                 openRequest = journalOpenRequest,
-                bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) PhoneNavigationBarHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
+                bottomSpace = journalContext.readerBottomSpace ?: if (showPhoneCapsule) bottomChromeHeight else if (deviceProfile.isTablet) 24.dp else 0.dp,
             )
             if (showRandomPick) {
                 val randomState by randomVm.state.collectAsState()
@@ -2011,14 +2042,44 @@ private fun AppNavHost(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val motionEnabled = com.anilili.ui.components.rememberLumosMotionEnabled()
+    val fullMotion = !LocalAppDeviceProfile.current.isTv && motionEnabled
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
         modifier = modifier,
-        enterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
-        exitTransition = { tabSwipe?.exit(DefaultNavExit) ?: DefaultNavExit },
-        popEnterTransition = { tabSwipe?.enter(DefaultNavEnter) ?: DefaultNavEnter },
-        popExitTransition = { tabSwipe?.exit(DefaultNavExit) ?: DefaultNavExit },
+        enterTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavEnter
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavEnter else DefaultNavEnter
+            if (!motionEnabled) androidx.compose.animation.EnterTransition.None else tabSwipe?.enter(fallback) ?: fallback
+        },
+        exitTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightNavExit
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.ForwardNavExit else DefaultNavExit
+            if (!motionEnabled) androidx.compose.animation.ExitTransition.None else tabSwipe?.exit(fallback) ?: fallback
+        },
+        popEnterTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackEnter
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavEnter else DefaultNavEnter
+            if (!motionEnabled) androidx.compose.animation.EnterTransition.None else tabSwipe?.enter(fallback) ?: fallback
+        },
+        popExitTransition = {
+            val playerRoute = initialState.destination.route == Routes.WATCH || targetState.destination.route == Routes.WATCH
+            val homeDetail = (initialState.destination.route == Routes.HOME && targetState.destination.route == Routes.DETAIL_DESTINATION) ||
+                (initialState.destination.route == Routes.DETAIL_DESTINATION && targetState.destination.route == Routes.HOME)
+            val fallback = if (fullMotion && homeDetail) com.anilili.ui.components.SpotlightBackExit
+                else if (fullMotion && !playerRoute) com.anilili.ui.components.BackNavExit else DefaultNavExit
+            if (!motionEnabled) androidx.compose.animation.ExitTransition.None else tabSwipe?.exit(fallback) ?: fallback
+        },
     ) {
             composable(Routes.HOME) { entry ->
                 LaunchedEffect(Unit) { DiagnosticsLog.event("Route HOME content entered") }
@@ -2154,6 +2215,20 @@ private fun AppNavHost(
                     DownloadedEpisodeScreen(
                         downloadId = downloadId,
                         onBack = { nav.popBackStack() },
+                    )
+                }
+            }
+
+            composable(
+                route = Routes.MANGA_DETAIL,
+                arguments = listOf(navArgument(Routes.Arg.ID) { type = NavType.IntType }),
+            ) { entry ->
+                val id = entry.arguments?.getInt(Routes.Arg.ID)?.takeIf { it > 0 } ?: return@composable
+                CompositionLocalProvider(com.anilili.manga.LocalContentMode provides com.anilili.manga.ContentMode.MANGA) {
+                    com.anilili.manga.MangaScreen(
+                        onBack = { nav.popBackStack() },
+                        initialMangaId = id,
+                        onHeroUnderBarsChanged = { over -> if (nav.currentBackStackEntry?.id == entry.id) onArtworkUnderBarsChanged(entry.id, over) },
                     )
                 }
             }
@@ -2312,6 +2387,8 @@ private fun AppNavHost(
 }
 
 private fun NavController.navigateTab(route: String) {
+    // Tapping Home while already at Home must not recreate its loading/brand composition.
+    if (currentDestination?.route == route) return
     // Already inside this tab, on a page stacked above it — an anime opened from My List: the tab
     // takes you back to its own page. Navigating instead restored the tab's saved stack, which is
     // the page already on screen, so the tap did nothing at all and My List could not be reached

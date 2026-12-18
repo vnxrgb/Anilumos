@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -60,6 +61,8 @@ internal fun seekTargetOnInsetTrackMs(xPx: Float, widthPx: Float, insetPx: Float
  * 48dp touch and accessibility target in place. The previous centered track
  * looked detached from the controls on short inline players.
  */
+internal fun seekPointerX(x: Float, width: Float, reversed: Boolean): Float = if (reversed) width - x else x
+
 internal fun seekTrackVisualNudge(touchHeight: Dp): Dp =
     if (touchHeight <= 28.dp) 10.dp else 7.dp
 
@@ -93,6 +96,7 @@ internal fun PlayerSeekBar(
     touchHeight: Dp = 28.dp,
     trackInk: Color = Color.White,
     accentOverride: Color? = null,
+    reversed: Boolean = false,
 ) {
     val enabled = durationMs > 0L
     // Held while a finger is down so the bar tracks the finger rather than the once-a-second
@@ -154,24 +158,24 @@ internal fun PlayerSeekBar(
                     }
                 }
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, reversed) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { offset ->
-                    commit(seekTargetOnInsetTrackMs(offset.x, size.width.toFloat(), seekInsetPx, currentDurationMs))
+                    commit(seekTargetOnInsetTrackMs(seekPointerX(offset.x, size.width.toFloat(), reversed), size.width.toFloat(), seekInsetPx, currentDurationMs))
                 }
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, reversed) {
                 if (!enabled) return@pointerInput
                 detectDragGestures(
                     onDragStart = { offset ->
-                        val next = if (currentDurationMs > 0L) seekTargetOnInsetTrackMs(offset.x, size.width.toFloat(), seekInsetPx, currentDurationMs).toFloat() / currentDurationMs else 0f
+                        val next = if (currentDurationMs > 0L) seekTargetOnInsetTrackMs(seekPointerX(offset.x, size.width.toFloat(), reversed), size.width.toFloat(), seekInsetPx, currentDurationMs).toFloat() / currentDurationMs else 0f
                         scrubFraction = next
                         currentOnScrubChange((next * currentDurationMs).toLong())
                         currentOnInteract()
                     },
                     onDrag = { change, _ ->
                         change.consume()
-                        val next = if (currentDurationMs > 0L) seekTargetOnInsetTrackMs(change.position.x, size.width.toFloat(), seekInsetPx, currentDurationMs).toFloat() / currentDurationMs else 0f
+                        val next = if (currentDurationMs > 0L) seekTargetOnInsetTrackMs(seekPointerX(change.position.x, size.width.toFloat(), reversed), size.width.toFloat(), seekInsetPx, currentDurationMs).toFloat() / currentDurationMs else 0f
                         scrubFraction = next
                         currentOnScrubChange((next * currentDurationMs).toLong())
                         currentOnInteract()
@@ -192,7 +196,8 @@ internal fun PlayerSeekBar(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
+                .heightIn(min = 48.dp)
+                .graphicsLayer { scaleX = if (reversed) -1f else 1f },
         ) {
             // Nudge the stroke and thumb down inside the SAME 48dp hit target;
             // the normal thumb (6dp) and active thumb (9dp) both stay in bounds.

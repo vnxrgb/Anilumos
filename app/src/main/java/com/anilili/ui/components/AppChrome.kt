@@ -37,6 +37,9 @@ val LocalAppChromeReveal = staticCompositionLocalOf<() -> Unit> { {} }
  */
 val LocalAppChromeBottomInset = compositionLocalOf { 0.dp }
 
+/** Content clearance for a floating landscape rail; artwork and ambient canvas remain full bleed. */
+val LocalAppChromeStartInset = compositionLocalOf { 0.dp }
+
 /**
  * Screens that take the whole window over from inside a tab, while one of them is up.
  *

@@ -275,6 +275,7 @@ private fun videoCacheValue(context: Context, size: VideoCacheSize, budget: Long
 
 /** Which choice picker is open, if any. One value beats a dozen independent booleans. */
 private enum class SettingsPicker {
+    PRIMARY_LIBRARY,
 
     WATCHED_THRESHOLD,
     DEFAULT_QUALITY,
@@ -341,6 +342,8 @@ fun SettingsScreen(
     val screenReaderActive = rememberScreenReaderActive()
     val token by AuthManager.token.collectAsState()
     val malLoggedIn by MalAuthManager.loggedIn.collectAsState()
+    val libraryPreference by SettingsStore.libraryViewService.collectAsState()
+    val libraryService = AccountService.selectLibraryView(AccountService.linked, libraryPreference)
     val openSubtitlesLoggedIn by OpenSubtitlesAuthManager.loggedIn.collectAsState()
     val discordLoggedIn by DiscordAuthManager.loggedIn.collectAsState()
     val discordAccount by DiscordAuthManager.account.collectAsState()
@@ -531,8 +534,9 @@ fun SettingsScreen(
     // renaming the App section. Null is the index: a grid of every category, which is what the page
     // opens as instead of forty rows you have to scroll to survey.
     val device0 = LocalAppDeviceProfile.current
+    val wideSettings = device0.isTablet && device0.widthDp / device0.uiScale >= 900f
     var openSectionId by rememberSaveable {
-        mutableStateOf<String?>(if (device0.isTv) "player" else null)
+        mutableStateOf<String?>(if (device0.isTv || wideSettings) "player" else null)
     }
     // The row a search asked for, marked inside the section that search just opened. Held here
     // rather than inside the field so it outlives the field: picking a result is what closes the
@@ -607,9 +611,12 @@ fun SettingsScreen(
     LaunchedEffect(openSectionId, openSection) {
         if (openSectionId != null && openSection == null) goToSection(null)
     }
-    BackHandler(enabled = openSectionId != null && !device.isTv) { goToSection(null) }
+    LaunchedEffect(wideSettings) {
+        if (wideSettings && openSectionId == null) goToSection("player")
+    }
+    BackHandler(enabled = openSectionId != null && !device.isTv && !wideSettings) { goToSection(null) }
 
-    LaunchedEffect(token, malLoggedIn) { vm.loadIfLoggedIn() }
+    LaunchedEffect(token, malLoggedIn, libraryPreference) { vm.loadIfLoggedIn() }
     // Re-measured when the size changes and again once the open cache has been trimmed to it,
     // because a smaller size deletes files and the usage beside it would otherwise be stale.
     LaunchedEffect(videoCacheSize, videoCacheApplied) {
@@ -1454,6 +1461,12 @@ fun SettingsScreen(
     CompiledSeparately {
     val closePicker = { openPicker = null }
     when (openPicker) {
+        SettingsPicker.PRIMARY_LIBRARY -> MidnightChoicePicker(
+            kicker = "Accounts & sync", title = "Primary library",
+            explanation = "Choose which connected account supplies the anime status lists. Both accounts still sync; local custom lists retain their current owner.",
+            options = AccountService.linked, selected = libraryService ?: AccountService.ANILIST, label = { it.label },
+            onSelect = { SettingsStore.setLibraryViewService(it.name) }, onDismiss = closePicker,
+        )
         SettingsPicker.WATCHED_THRESHOLD -> MidnightChoicePicker(
             kicker = "Player",
             title = "Watched at",
@@ -2112,9 +2125,9 @@ fun SettingsScreen(
             if (device.isTv) return@Scaffold
             ScrollAwareTopBar(visible = true) {
                 PageTitleBar(
-                    title = openSection?.title
+                    title = openSection?.title?.takeUnless { wideSettings }
                         ?: if (menuLanguage.usesSpanish()) "Ajustes" else "Settings",
-                    leading = if (openSection == null) {
+                    leading = if (openSection == null || wideSettings) {
                         null
                     } else {
                         {
@@ -2133,7 +2146,12 @@ fun SettingsScreen(
         },
     ) { padding ->
         TvSettingsTwoPane(
-            enabled = device.isTv,
+            enabled = device.isTv || wideSettings,
+            handheldTopInset = if (wideSettings) padding.calculateTopPadding() else 0.dp,
+            handheldSearch = if (wideSettings) {
+                { SettingsSearch(entries = searchEntries, spanish = menuLanguage.usesSpanish(),
+                    onOpenSection = { goToSection(it.sectionId, it.title) }, modifier = Modifier.padding(bottom = 8.dp)) }
+            } else null,
             tiles = sectionTiles,
             badgedSections = badgedSections,
             openSection = openSection,
@@ -2143,14 +2161,14 @@ fun SettingsScreen(
             // Pinned where every row of the section can change it without scrolling it away. Above
             // the rows it left room for two of them and covered the last; as a sticky header the
             // focused row went behind it.
-            openSectionPanel = if (openSectionId == "appearance") {
+            openSectionPanel = if (device.isTv && openSectionId == "appearance") {
                 { ThemePreview() }
             } else {
                 null
             },
         ) {
         SettingsList(
-            modifier = if (device.isTv) Modifier else Modifier.padding(top = padding.calculateTopPadding()),
+            modifier = if (device.isTv || wideSettings) Modifier else Modifier.padding(top = padding.calculateTopPadding()),
             spotlight = spotlight,
             // Scroll padding, not layout padding: rows travel under the bars instead of the list
             // being shunted about by them.
@@ -2767,8 +2785,9 @@ fun SettingsScreen(
                     MidnightSettingRow(
                         title = "AniList",
                         description = when {
-                            token != null -> "The active list service"
-                            malLoggedIn -> "Signing in switches list sync to AniList"
+                            token != null && malLoggedIn -> if (libraryService == AccountService.ANILIST) "Connected · primary list view" else "Connected · syncing"
+                            token != null -> "Connected list service"
+                            malLoggedIn -> "Connect AniList alongside MyAnimeList"
                             else -> "Your lists and episode progress, on every device"
                         },
                         connected = token != null,
@@ -2780,14 +2799,19 @@ fun SettingsScreen(
                     MidnightSettingRow(
                         title = "MyAnimeList",
                         description = when {
-                            malLoggedIn && token == null -> "The active list service"
-                            token != null -> "Signing in switches list sync to MyAnimeList"
+                            malLoggedIn && token != null -> if (libraryService == AccountService.MAL) "Connected · primary list view" else "Connected · syncing"
+                            malLoggedIn -> "Connected list service"
+                            token != null -> "Connect MyAnimeList alongside AniList"
                             else -> "Your lists and episode progress, on every device"
                         },
                         connected = malLoggedIn,
                         connectedText = if (malLoggedIn) "Connected" else "Sign in",
                         onClick = { loginService = AccountService.MAL },
                     )
+                }
+                if (token != null && malLoggedIn) item(key = "Primary library") {
+                    MidnightSettingRow(title = "Primary library", description = libraryService?.label ?: "AniList",
+                        onClick = { openPicker = SettingsPicker.PRIMARY_LIBRARY })
                 }
                 if (device.isTv) {
                     item(key = "Sign in with QR code") {
@@ -2809,7 +2833,7 @@ fun SettingsScreen(
                 item(key = "Sync episode progress") {
                     MidnightSettingSwitchRow(
                         title = "Sync episode progress",
-                        description = "Update watched episodes while playing",
+                        description = "Update watched episodes on connected lists while playing",
                         checked = autoSync,
                         onCheckedChange = SettingsStore::setAutoSyncAniList,
                     )
@@ -2823,7 +2847,7 @@ fun SettingsScreen(
                     )
                 }
                 // Beside the list service rather than one of them: see SimklSettingRow.
-                item(key = "Simkl") { SimklSettingRow() }
+                item(key = "Simkl") { SimklSettingRow(title = "Simkl") }
                 if (malLoggedIn) {
                     item(key = "MyAnimeList tags as lists") {
                         MidnightSettingRow(
@@ -4271,6 +4295,8 @@ private fun TvSettingsTwoPane(
     onSearch: () -> Unit,
     /** Drawn in the rail directly under the open section's row: the theme preview, for Appearance. */
     openSectionPanel: (@Composable () -> Unit)? = null,
+    handheldTopInset: androidx.compose.ui.unit.Dp = 0.dp,
+    handheldSearch: (@Composable () -> Unit)? = null,
     detail: @Composable () -> Unit,
 ) {
     if (!enabled) {
@@ -4287,12 +4313,13 @@ private fun TvSettingsTwoPane(
             // No room left for the top bar here: the Settings route is already wrapped in
             // TvTopNavigationInset, which reserves the bar's full height. Clearing it twice put a
             // band of nothing across the top of the page.
-            .padding(start = 34.dp, end = 34.dp, top = 8.dp, bottom = 22.dp),
+            .padding(start = if (device.isTv) 34.dp else 16.dp, end = if (device.isTv) 34.dp else 16.dp,
+                top = 8.dp + handheldTopInset, bottom = 22.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(
             modifier = Modifier
-                .width(TV_SETTINGS_RAIL_WIDTH.coerceAtMost((device.widthDp * 0.30f / device.uiScale.coerceAtLeast(1f)).dp))
+                .width(if (device.isTv) TV_SETTINGS_RAIL_WIDTH.coerceAtMost((device.widthDp * 0.30f / device.uiScale.coerceAtLeast(1f)).dp) else 240.dp)
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 // Left out of a section returns to that section's row. Left alone, Compose's search
@@ -4318,7 +4345,8 @@ private fun TvSettingsTwoPane(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
             )
-            TvSettingsRailRow(
+            if (handheldSearch != null) handheldSearch()
+            else TvSettingsRailRow(
                 title = if (spanish) "Buscar ajustes" else "Search settings",
                 icon = Icons.Outlined.Search,
                 selected = false,
@@ -4393,7 +4421,7 @@ private fun TvSettingsRailRow(
             .background(
                 // The cursor is the television's ring, which focusFill draws; the row keeps these.
                 when {
-                    selected -> FocusFillColor.copy(alpha = 0.16f)
+                    selected -> if (LocalAppDeviceProfile.current.isTv) FocusFillColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.primaryContainer
                     fill.focused -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
                     else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
                 },

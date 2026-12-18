@@ -451,7 +451,7 @@ internal fun PlayerControlsScaffold(
                     topRightIcons()
                     // Inline mode keeps utility buttons at the top edge, out of the
                     // subtitle and seekbar area. Fullscreen retains its bottom dock.
-                    if (!showBack && compactHeight) bottomRightIcons()
+                    // Utility controls now live in the lower compact dock.
                 }
             }
         }
@@ -560,7 +560,7 @@ internal fun PlayerControlsScaffold(
                 onScrubChange = { scrubbedMs -> scrubPositionMs = scrubbedMs },
                 markers = markers,
                 trackHeight = metrics.seekTrackHeight,
-                touchHeight = metrics.seekTouchHeight,
+                touchHeight = if (tablet && !compactHeight) maxOf(metrics.seekTouchHeight, 44.dp) else metrics.seekTouchHeight,
             )
             val shownMs = scrubPositionMs ?: positionMs
             if (compactHeight) {
@@ -575,14 +575,10 @@ internal fun PlayerControlsScaffold(
                         }
                         PlayerTimePill(formatPlayerTime(shownMs), fontSize = metrics.timeTextSize)
                     }
-                    if (showBack) {
-                        // Short landscape windows cannot safely scale action targets below 48dp.
-                        // Allow horizontal scrolling instead; all existing callbacks stay intact.
-                        PlayerActionRow(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            CompositionLocalProvider(LocalPlayerLayoutMetrics provides metrics) {
-                                bottomPrimaryIcons()
-                                bottomRightIcons()
-                            }
+                    PlayerActionRow(modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
+                        CompositionLocalProvider(LocalPlayerLayoutMetrics provides metrics) {
+                            if (showBack) bottomPrimaryIcons()
+                            bottomRightIcons()
                         }
                     }
                 }
@@ -619,7 +615,9 @@ internal fun PlayerControlsScaffold(
                     // On landscape phones/tablets both action groups fit side by side,
                     // with the lock remaining isolated at the other edge of the picture.
                     PlayerActionRow(
-                        modifier = if (showBack) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
+                        modifier = if (tablet) Modifier.weight(1f, fill = false).then(
+                            if (showBack) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                        else if (showBack) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
                         horizontalSpacing = if (showBack) 3.dp else if (metrics.showPillLabels) 6.dp else 0.dp,
                     ) {
                         CompositionLocalProvider(LocalPlayerLayoutMetrics provides metrics) {

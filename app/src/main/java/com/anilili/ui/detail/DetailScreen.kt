@@ -1,5 +1,7 @@
 package com.anilili.ui.detail
 
+import androidx.compose.foundation.layout.requiredWidth
+import com.anilili.ui.components.LocalAppChromeStartInset
 import com.anilili.data.AppGraph
 
 import com.anilili.ui.nav.AnililiLink
@@ -18,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,6 +43,9 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.filled.GridView
+import com.anilili.ui.components.AnimeCard
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -61,7 +67,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
@@ -127,8 +132,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.anilili.ui.dialogs.MidnightWideModal
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -145,6 +152,7 @@ import com.anilili.data.library.mediaListStatusLabel
 import com.anilili.data.model.EpisodeItem
 import com.anilili.data.model.EpisodesResult
 import com.anilili.data.model.FuzzyDate
+import com.anilili.ui.components.RatingBadge
 import com.anilili.data.model.Media
 import com.anilili.data.model.StudioNode
 import com.anilili.data.model.Trailer
@@ -189,7 +197,13 @@ import com.anilili.ui.components.EpisodeClassificationBadge
 import com.anilili.ui.components.EpisodeNumberChip
 import com.anilili.ui.components.EpisodeWatchedToggle
 import com.anilili.ui.components.ErrorBox
-import com.anilili.ui.components.LoadingBox
+import com.anilili.ui.components.LumosLoadingHandoff
+import com.anilili.ui.components.HeroArtworkHandoff
+import com.anilili.ui.components.balancedReveal
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import com.anilili.ui.components.NextEpisodeCountdown
 import com.anilili.ui.components.PullRefreshContainer
 import com.anilili.ui.components.ScrollAwareTopBar
@@ -419,8 +433,10 @@ private fun DetailScreenBody(
             end = scaffoldPadding.calculateEndPadding(LayoutDirection.Ltr),
             bottom = maxOf(scaffoldPadding.calculateBottomPadding(), chromeBottom),
         )
+        LumosLoadingHandoff(loading = state is UiState.Loading,
+            loaderModifier = Modifier.padding(padding)) {
         when (val s = state) {
-            is UiState.Loading -> LoadingBox(Modifier.padding(padding))
+            is UiState.Loading -> Unit
             is UiState.Error -> ErrorBox(
                 failure = s.failure,
                 onRetry = { vm.load(animeId, force = true) },
@@ -470,13 +486,14 @@ private fun DetailScreenBody(
                         openFranchiseInitially = openFranchiseInitially,
                         focusEpisode = focusEpisode,
                         onSelectSeason = vm::selectSeason,
-                        loadProviderCatalog = vm::providerCatalog,
+                        loadProviderCatalog = vm::downloadProviderCatalog,
                         backFocusRequester = backFocusRequester,
                         primaryActionFocusRequester = primaryActionFocusRequester,
                         onPrimaryFocusAcquired = { backFocusEnabled = true },
                     )
                 }
             }
+        }
         }
     }
 }
@@ -496,7 +513,7 @@ private fun DetailContent(
     onSeasonWatch: (Int) -> Unit,
     onSelectSeason: (Int) -> Unit,
     /** The providers' episode listing for a season, fetched only when a download needs it. */
-    loadProviderCatalog: suspend (Int) -> EpisodesResult,
+    loadProviderCatalog: suspend (Int, com.anilili.data.model.Category, List<Double>, String) -> EpisodesResult,
     backFocusRequester: FocusRequester,
     primaryActionFocusRequester: FocusRequester,
     onPrimaryFocusAcquired: () -> Unit,
@@ -684,7 +701,9 @@ private fun DetailContent(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val railInset = LocalAppChromeStartInset.current
+        val actualDetailWidth = (maxWidth - railInset).coerceAtLeast(1.dp).coerceAtMost(if (device.isTablet) 1240.dp else if (device.isTv) 1200.dp else maxWidth)
         if (!device.useLowCostTvEffects) {
             val coverTint = remember(info.id, info.coverImage.color) {
                 info.coverImage.color?.let { hex ->
@@ -700,13 +719,12 @@ private fun DetailContent(
         LazyColumn(
             state = detailListState,
             // Keep content above the floating navigation instead of covering the next card.
-            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet) Modifier.widthIn(max = 920.dp) else Modifier).fillMaxSize().padding(
-                bottom = if (device.isTv) 0.dp else LocalAppChromeBottomInset.current,
-            ),
+            modifier = Modifier.align(Alignment.TopCenter).then(if (device.isTv) Modifier.widthIn(max = 1200.dp) else if (device.isTablet && railInset == 0.dp) Modifier.widthIn(max = 1240.dp) else Modifier).fillMaxSize().padding(bottom = if (!device.isTv && !device.isTablet) LocalAppChromeBottomInset.current else 0.dp),
             // Scroll padding, not layout padding, so rows travel under the bar as it retreats. The
             // hero takes that height into itself instead, so the banner starts at the top edge
             // rather than below the bar; everything under it keeps the room it had.
             contentPadding = PaddingValues(
+                start = railInset,
                 bottom = contentPadding.calculateBottomPadding() + 45.dp,
             ),
         ) {
@@ -714,6 +732,8 @@ private fun DetailContent(
                 DetailHero(
                     info = info,
                     hdArtwork = hdArtwork,
+                    modifier = if (railInset > 0.dp) Modifier.requiredWidth(maxWidth).offset(x = -railInset / 2) else Modifier,
+                    startClearance = railInset,
                     // This hero always shows the page's own title and cover, so it takes the page's
                     // logo rather than the selected season's — which used to leave it with none at
                     // all as soon as another season chip was picked. See DetailData.pageLogo.
@@ -770,7 +790,25 @@ private fun DetailContent(
 
             when (selectedTab) {
                 DetailTab.HOME -> {
-                    item { QuickFacts(info) }
+                    if (device.isTablet && device.widthDp / device.uiScale >= 1000f) {
+                        item(key = "wide-overview") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(.44f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    QuickFacts(info)
+                                    if (franchiseEntries.size > 1) FranchiseProgressCard(franchiseEntries, completedFranchiseIds) { franchiseOpen = true }
+                                    info.nextAiringEpisode?.airingAt?.let { NextAiringCard(it, info.nextAiringEpisode.episode) }
+                                    if (info.genres.isNotEmpty()) GenreRow(info.genres)
+                                    MetadataCard(info)
+                                    if (!device.isTv) AnimeSourceMaterial(info)
+                                }
+                                Column(Modifier.weight(.56f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Description(info.description)
+                                    info.trailer?.takeIf { it.watchUrl != null }?.let { TrailerCard(it) }
+                                }
+                            }
+                        }
+                    } else {
+                    item { Box(Modifier.balancedReveal(info.id, once = true)) { QuickFacts(info) } }
                     if (franchiseEntries.size > 1) item(key = "franchise-overview") {
                         FranchiseProgressCard(franchiseEntries, completedFranchiseIds) { franchiseOpen = true }
                     }
@@ -778,11 +816,13 @@ private fun DetailContent(
                         item { NextAiringCard(airingAt, info.nextAiringEpisode.episode) }
                     }
                     if (info.genres.isNotEmpty()) item { GenreRow(info.genres) }
-                    item { Description(info.description) }
+                    item { Box(Modifier.balancedReveal(info.id, delayMillis = 80, once = true)) { Description(info.description) } }
                     info.trailer?.takeIf { it.watchUrl != null }?.let { trailer ->
                         item(key = "trailer") { TrailerCard(trailer) }
                     }
                     item { MetadataCard(info) }
+                    }
+                    if (!device.isTv && !(device.isTablet && device.widthDp / device.uiScale >= 1000f)) item(key = "source-material") { AnimeSourceMaterial(info) }
                 }
 
                 DetailTab.EPISODES -> {
@@ -910,6 +950,7 @@ private fun DetailContent(
                     if (watchOrder.isNotEmpty()) item(key = "franchise-guide") {
                         FranchiseProgressCard(watchOrder, completedFranchiseIds) { franchiseOpen = true }
                     }
+                    if (!device.isTv) item(key = "source-material-related") { AnimeSourceMaterial(info) }
                     val suggestions = data.suggestions
                     val shelves = WatchOrderGroup.entries.associateWith { group ->
                         watchOrder.filter { it.group == group }
@@ -950,6 +991,9 @@ private fun DetailContent(
                         return layoutToggle
                     }
                     val titlesOnly = relatedLayout == RelatedLayout.TITLES
+                    val spacing = if (device.isTv) 16.dp else 9.dp
+                    val pageWidth = (device.widthDp.dp / device.uiScale).coerceAtMost(if (device.isTablet) 1240.dp else if (device.isTv) 1200.dp else device.widthDp.dp)
+                    val columns = device.homePosterColumns((if (device.isTablet) actualDetailWidth else pageWidth) - device.pagePadding * 2f, spacing)
                     if (active != RelatedFilter.SUGGESTIONS) {
                         val shelf = active.group
                         val entries = if (shelf == null) watchOrder else shelves[shelf].orEmpty()
@@ -962,8 +1006,8 @@ private fun DetailContent(
                                     action = action,
                                 )
                             }
-                            items(entries, key = { entry -> "watch-order-${entry.media.id}" }) { entry ->
-                                if (titlesOnly) {
+                            if (titlesOnly) {
+                                items(entries, key = { entry -> "watch-order-${entry.media.id}" }) { entry ->
                                     RelatedTitleRow(
                                         title = entry.media.title.preferred,
                                         meta = entry.metaLine(),
@@ -971,13 +1015,15 @@ private fun DetailContent(
                                         isCurrent = entry.isCurrent,
                                         onOpen = { onAnimeClick(entry.media.id) },
                                     )
-                                } else {
-                                    WatchOrderRow(
-                                        entry = entry,
-                                        onOpen = { onAnimeClick(entry.media.id) },
-                                        onWatch = { onSeasonWatch(entry.media.id) },
-                                    )
                                 }
+                            } else {
+                                relatedPosterRows(
+                                    media = entries.map { it.media },
+                                    columns = columns,
+                                    prefix = "related",
+                                    currentId = info.id,
+                                    onAnimeClick = onAnimeClick,
+                                )
                             }
                         }
                     }
@@ -988,21 +1034,22 @@ private fun DetailContent(
                         item(key = "suggested-header") {
                             DetailSectionHeader("More like this", trailing = suggestions.size.toString(), action = action)
                         }
-                        items(suggestions, key = { media -> "suggested-${media.id}" }) { media ->
-                            if (titlesOnly) {
+                        if (titlesOnly) {
+                            items(suggestions, key = { media -> "suggested-${media.id}" }) { media ->
                                 RelatedTitleRow(
                                     title = media.title.preferred,
                                     meta = (listOfNotNull(media.format?.pretty()) + media.yearAndEpisodes())
                                         .joinToString(" · "),
                                     onOpen = { onAnimeClick(media.id) },
                                 )
-                            } else {
-                                RelatedRow(
-                                    media = media,
-                                    onOpen = { onAnimeClick(media.id) },
-                                    onWatch = { onSeasonWatch(media.id) },
-                                )
                             }
+                        } else {
+                            relatedPosterRows(
+                                media = suggestions,
+                                columns = columns,
+                                prefix = "suggested",
+                                onAnimeClick = onAnimeClick,
+                            )
                         }
                     }
                     if (watchOrder.isEmpty() && suggestions.isEmpty()) {
@@ -1046,17 +1093,17 @@ private fun DetailHero(
     topInset: Dp = 0.dp,
     tvBack: (() -> Unit)? = null,
     tvBackFocus: FocusRequester? = null,
+    modifier: Modifier = Modifier,
+    startClearance: Dp = 0.dp,
 ) {
     val device = LocalAppDeviceProfile.current
-    var hdFailed by remember(hdArtwork) { mutableStateOf(false) }
-    val banner = hdArtwork.takeUnless { hdFailed } ?: info.bannerImage ?: info.coverImage.best
+    val banner = info.bannerImage ?: info.coverImage.best
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
     val bannerHeight = if (device.isTv) ((screen.screenHeightDp / device.uiScale * .40f).dp).coerceIn(112.dp, 222.dp) else topInset + if (device.isExpanded) 258.dp else if (device.isTablet) 224.dp else 195.dp
-    Box(Modifier.fillMaxWidth().height(bannerHeight)) {
-        AsyncImage(
-            model = banner,
-            contentDescription = null,
-            onError = { if (hdArtwork != null) hdFailed = true },
+    Box(modifier.fillMaxWidth().height(bannerHeight)) {
+        HeroArtworkHandoff(
+            fallback = banner,
+            enhanced = hdArtwork,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(bannerHeight)
@@ -1078,7 +1125,6 @@ private fun DetailHero(
                             )
                         }
                 ),
-            contentScale = ContentScale.Crop,
         )
         Box(
             Modifier
@@ -1121,7 +1167,7 @@ private fun DetailHero(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = device.pagePadding, vertical = 8.dp),
+                .padding(start = device.pagePadding + startClearance, end = device.pagePadding, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -1152,7 +1198,7 @@ private fun DetailHero(
                         .padding(4.dp),
                 )
             }
-            Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
+            Column(Modifier.weight(1f).padding(bottom = 4.dp).balancedReveal(info.id, delayMillis = 60, once = true)) {
                 // A fixed height rather than wrapping the image, so the row does not jump when the
                 // bitmap lands; bottom-aligned so a short wordmark sits on the studio badge rather
                 // than floating mid-box.
@@ -1485,6 +1531,8 @@ private fun DetailTabs(
         ) {
             tabs.forEach { tab ->
                 val active = tab == selected
+                val wash by animateColorAsState(if (active) glassSelectionColor() else glassPanelColor().copy(alpha = 0.38f), tween(200, easing = FastOutSlowInEasing), label = "detailTabWash")
+                val rim by animateColorAsState(if (active) glassRimColor() else glassRimColor().copy(alpha = 0.45f), tween(200, easing = FastOutSlowInEasing), label = "detailTabRim")
                 val shape = RoundedCornerShape(50)
                 val focus = rememberFocusFill()
                 Box(
@@ -1494,13 +1542,11 @@ private fun DetailTabs(
                         .focusFill(focus, shape)
                         .clip(shape)
                         .background(
-                            focus.background(if (active) glassSelectionColor()
-                            else glassPanelColor().copy(alpha = 0.38f)),
+                            focus.background(wash),
                         )
                         .border(
                             1.dp,
-                            if (active) glassRimColor()
-                            else glassRimColor().copy(alpha = 0.45f),
+                            rim,
                             shape,
                         )
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelect(tab) }),
@@ -1616,6 +1662,7 @@ internal fun Description(description: String?, heading: String = "Overview") {
                 expanded = !expanded
             }
             .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+            .animateContentSize(tween(260, easing = FastOutSlowInEasing))
             .padding(horizontal = 14.dp, vertical = 13.dp),
     ) {
         Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -2197,34 +2244,9 @@ internal fun FranchiseWatchOrderDialog(
     val visible = orderedEntries.filter { groupName == null || it.group.name == groupName }
     val accent = MaterialTheme.colorScheme.primary
     val next = orderedEntries.firstOrNull { it.media.id !in completedIds && it.media.id !in optionalIds }
-    val guideContent: @Composable () -> Unit = {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere().then(if (device.isTv) Modifier else Modifier.systemBarsPadding())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text("Franchise Watch Order", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
-                IconButton(onClick = { showSources = true }) {
-                    Icon(Icons.Default.Info, contentDescription = "Sources and credits")
-                }
-            }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item(key = "franchise-hero") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp).clip(RoundedCornerShape(24.dp))) {
-                        AsyncImage(model = info.bannerImage ?: info.coverImage.best, contentDescription = null,
-                            modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
-                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f)))))
-                        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
-                            Text(info.title.preferred, color = Color.White, style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${activeOrder?.name ?: "Release order"} • ${orderedEntries.size} entries", color = Color.White.copy(alpha = .85f),
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                item(key = "franchise-progress") {
+    val progressPanel: @Composable (Dp) -> Unit = { inset ->
                     val done = orderedEntries.count { it.media.id in completedIds }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 6.dp)
                         .tourTarget(TourTarget.FRANCHISE_GUIDE).glassCard(RoundedCornerShape(20.dp)).padding(12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Franchise progress", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -2244,11 +2266,13 @@ internal fun FranchiseWatchOrderDialog(
                             }
                         }
                     }
-                }
-                item(key = "franchise-controls") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
+    }
+    val orderPanel: @Composable (Boolean) -> Unit = { compact ->
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Viewing order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp)
+                        if (compact && !loadingOrders && curated.isEmpty()) {
+                            Text("Release order", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                        } else Row(Modifier.fillMaxWidth().padding(top = 8.dp)
                             .glassCard(RoundedCornerShape(22.dp))
                             .clickable(onClickLabel = "Choose viewing order") { showOrders = true }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -2258,7 +2282,7 @@ internal fun FranchiseWatchOrderDialog(
                             Icon(Icons.Default.ExpandMore, contentDescription = null)
                         }
                         if (loadingOrders) Text("Checking viewing orders…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
-                        else if (curated.isEmpty()) Text("No additional curated orders available.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
+                        else if (curated.isEmpty() && !compact) Text("No additional curated orders available.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Source: " + when (activeOrder?.source) {
                                 CuratedWatchOrders.COMMUNITY -> "Community watch order"
@@ -2268,6 +2292,11 @@ internal fun FranchiseWatchOrderDialog(
                             TextButton(onClick = { showSources = true }) { Text("Credits") }
                         }
                         if (activeOrder != null && orderedEntries.size < activeOrder.steps.size) Text("Some entries could not be displayed.", style = MaterialTheme.typography.bodySmall)
+
+        }
+    }
+    val modePanel: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(true to "Timeline", false to "Watch order").forEach { (value, label) ->
                                 val selected = timeline == value
@@ -2293,10 +2322,11 @@ internal fun FranchiseWatchOrderDialog(
                                     style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                    }
-                }
+        }
+    }
+    val watchRows: LazyListScope.(Dp) -> Unit = { inset ->
                 itemsIndexed(visible, key = { _, entry -> entry.media.id }) { index, entry ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = pad).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(IntrinsicSize.Min).animateItem(fadeInSpec = tween(180), placementSpec = tween(260, easing = FastOutSlowInEasing), fadeOutSpec = tween(140)), verticalAlignment = Alignment.CenterVertically) {
                         if (timeline) {
                             Box(Modifier.width(20.dp).fillMaxHeight().drawBehind {
                                 val x = size.width / 2f
@@ -2311,10 +2341,112 @@ internal fun FranchiseWatchOrderDialog(
                         }
                     }
                 }
+    }
+    val compactHero: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().glassCard(RoundedCornerShape(22.dp)).padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val artwork = info.coverImage.best ?: entries.firstOrNull()?.media?.coverImage?.best ?: info.bannerImage
+            Box(Modifier.width(84.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                if (artwork != null) AsyncImage(model = artwork, contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Icon(Icons.Default.PlayArrow, contentDescription = null, tint = accent)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(info.title.preferred, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text("${activeOrder?.name ?: "Release order"} • ${orderedEntries.size} entries",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
-    if (inlineDemo) guideContent() else Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !device.isTv)) { guideContent() }
+    val guideContent: @Composable (Boolean) -> Unit = { floating ->
+        val contentPad = if (floating) 4.dp else pad
+        Column(Modifier.fillMaxSize().then(
+            if (floating) Modifier else Modifier.background(MaterialTheme.colorScheme.surface).appCanvas().glassAtmosphere()
+                .balancedReveal(info.id, travelDp = 8f).then(if (device.isTv) Modifier else Modifier.systemBarsPadding())
+        )) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (floating) 0.dp else 12.dp, vertical = if (floating) 0.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Text("Franchise Watch Order", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
+                IconButton(onClick = { showSources = true }) {
+                    Icon(Icons.Default.Info, contentDescription = "Sources and credits")
+                }
+            }
+
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val split = !inlineDemo && device.isTablet && maxWidth >= 700.dp && maxWidth > maxHeight
+                if (split) {
+                    Row(
+                        Modifier.widthIn(max = 1240.dp).fillMaxSize().padding(horizontal = contentPad, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        Column(Modifier.weight(.39f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            compactHero()
+                            progressPanel(0.dp)
+                            Column(Modifier.fillMaxWidth().glassCard(RoundedCornerShape(20.dp)).padding(14.dp)) { orderPanel(true) }
+                        }
+                        Column(Modifier.weight(.61f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Watch order", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("${visible.size} entries", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            modePanel()
+                            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                                if (visible.isEmpty()) item(key = "empty-order") {
+                                    Text("No entries in this category.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                                }
+                                watchRows(0.dp)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(Modifier.then(if (device.isTablet) Modifier.widthIn(max = 900.dp) else Modifier).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        item(key = "franchise-hero") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = contentPad, vertical = 8.dp).clip(RoundedCornerShape(24.dp))) {
+                        AsyncImage(model = info.bannerImage ?: info.coverImage.best, contentDescription = null,
+                            modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f)))))
+                        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+                            Text(info.title.preferred, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${activeOrder?.name ?: "Release order"} • ${orderedEntries.size} entries", color = Color.White.copy(alpha = .85f),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                        }
+                        item(key = "franchise-summary") {
+                            Column {
+                                progressPanel(contentPad)
+                                Column(Modifier.fillMaxWidth().padding(horizontal = contentPad, vertical = 8.dp)) {
+                                    orderPanel(false)
+                                    modePanel()
+                                }
+                            }
+                        }
+                        watchRows(contentPad)
+                    }
+                }
+            }
+        }
+    }
+    if (inlineDemo) {
+        guideContent(false)
+    } else if (device.isTablet && !device.isTv) {
+        MidnightWideModal(onDismiss = onDismiss, modifier = Modifier.fillMaxHeight(.94f)) {
+            guideContent(true)
+        }
+    } else {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = !device.isTv)) {
+            guideContent(false)
+        }
+    }
     if (showOrders && !inlineDemo) {
         Dialog(onDismissRequest = { showOrders = false }) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).appCanvas()
@@ -2489,7 +2621,42 @@ private fun WatchOrderRow(entry: WatchOrderEntry, onOpen: () -> Unit, onWatch: (
     }
 }
 
-/** Switches the Related tab between rows with artwork and bare titles. */
+/** Reuse Home's poster card and spacing, lazily composing rows in the existing details list. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.relatedPosterRows(
+    media: List<Media>,
+    columns: Int,
+    prefix: String,
+    currentId: Int? = null,
+    onAnimeClick: (Int) -> Unit,
+) {
+    val count = columns.coerceAtLeast(2)
+    itemsIndexed(media.chunked(count), key = { _, row -> "$prefix-${row.first().id}" }) { index, row ->
+        val device = LocalAppDeviceProfile.current
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = device.pagePadding)) {
+        val spacing = if (device.isTv) 16.dp else 9.dp
+        val tileWidth = minOf(device.posterWidth, ((maxWidth - spacing * (count - 1)) / count).coerceAtLeast(1.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(vertical = 5.dp)
+                .balancedReveal("$prefix-${row.first().id}", delayMillis = (index.coerceAtMost(2) * 40), once = true),
+            horizontalArrangement = Arrangement.spacedBy(if (device.isTv) 16.dp else 9.dp),
+        ) {
+            row.forEach { item ->
+                AnimeCard(
+                    media = item,
+                    onClick = { onAnimeClick(item.id) },
+                    modifier = if (device.isTablet) Modifier.width(tileWidth) else Modifier.weight(1f),
+                    current = item.id == currentId,
+                )
+            }
+            if (!device.isTablet) repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+        }
+    }
+}
+
+/** Switches between the Home-style poster grid and bare titles. */
 @Composable
 private fun RelatedLayoutToggle(layout: RelatedLayout, onToggle: () -> Unit) {
     val showsTitlesNext = layout == RelatedLayout.LIST
@@ -2501,8 +2668,8 @@ private fun RelatedLayoutToggle(layout: RelatedLayout, onToggle: () -> Unit) {
     ) {
         // The glyph shows the layout the press switches TO, as the episode toggle's does.
         Icon(
-            imageVector = if (showsTitlesNext) Icons.Default.ViewHeadline else Icons.Default.ViewAgenda,
-            contentDescription = if (showsTitlesNext) "Show titles only" else "Show with artwork",
+            imageVector = if (showsTitlesNext) Icons.Default.ViewHeadline else Icons.Default.GridView,
+            contentDescription = if (showsTitlesNext) "Show titles only" else "Show poster grid",
         )
     }
 }
@@ -2668,3 +2835,38 @@ private fun FuzzyDate?.display(): String? {
 }
 
 /** How long the download dialog waits on a settled choice before resolving a server to check it. */
+
+/** Source links use the explicit AniList relation, not an approximate title match. */
+@Composable
+private fun AnimeSourceMaterial(info: Media) {
+    val open = com.anilili.manga.LocalOpenMangaDetails.current ?: return
+    val known = remember(info) {
+        info.relations.edges.filter { it.relationType == "SOURCE" }
+            .mapNotNull { it.node }.filter { it.format in setOf("MANGA", "NOVEL", "ONE_SHOT") && !it.isAdult }.distinctBy { it.id }
+    }
+    var sources by remember(info.id, known) { mutableStateOf(known) }
+    LaunchedEffect(info.id, known) {
+        if (info.id > 0 && known.isEmpty()) {
+            runCatching { AppGraph.repository.animeSourceMaterial(info.id) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .onSuccess { sources = it }
+        }
+    }
+    if (sources.isEmpty()) return
+    val device = LocalAppDeviceProfile.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (device.isTablet) device.pagePadding else 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Source material", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(sources, key = { it.id }) { source ->
+                Column(Modifier.width(LocalAppDeviceProfile.current.posterWidth).clickable { open(source.id) }) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glassCard(RoundedCornerShape(18.dp))) {
+                        AsyncImage(model = source.coverImage.best ?: source.bannerImage, contentDescription = source.title.preferred, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        source.averageScore?.let { RatingBadge(it, Modifier.align(Alignment.TopEnd).padding(5.dp)) }
+                    }
+                    Text(source.title.preferred, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                    Text(if (source.format == "NOVEL") "Novel" else "Manga", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

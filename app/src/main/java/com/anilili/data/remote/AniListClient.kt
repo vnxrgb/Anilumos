@@ -83,7 +83,8 @@ class AniListClient(
     @Volatile private var rateRemaining = UNKNOWN_RATE_REMAINING
     @Volatile private var rateResetMs = 0L
     @Volatile private var rateLimit = DEFAULT_RATE_LIMIT
-    private val studioMediaIdCache = ConcurrentHashMap<Int, List<Int>>()
+    private val studioLookupGate = Mutex()
+    private val studioMediaIdCache = LinkedHashMap<Int, Pair<Long, List<Int>>>(48, .75f, true)
 
     /** Reserve the next request slot, spacing bursts and backing off as the budget nears zero. */
     private suspend fun awaitRateSlot() {
@@ -292,6 +293,7 @@ class AniListClient(
                   id idMal title { userPreferred romaji english native } isAdult countryOfOrigin
                   coverImage { large extraLarge } bannerImage description(asHtml: false)
                   genres status chapters averageScore popularity startDate { year month day } siteUrl
+                  externalLinks { site url type }
                 }
               }
             }
@@ -397,6 +399,49 @@ class AniListClient(
         return confirmed
     }
 
+    /** Exact anime adaptations only: never infer cross-media identity from title text. */
+    suspend fun animeSourceMaterial(id: Int): List<Media> {
+        require(id > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: ANIME) {
+                relations { edges { relationType(version: 3) node { type $mediaListFields } } }
+              }
+            }
+        """.trimIndent()
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList source-material response is missing data")
+        val edges = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("edges") as? JsonArray ?: JsonArray(emptyList())
+        return edges.mapNotNull { raw ->
+            val edge = raw as? JsonObject ?: return@mapNotNull null
+            if (edge["relationType"]?.jsonPrimitive?.contentOrNull != "SOURCE") return@mapNotNull null
+            val node = edge["node"] as? JsonObject ?: return@mapNotNull null
+            if (node["type"]?.jsonPrimitive?.contentOrNull != "MANGA" || node["isAdult"]?.jsonPrimitive?.booleanOrNull != false) return@mapNotNull null
+            json.decodeFromJsonElement(Media.serializer(), node)
+        }.distinctBy { it.id }
+    }
+
+    suspend fun mangaAnimeAdaptations(id: Int): List<Media> {
+        require(id > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: MANGA) {
+                relations { edges { relationType(version: 3) node { type $mediaListFields } } }
+              }
+            }
+        """.trimIndent()
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList adaptations response is missing data")
+        val edges = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("edges") as? JsonArray ?: JsonArray(emptyList())
+        return edges.mapNotNull { raw ->
+            val edge = raw as? JsonObject ?: return@mapNotNull null
+            if (edge["relationType"]?.jsonPrimitive?.contentOrNull != "ADAPTATION") return@mapNotNull null
+            val node = edge["node"] as? JsonObject ?: return@mapNotNull null
+            if (node["type"]?.jsonPrimitive?.contentOrNull != "ANIME" || node["isAdult"]?.jsonPrimitive?.booleanOrNull != false) return@mapNotNull null
+            json.decodeFromJsonElement(Media.serializer(), node)
+        }.distinctBy { it.id }
+    }
+
     /** Related manga metadata is loaded only when the related tab is opened. */
     suspend fun mangaRelations(id: Int): JsonObject {
         require(id > 0)
@@ -417,6 +462,31 @@ class AniListClient(
         val nodes = ((data["Media"] as? JsonObject)?.get("relations") as? JsonObject)?.get("nodes") as? JsonArray ?: JsonArray(emptyList())
         return buildJsonObject {
             put("media", JsonArray(nodes.filter { (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "MANGA" }))
+        }
+    }
+
+    /** AniList community recommendations for manga, using the existing rate gate. */
+    suspend fun mangaRecommendations(id: Int): JsonObject {
+        require(id > 0)
+        val query = """
+            query (${'$'}id: Int) {
+              Media(id: ${'$'}id, type: MANGA) {
+                recommendations(sort: [RATING_DESC], perPage: 24) {
+                  nodes { mediaRecommendation {
+                    id idMal type title { userPreferred romaji english native } isAdult countryOfOrigin
+                    coverImage { large extraLarge } bannerImage description(asHtml: false)
+                    genres status chapters averageScore popularity startDate { year month day } siteUrl
+                    externalLinks { site url type }
+                  } }
+                }
+              }
+            }
+        """.trimIndent()
+        val response = Json.parseToJsonElement(post(query, buildJsonObject { put("id", id) })).jsonObject
+        val data = response["data"] as? JsonObject ?: error("AniList manga recommendations response is missing data")
+        val nodes = ((data["Media"] as? JsonObject)?.get("recommendations") as? JsonObject)?.get("nodes") as? JsonArray ?: JsonArray(emptyList())
+        return buildJsonObject {
+            put("media", JsonArray(nodes.mapNotNull { (it as? JsonObject)?.get("mediaRecommendation") as? JsonObject }.filter { it["type"]?.jsonPrimitive?.contentOrNull == "MANGA" }))
         }
     }
 
@@ -557,37 +627,47 @@ class AniListClient(
     }
 
     /**
-     * AniList has no studio argument on Page.media. Resolve a studio's media IDs through its
-     * connection once, then use Page.media's id_in so every other Browse filter remains server-side.
-     * Twenty 25-item aliases match AniList's public 500-result pagination ceiling in one request.
+     * AniList has no studio argument on Page.media. Resolve the studio's media IDs via ordinary
+     * connection pagination, then keep all other Browse filters server-side using id_in.
+     * Do not ask for 20 aliases including pages that do not exist: a single oversized request
+     * can fail the entire studio lookup. Stop at the server's last page and cache only success.
      */
-    private suspend fun mediaIdsForStudio(studioId: Int): List<Int> {
-        studioMediaIdCache[studioId]?.let { return it }
-        val pageFields = (1..MAX_STUDIO_MEDIA_PAGES).joinToString("\n") { page ->
-            "p$page: media(page: $page, perPage: $STUDIO_MEDIA_PAGE_SIZE) { nodes { id } }"
-        }
+    private suspend fun mediaIdsForStudio(studioId: Int): List<Int> = studioLookupGate.withLock {
+        studioMediaIdCache[studioId]?.takeIf { System.currentTimeMillis() - it.first in 0L..STUDIO_CACHE_TTL_MS }
+            ?.let { return@withLock it.second }
         val gql = """
-            query (${'$'}studioId: Int) {
+            query (${'$'}studioId: Int, ${'$'}page: Int) {
               Studio(id: ${'$'}studioId) {
-                $pageFields
+                media(page: ${'$'}page, perPage: $STUDIO_MEDIA_PAGE_SIZE, sort: [ID]) {
+                  pageInfo { hasNextPage }
+                  nodes { id }
+                }
               }
             }
         """.trimIndent()
-        val vars = buildJsonObject { put("studioId", studioId) }
-        val root = json.parseToJsonElement(post(gql, vars)).jsonObject
-        val data = root["data"] as? JsonObject
-        val studio = data?.get("Studio") as? JsonObject
-        val ids = (1..MAX_STUDIO_MEDIA_PAGES)
-            .flatMap { page ->
-                val connection = studio?.get("p$page") as? JsonObject
-                val nodes = connection?.get("nodes") as? JsonArray
-                nodes.orEmpty().mapNotNull { node ->
-                    (node as? JsonObject)?.get("id")?.jsonPrimitive?.intOrNull
-                }
-            }
-            .distinct()
-        studioMediaIdCache.putIfAbsent(studioId, ids)
-        return studioMediaIdCache[studioId].orEmpty()
+        val ids = linkedSetOf<Int>()
+        for (page in 1..MAX_STUDIO_MEDIA_PAGES) {
+            currentCoroutineContext().ensureActive()
+            val vars = buildJsonObject { put("studioId", studioId); put("page", page) }
+            val root = json.parseToJsonElement(post(gql, vars)).jsonObject
+            val studio = (root["data"] as? JsonObject)?.get("Studio") as? JsonObject
+                ?: throw IOException("AniList studio details unavailable")
+            val connection = studio["media"] as? JsonObject
+                ?: throw IOException("AniList studio media unavailable")
+            val nodes = connection["nodes"] as? JsonArray
+                ?: throw IOException("AniList studio media missing")
+            val hasNext = ((connection["pageInfo"] as? JsonObject)?.get("hasNextPage") as? JsonPrimitive)?.booleanOrNull
+                ?: throw IOException("AniList studio pagination missing")
+            val pageIds = nodes.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.intOrNull?.takeIf { id -> id > 0 } }
+            val before = ids.size
+            ids.addAll(pageIds)
+            if (!hasNext) break
+            if (ids.size == before) throw IOException("AniList studio pagination made no progress")
+        }
+        val result = ids.toList()
+        studioMediaIdCache[studioId] = System.currentTimeMillis() to result
+        while (studioMediaIdCache.size > 48) studioMediaIdCache.remove(studioMediaIdCache.keys.first())
+        result
     }
 
     /** Studio suggestions for Browse. AniList media filtering requires the selected studio ID. */
@@ -765,11 +845,14 @@ class AniListClient(
     }
 
     /** AniList media for the given AniList ids (one page per 50); unknown ids are simply absent. */
-    suspend fun mediaByIds(ids: List<Int>): List<Media> = withContext(Dispatchers.IO) {
+    suspend fun mediaByIds(ids: List<Int>): List<Media> = mediaByIds(ids, includeSynopsis = false)
+
+    suspend fun mediaByIds(ids: List<Int>, includeSynopsis: Boolean): List<Media> = withContext(Dispatchers.IO) {
+        val fields = if (includeSynopsis) mediaSpotlightFields else mediaListFields
         val gql = """
             query (${'$'}ids: [Int]) {
               Page(page: 1, perPage: 50) {
-                media(type: ANIME, id_in: ${'$'}ids) { $mediaListFields }
+                media(type: ANIME, id_in: ${'$'}ids) { $fields }
               }
             }
         """.trimIndent()
@@ -1259,6 +1342,22 @@ class AniListClient(
      * so a rewatch can never undo a count. This is the viewer correcting the number by hand, which
      * is the one case where lowering it is what was asked for.
      */
+    internal suspend fun correctUnwatchedProgress(mediaId: Int, maxProgress: Int, sessionCurrent: () -> Boolean) = withContext(Dispatchers.IO) {
+        val current = mediaListEntry(mediaId) ?: return@withContext
+        if (!sessionCurrent() || current.progress <= maxProgress) return@withContext
+        if (current.status == "COMPLETED") {
+            val mutation = """
+                mutation (${'$'}mediaId: Int, ${'$'}progress: Int) {
+                  SaveMediaListEntry(mediaId: ${'$'}mediaId, progress: ${'$'}progress, status: CURRENT) { id status progress }
+                }
+            """.trimIndent()
+            val text = post(mutation, buildJsonObject { put("mediaId", mediaId); put("progress", maxProgress) }, authenticated = true)
+            val entry = json.parseToJsonElement(text).jsonObject["data"]?.jsonObject?.get("SaveMediaListEntry")?.jsonObject
+            check(entry?.get("progress")?.jsonPrimitive?.intOrNull == maxProgress &&
+                entry?.get("status")?.jsonPrimitive?.contentOrNull == "CURRENT") { "AniList did not confirm the correction" }
+        } else setMediaListProgress(mediaId, maxProgress)
+    }
+
     suspend fun setMediaListProgress(mediaId: Int, progress: Int) = withContext(Dispatchers.IO) {
         val mutation = """
             mutation (${'$'}mediaId: Int, ${'$'}progress: Int) {
@@ -1628,8 +1727,9 @@ class AniListClient(
             setOf("CURRENT", "REPEATING", "PLANNING", "PAUSED", "COMPLETED", "DROPPED")
         /** AniList recommends across media types; these formats mark the ones we cannot play. */
         private val READING_FORMATS = setOf("MANGA", "NOVEL", "ONE_SHOT")
-        private const val MAX_STUDIO_MEDIA_PAGES = 20
-        private const val STUDIO_MEDIA_PAGE_SIZE = 25
+        private const val MAX_STUDIO_MEDIA_PAGES = 10
+        private const val STUDIO_MEDIA_PAGE_SIZE = 50
+        private const val STUDIO_CACHE_TTL_MS = 10 * 60_000L
         private const val MAX_RATE_LIMIT_RETRIES = 2
         private const val DEFAULT_RETRY_AFTER_SECONDS = 10L
         private const val MAX_FAVOURITE_PAGES = 40

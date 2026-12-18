@@ -118,7 +118,7 @@ enum class EpisodeLayout(val storedValue: String) {
 }
 
 /**
- * How the detail page's Related tab draws its shelves: rows with cover art, or bare titles with
+ * How the detail page's Related tab draws its shelves: Home-style poster grids, or bare titles with
  * their format, year and episode count — a franchise of forty entries reads faster as text.
  */
 enum class RelatedLayout(val storedValue: String) {
@@ -1346,6 +1346,12 @@ object SettingsStore {
      */
     private val _preferredProvider = MutableStateFlow(DEFAULT_PREFERRED_PROVIDER)
     val preferredProvider = _preferredProvider.asStateFlow()
+    private val _libraryViewService = MutableStateFlow("ANILIST")
+    val libraryViewService = _libraryViewService.asStateFlow()
+    fun setLibraryViewService(value: String) {
+        require(value in setOf("ANILIST", "MAL"))
+        save(LIBRARY_VIEW_SERVICE, value, _libraryViewService)
+    }
     private val loaded = MutableStateFlow(false)
 
     fun init(context: Context) {
@@ -2097,6 +2103,7 @@ object SettingsStore {
     )
 
     private fun applyPreferences(prefs: Preferences) {
+        _libraryViewService.value = prefs[LIBRARY_VIEW_SERVICE]?.takeIf { it in setOf("ANILIST", "MAL") } ?: "ANILIST"
         _autoplay.value = prefs[AUTOPLAY] ?: true
         _afterglow.value = prefs[AFTERGLOW] ?: true
         _playOnOpen.value = prefs[PLAY_ON_OPEN] ?: true
@@ -2380,6 +2387,7 @@ object SettingsStore {
     private val BROWSE_HEADER_COLLAPSED = booleanPreferencesKey("browse_header_collapsed")
     private val BROWSE_HIDE_WATCHED = stringPreferencesKey("browse_hide_watched")
     private val EPISODE_DRAWER_LAYOUT = stringPreferencesKey("episode_drawer_layout")
+    private val LIBRARY_VIEW_SERVICE = stringPreferencesKey("library_view_service")
     private val PREFERRED_PROVIDER = stringPreferencesKey("preferred_provider")
     private val SERVER_PRIORITY = stringPreferencesKey("server_priority")
     private val DISABLED_PROVIDERS = stringPreferencesKey("disabled_providers")
@@ -2562,6 +2570,8 @@ object SettingsStore {
         // The viewer's decision about which of their MyAnimeList tags are lists, which holds for
         // the same account on the next device.
         HIDDEN_MAL_TAGS,
+        // Which linked library the viewer prefers to display is a portable preference.
+        LIBRARY_VIEW_SERVICE,
         // Backed up, unlike the mirror origin below, because it is a decision about who to trust
         // and not an observation about one network: someone whose ISP blocks a source still has
         // that ISP on their next device, and a restore that dropped this would read as the block

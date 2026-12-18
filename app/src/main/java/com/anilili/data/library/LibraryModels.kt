@@ -68,6 +68,8 @@ data class HistoryEntry(
      * this to the handful of episodes actually abandoned midway.
      */
     val resumePoints: Map<String, EpisodeResume> = emptyMap(),
+    /** Local explicit corrections must survive a stale remote progress refresh. */
+    val explicitlyUnwatched: Set<Double> = emptySet(),
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -187,7 +189,7 @@ internal fun historyAfterEpisodeWatched(
     val points = existing.resumePoints - episodeKey(watchedEpisode)
     if (seriesCompleted) return null
     val next = nextEpisode?.takeIf { it > watchedEpisode }
-        ?: return existing.copy(watchedEpisodes = watched, resumePoints = points)
+        ?: return existing.copy(watchedEpisodes = watched, resumePoints = points, explicitlyUnwatched = existing.explicitlyUnwatched - watchedEpisode)
     // The episode being moved to may itself have been left partway earlier; the row's own clock is
     // what draws its progress bar, so it has to say the same thing the resume point does.
     val resume = points[episodeKey(next)]
@@ -199,6 +201,7 @@ internal fun historyAfterEpisodeWatched(
         fromRemote = false,
         watchedEpisodes = watched,
         resumePoints = points,
+        explicitlyUnwatched = existing.explicitlyUnwatched - watchedEpisode,
     )
 }
 
@@ -238,7 +241,7 @@ internal fun historyAfterEpisodeToggled(
     return if (watched) {
         val marked = existing.watchedEpisodes + episodeNumber
         val points = existing.resumePoints - episodeKey(episodeNumber)
-        val recorded = existing.copy(watchedEpisodes = marked, resumePoints = points)
+        val recorded = existing.copy(watchedEpisodes = marked, resumePoints = points, fromRemote = false, explicitlyUnwatched = existing.explicitlyUnwatched - episodeNumber)
         when {
             stops.isNotEmpty() && episodeNumber >= existing.episodeNumber -> {
                 val target = stops.firstOrNull { it.number > episodeNumber && it.number !in marked }
@@ -251,7 +254,7 @@ internal fun historyAfterEpisodeToggled(
             else -> recorded
         }
     } else {
-        val unmarked = existing.copy(watchedEpisodes = existing.watchedEpisodes - episodeNumber)
+        val unmarked = existing.copy(watchedEpisodes = existing.watchedEpisodes - episodeNumber, fromRemote = false, explicitlyUnwatched = existing.explicitlyUnwatched + episodeNumber)
         val rowWasMovedPastIt = stops.isNotEmpty() &&
             episodeNumber < existing.episodeNumber &&
             existing.positionMs == 0L &&
@@ -324,15 +327,16 @@ internal fun historyAfterRemoteProgress(
     // Everything up to the count counts as watched — that is all AniList and MAL store — so the
     // set grows even when the row itself is already far enough along.
     val watched = local.watchedEpisodes + generateSequence(1.0) { it + 1.0 }
-        .takeWhile { it <= remoteProgress }
+         .takeWhile { it <= remoteProgress }
+        .filterNot { it in local.explicitlyUnwatched }
         .toSet()
     // A clock for an episode the account says is finished belongs to a watch that completed
     // somewhere else; anything above the count is still genuinely part-watched here.
     val points = local.resumePoints.filterKeys { key ->
         val number = key.toDoubleOrNull() ?: return@filterKeys true
-        number > remoteProgress
+        number > remoteProgress || number in local.explicitlyUnwatched
     }
-    if (target <= local.episodeNumber) {
+    if (target <= local.episodeNumber || local.explicitlyUnwatched.any { it <= remoteProgress }) {
         if (watched == local.watchedEpisodes && points == local.resumePoints) return null
         return local.copy(watchedEpisodes = watched, resumePoints = points)
     }

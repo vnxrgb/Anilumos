@@ -1,6 +1,9 @@
 package com.anilili.ui.components
 
 import com.anilili.ui.theme.appCanvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,14 +21,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,7 +44,7 @@ import com.anilili.ui.adaptive.LocalAppDeviceProfile
 import com.anilili.ui.adaptive.rememberFocusFill
 
 @Composable
-fun LoadingBox(modifier: Modifier = Modifier, message: String? = null) {
+fun LoadingBox(modifier: Modifier = Modifier, message: String? = null, loading: Boolean = true, onReturned: () -> Unit = {}) {
     Box(
         modifier
             .fillMaxSize()
@@ -51,7 +58,7 @@ fun LoadingBox(modifier: Modifier = Modifier, message: String? = null) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            WaterFillLogoIndicator(size = 88.dp)
+            LumosOrbitIndicator(tileSize = 88.dp, loading = loading, onReturned = onReturned)
             if (message != null) {
                 Text(
                     text = message,
@@ -61,6 +68,47 @@ fun LoadingBox(modifier: Modifier = Modifier, message: String? = null) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * A visible loader finishes its dot return before fading away. Content composes underneath;
+ * new loading and navigation cancel the old exit. Fast loads that never show a loader skip it.
+ */
+@Composable
+internal fun LumosLoadingHandoff(
+    loading: Boolean,
+    modifier: Modifier = Modifier,
+    loaderModifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val motion = rememberLumosMotionEnabled()
+    var visible by remember { mutableStateOf(loading) }
+    val opacity = remember { Animatable(if (loading) 1f else 0f) }
+    var returned by remember { mutableStateOf(false) }
+    LaunchedEffect(loading, motion) {
+        if (loading) {
+            returned = false
+            visible = true
+            opacity.snapTo(1f)
+        } else if (visible) {
+            if (motion) {
+                // Keep the complete logo visible until the orbit coroutine signals completion.
+                snapshotFlow { returned }.first { it }
+                opacity.animateTo(0f, tween(LumosMotionTiming.RELEASE, easing = FastOutSlowInEasing))
+            } else opacity.snapTo(0f)
+            visible = false
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        content()
+        if (loading || visible && motion) {
+            LoadingBox(
+                modifier = loaderModifier.graphicsLayer { alpha = if (loading) 1f else opacity.value }.appCanvas(),
+                loading = loading,
+                onReturned = { returned = true },
+            )
         }
     }
 }

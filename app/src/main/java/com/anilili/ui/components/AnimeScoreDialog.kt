@@ -104,7 +104,7 @@ internal fun AnimeScoreDialog(
             )
         },
     ) {
-        MidnightHelper("Score this season on ${service.label}")
+        MidnightHelper("Score this season on ${AccountService.linked.joinToString(" & ") { it.label }}")
         // The cursor opens on the score already given, so OK confirms what is on screen; with none,
         // on the middle of the scale rather than the top, which would invite a 10 by default.
         val cursor = current?.takeIf { it % 1.0 == 0.0 }?.toInt() ?: 7

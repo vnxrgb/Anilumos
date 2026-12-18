@@ -36,6 +36,8 @@ val LocalContentMode = staticCompositionLocalOf { ContentMode.ANIME }
 val LocalSelectContentMode = staticCompositionLocalOf<(ContentMode) -> Unit> { {} }
 val LocalContentModeSwitchEnabled = staticCompositionLocalOf { false }
 val LocalOpenUniversalMedia = staticCompositionLocalOf<(() -> Unit)?> { null }
+internal val LocalOpenMangaDetails = staticCompositionLocalOf<((Int) -> Unit)?> { null }
+internal val LocalOpenAnimeDetails = staticCompositionLocalOf<((Int) -> Unit)?> { null }
 
 @Composable
 fun ContentModeWordmark(textColor: Color, modifier: Modifier = Modifier) {

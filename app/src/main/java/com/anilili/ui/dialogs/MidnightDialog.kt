@@ -1,6 +1,7 @@
 package com.anilili.ui.dialogs
 
 import com.anilili.ui.theme.appCanvas
+import com.anilili.ui.components.balancedReveal
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -79,6 +80,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -119,6 +121,10 @@ fun MidnightDialogHost(
     if (device.isTv) {
         MidnightTvCard(onDismiss = dismiss, modifier = modifier) {
             MidnightDialogFrame(showClose = false, header = header, footer = footer, bodyScrollState = bodyScrollState, body = body)
+        }
+    } else if (device.isTablet && device.widthDp / device.uiScale >= 800f) {
+        MidnightModal(onDismiss = dismiss, modifier = modifier) {
+            MidnightDialogFrame(showClose = true, header = header, footer = footer, bodyScrollState = bodyScrollState, body = body)
         }
     } else {
         MidnightSheet(onDismiss = dismiss, modifier = modifier) {
@@ -359,6 +365,7 @@ fun MidnightTvCard(
                 modifier = modifier
                     .align(Alignment.CenterStart)
                     .width(cardWidth)
+                    .balancedReveal(Unit, travelDp = 4f)
                     .clip(shape)
                     .background(Midnight.TvSurface)
                     .border(1.dp, Midnight.Line2, shape)
@@ -383,6 +390,22 @@ fun MidnightModal(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
+) = MidnightModalFrame(onDismiss, modifier, 620.dp, content)
+
+/** A larger centered window for tablet workflows with their own bounded scroll panes. */
+@Composable
+internal fun MidnightWideModal(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) = MidnightModalFrame(onDismiss, modifier, 1120.dp, content)
+
+@Composable
+private fun MidnightModalFrame(
+    onDismiss: () -> Unit,
+    modifier: Modifier,
+    tabletMaxWidth: Dp,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val device = LocalAppDeviceProfile.current
     Dialog(
@@ -405,6 +428,8 @@ fun MidnightModal(
         ) {
             val width = if (device.isTv) {
                 (maxWidth * 0.46f).coerceIn(320.dp, 560.dp)
+            } else if (device.isTablet) {
+                maxWidth.coerceAtMost(tabletMaxWidth)
             } else {
                 maxWidth
             }
@@ -413,6 +438,7 @@ fun MidnightModal(
                 modifier = modifier
                     .align(Alignment.Center)
                     .width(width)
+                    .balancedReveal(Unit, travelDp = 6f)
                     .clip(shape)
                     .popupGlass(backdrop)
                     .background(

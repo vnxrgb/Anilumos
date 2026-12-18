@@ -1379,6 +1379,38 @@ class MiruroRepository(
             (requested.mapNotNull(available::get) + ambiguous).distinctBy(Media::id)
         }
 
+    /** Discover needs descriptions even when its source is a compact Browse/list/taste record. */
+    suspend fun withDiscoverSynopses(items: List<Media>): List<Media> {
+        val missing = items.filter { it.id > 0 && it.description.isNullOrBlank() }.map { it.id }.distinct()
+        if (missing.isEmpty()) return items
+        val descriptions = cardBatchGate.withLock {
+            val serializer = Media.serializer()
+            val prefix = "discover-synopsis:v1:"
+            val records = mutableMapOf<Int, Media>()
+            missing.forEach { id ->
+                cache.getIfFresh("$prefix$id", serializer, ::airingRecordOutdated)?.let { records[id] = it }
+            }
+            missing.filterNot { it in records }.chunked(50).forEach { chunk ->
+                val fetched = try {
+                    aniList.mediaByIds(chunk, includeSynopsis = true)
+                } catch (error: Exception) {
+                    error.rethrowIfCancellation()
+                    emptyList()
+                }
+                fetched.forEach { records[it.id] = it }
+                if (fetched.isNotEmpty()) cache.putBatch(
+                    fetched.associate { "$prefix${it.id}" to kotlinx.serialization.json.Json.encodeToString(serializer, it) },
+                    INFO_TTL,
+                )
+            }
+            records.mapValues { it.value.description }
+        }
+        return items.map { media ->
+            val synopsis = descriptions[media.id]
+            if (media.description.isNullOrBlank() && !synopsis.isNullOrBlank()) media.copy(description = synopsis) else media
+        }
+    }
+
     private fun airingRecordOutdated(media: Media, fetchedAtMs: Long): Boolean {
         val airsAt = media.nextAiringEpisode?.airingAt?.times(1000) ?: return false
         return airsAt > fetchedAtMs && airsAt <= System.currentTimeMillis()
@@ -1392,10 +1424,37 @@ class MiruroRepository(
         aniList.syncMediaListProgress(mediaId, progress, totalEpisodes)
     suspend fun syncSavedAnime(mediaId: Int, saved: Boolean) = aniList.syncSavedAnime(mediaId, saved)
 
-    /** Move one title on whichever anime-list service is currently signed in. */
+    /**
+     * Try each connected destination even when the other is unavailable. Never report a
+     * partial write as success. Read-only profile data still comes from the primary service.
+     */
+    class LinkedListUpdateException(val failedServices: List<String>) : Exception(
+        "List update incomplete: ${failedServices.joinToString(", ")} could not be updated",
+    )
+
+    private suspend fun writeLinkedAnimeLists(action: suspend (AccountService) -> Unit) {
+        val sessions = AccountService.linked.mapNotNull { service -> service.syncSession()?.let { service to it } }
+        if (sessions.isEmpty()) AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        val failed = mutableListOf<String>()
+        for ((service, session) in sessions) {
+            try {
+                check(service.syncSession() == session) { "Account changed" }
+                action(service)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (sessions.size == 1) throw e
+                DiagnosticsLog.throwable("${service.label} list update failed", e)
+                failed += service.label
+            }
+        }
+        if (failed.isNotEmpty()) throw LinkedListUpdateException(failed.toList())
+    }
+
+    /** Move one title on every connected anime-list service. */
     suspend fun updateAnimeListStatus(anilistId: Int, status: String) {
         require(status in LIST_STATUSES) { "Unsupported anime list status: $status" }
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.updateMediaListStatus(anilistId, status)
             AccountService.MAL -> {
@@ -1420,6 +1479,7 @@ class MiruroRepository(
             }
         }
         DiagnosticsLog.event("${service.label} status moved id=$anilistId status=$status")
+        }
         com.anilili.data.remote.SimklTracker.status(anilistId, status)
     }
 
@@ -1437,7 +1497,7 @@ class MiruroRepository(
      */
     suspend fun updateAnimeListScore(anilistId: Int, score: Int) {
         require(score in 0..10) { "Unsupported anime list score: $score" }
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.updateMediaListScore(anilistId, score)
             AccountService.MAL -> {
@@ -1447,6 +1507,7 @@ class MiruroRepository(
             }
         }
         DiagnosticsLog.event("${service.label} score set id=$anilistId score=$score")
+        }
     }
 
     /**
@@ -1483,9 +1544,29 @@ class MiruroRepository(
      * already on the account, for the same reason the score is: neither service should be handed an
      * entry on a list the viewer never chose.
      */
+    /** A hand-unmarked episode lowers the remote consecutive count, never creates an entry. */
+    internal suspend fun correctUnwatchedProgress(anilistId: Int, maxProgress: Int, service: AccountService, session: String) {
+        require(maxProgress >= 0)
+        if (service.syncSession() != session) return
+        when (service) {
+            AccountService.ANILIST -> aniList.correctUnwatchedProgress(anilistId, maxProgress) {
+                service.syncSession() == session
+            }
+            AccountService.MAL -> {
+                val malId = animeInfo(anilistId)?.idMal?.takeIf { it > 0 }
+                    ?: error("This anime could not be matched to MyAnimeList")
+                val current = mal.listStatus(malId) ?: return
+                if (service.syncSession() != session || current.numEpisodesWatched <= maxProgress) return
+                mal.updateListStatus(malId, progress = maxProgress,
+                    status = "watching".takeIf { current.status == "completed" })
+            }
+        }
+        if (service.syncSession() == session) com.anilili.data.library.LibraryStore.refreshRemoteLibrary(force = true)
+    }
+
     suspend fun setAnimeListProgress(anilistId: Int, progress: Int) {
         require(progress >= 0) { "Unsupported episode count: $progress" }
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.setMediaListProgress(anilistId, progress)
             AccountService.MAL -> {
@@ -1495,41 +1576,45 @@ class MiruroRepository(
             }
         }
         DiagnosticsLog.event("${service.label} episode count set id=$anilistId progress=$progress")
+        }
     }
 
     /**
-     * Take one title off whichever anime-list service is signed in — the entry itself, not a status.
+     * Take one title off every connected anime-list service — the entry itself, not a status.
      *
      * The status moves above can only ever relabel a row; nothing in the app could delete one, so a
      * title added by mistake (or a stray import) was permanent from here and had to be removed on the
      * website. Progress, score and dates go with the entry on both services and neither offers an
      * undo, which is why every caller confirms first.
      *
-     * Returns false when the account had no entry to begin with. Both services need a read before
+     * Returns false when none of the connected accounts had an entry. A partial failure throws so the user can retry. Both services need a read before
      * they can delete — AniList's mutation is keyed by entry id, MAL 404s on an anime the viewer
      * never added — so that read is also what separates "removed" from "was never there", and the UI
      * says so rather than claiming a removal that did not happen.
      */
     suspend fun deleteAnimeListEntry(anilistId: Int): Boolean {
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
-        val deleted = when (service) {
-            AccountService.ANILIST -> aniList.deleteMediaListEntry(anilistId)
-            AccountService.MAL -> {
-                val malId = animeInfo(anilistId)?.idMal?.takeIf { it > 0 }
-                    ?: error("This anime could not be matched to MyAnimeList")
-                if (mal.listStatus(malId) == null) {
-                    false
-                } else {
-                    mal.deleteListEntry(malId)
-                    true
+        require(anilistId > 0) { "A catalogue ID is required to delete a list entry" }
+        var anyDeleted = false
+        writeLinkedAnimeLists { service ->
+            val deleted = when (service) {
+                AccountService.ANILIST -> aniList.deleteMediaListEntry(anilistId)
+                AccountService.MAL -> {
+                    val malId = animeInfo(anilistId)?.idMal?.takeIf { it > 0 }
+                        ?: error("This anime could not be matched to MyAnimeList")
+                    if (mal.listStatus(malId) == null) {
+                        false
+                    } else {
+                        mal.deleteListEntry(malId)
+                        true
+                    }
                 }
             }
+            anyDeleted = anyDeleted || deleted
+            DiagnosticsLog.event("${service.label} entry removed id=$anilistId deleted=$deleted")
         }
-        DiagnosticsLog.event("${service.label} entry removed id=$anilistId deleted=$deleted")
-        // Simkl mirrors the removal whether or not this account had the entry: the viewer asked for
-        // the title to be off their list, and Simkl may well have it from an earlier episode.
+        // Only finish the shared cleanup after every linked anime list has confirmed removal.
         com.anilili.data.remote.SimklTracker.removed(anilistId)
-        return deleted
+        return anyDeleted
     }
 
     /**
@@ -1542,11 +1627,11 @@ class MiruroRepository(
      * (airing or announced titles that don't know their count yet) marks with status alone.
      */
     suspend fun setAnimeWatched(anilistId: Int, watched: Boolean, totalEpisodes: Int?) {
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
         if (!watched) {
             updateAnimeListStatus(anilistId, "CURRENT")
             return
         }
+        writeLinkedAnimeLists { service ->
         when (service) {
             AccountService.ANILIST -> aniList.setWatched(anilistId, totalEpisodes)
             AccountService.MAL -> {
@@ -1572,6 +1657,7 @@ class MiruroRepository(
         DiagnosticsLog.event(
             "${service.label} marked watched id=$anilistId episodes=${totalEpisodes ?: "unknown"}",
         )
+        }
         com.anilili.data.remote.SimklTracker.status(anilistId, "COMPLETED")
     }
 
@@ -2073,6 +2159,10 @@ class MiruroRepository(
      * [maxAgeMs]: see [AppCache.getOrFetch]. A settled title's tree record is still returned as is,
      * since nothing on it can change.
      */
+    suspend fun animeSourceMaterial(id: Int): List<Media> = if (id <= 0) emptyList() else
+        cache.getOrFetch(key = "anime-source-material:v2:$id", serializer = kotlinx.serialization.builtins.ListSerializer(Media.serializer()),
+            ttlMs = INFO_TTL) { aniList.animeSourceMaterial(id) }
+
     suspend fun animeInfo(id: Int, force: Boolean = false, maxAgeMs: Long? = null): Media? = if (isOnePaceMediaId(id)) {
         // Not on AniList at all: the record is built from One Pace's own catalogue.
         anivexa.onePaceMedia()
@@ -2466,7 +2556,7 @@ class MiruroRepository(
         if (isOnePaceMediaId(anilistId)) return EpisodesResult(emptyList())
         return cache.getOrFetch(
             // v5: the catalog API's episode ids replaced the pipe's, which it cannot resolve.
-            key = "episodes:v5:miruro:$anilistId",
+            key = "episodes:v6:miruro:$anilistId",
             serializer = EpisodesResult.serializer(),
             ttlMs = episodesTtlMs(),
             forceRefresh = force,
@@ -2489,7 +2579,7 @@ class MiruroRepository(
     private fun EpisodesResult.withoutDisabledProviders(): EpisodesResult {
         val disabled = SettingsStore.disabledProviders.value
         if (disabled.isEmpty()) return this
-        return EpisodesResult(providers.filterNot { it.name.lowercase() in disabled })
+        return copy(providers = providers.filterNot { it.name.lowercase() in disabled })
     }
 
     /** Extra sources — Anivexa-API (can be slower; loaded in the background by the detail screen). */
@@ -2561,7 +2651,7 @@ class MiruroRepository(
             if (episode.number % 1.0 != 0.0) episode
             else classifications[episode.number.toInt()]?.let { episode.withClassification(it.classification, it.source) } ?: episode
         }
-        return EpisodesResult(providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
+        return copy(providers = providers.map { it.copy(sub = mark(it.sub), dub = mark(it.dub)) })
     }
 
     /**
@@ -2620,12 +2710,12 @@ class MiruroRepository(
     suspend fun episodes(anilistId: Int): EpisodesResult = coroutineScope {
         val miruro = async {
             runCatching { miruroEpisodes(anilistId) }
-                .onFailure { DiagnosticsLog.throwable("Miruro episodes failed id=$anilistId", it) }
+                .onFailure { it.rethrowIfCancellation(); DiagnosticsLog.throwable("Miruro episodes failed id=$anilistId", it) }
                 .getOrDefault(EpisodesResult(emptyList()))
         }
         val anivexa = async {
             runCatching { anivexaEpisodes(anilistId) }
-                .onFailure { DiagnosticsLog.throwable("Anivexa episodes failed id=$anilistId", it) }
+                .onFailure { it.rethrowIfCancellation(); DiagnosticsLog.throwable("Anivexa episodes failed id=$anilistId", it) }
                 .getOrDefault(EpisodesResult(emptyList()))
         }
         mergeProviders(miruro.await(), anivexa.await())
@@ -2637,6 +2727,7 @@ class MiruroRepository(
         return EpisodesResult(
             (a.providers.filterNot { it.name in replaced } + b.providers)
                 .sortedBy { ProviderCatalog.sortKey(it.name) },
+            cutOff = (a.cutOff + b.cutOff).distinct(),
         )
     }
 

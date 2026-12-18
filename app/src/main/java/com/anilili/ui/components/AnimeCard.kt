@@ -1,5 +1,12 @@
 package com.anilili.ui.components
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.anilili.data.DubIndex
 import com.anilili.data.model.Media
 import com.anilili.data.settings.PosterElement
@@ -65,9 +75,23 @@ fun AnimeCard(
     media: Media,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    current: Boolean = false,
 ) {
     val device = LocalAppDeviceProfile.current
     val poster = rememberPosterElements()
+    val openPoster: () -> Unit = { if (!current) onClick() }
+    val context = LocalContext.current
+    val coverUrl = if (device.isTablet) media.coverImage.extraLarge ?: media.coverImage.large else media.coverImage.large ?: media.coverImage.extraLarge
+    val animateCover = !device.isTv && rememberLumosMotionEnabled()
+    val coverRequest = remember(context, coverUrl, animateCover) {
+        ImageRequest.Builder(context).data(coverUrl).crossfade(if (animateCover) 180 else 0).build()
+    }
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && animateCover) .975f else 1f,
+        animationSpec = tween(if (pressed) LumosMotionTiming.PRESS else LumosMotionTiming.RELEASE, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "posterPress",
+    )
     val titleStyle = if (device.isTv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelLarge
     // Two lines everywhere. One line turned most of the catalogue into a prefix — "Bleach the
     // Movie: Hell V…" beside "BLEACH Colorful!: Gote…" tells you which franchise and nothing else,
@@ -115,18 +139,21 @@ fun AnimeCard(
                 },
             )
             // combinedClickable's long press is pointer-only; the remote gets its own.
-            .dpadClickable(onClick = onClick, onLongClick = { actionsVisible = true })
+            .dpadClickable(onClick = openPoster, onLongClick = { actionsVisible = true })
             .combinedClickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current,
                 onClickLabel = "Open details for ${media.title.preferred}",
                 onLongClickLabel = "Move ${media.title.preferred} on your anime list",
                 role = Role.Button,
-                onClick = onClick,
+                onClick = openPoster,
                 onLongClick = { actionsVisible = true },
             ),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                 .aspectRatio(2f / 3f)
                 .glassCard(RoundedCornerShape(18.dp)),
         ) {
@@ -134,7 +161,7 @@ fun AnimeCard(
             AsyncImage(
                 // AniList's `large` rendition is already larger than these poster cards. Avoid
                 // downloading `extraLarge` for every small rail/grid item on data-limited devices.
-                model = media.coverImage.large ?: media.coverImage.extraLarge,
+                model = coverRequest,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -147,6 +174,7 @@ fun AnimeCard(
             if (media.isAdult && poster.shows(PosterElement.ADULT)) {
                 AdultBadge(Modifier.align(Alignment.TopStart).padding(5.dp))
             }
+            if (current) PosterTag("You are here", Modifier.align(Alignment.BottomEnd).padding(5.dp))
             // Only the positive case is shown. Every title in the catalogue has subtitles, so a
             // "SUB" badge would sit on every card and say nothing; a dub is the part a viewer is
             // actually unsure about, and it is unknown far more often than it is absent.
@@ -340,3 +368,29 @@ fun ScoreTag(score: String, description: String, modifier: Modifier = Modifier) 
 }
 
 val GridContentPadding = PaddingValues(16.dp)
+
+/** Same thumbnail overflow affordance for Continue Watching and Continue Reading. */
+@Composable
+internal fun ContinueCardOverflow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.padding(3.dp).size(48.dp).clip(CircleShape)
+        .clickable(onClickLabel = "More options for $title", role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.TopEnd) {
+        Box(Modifier.padding(3.dp).size(28.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = .65f))
+            .border(1.dp, Color.White.copy(alpha = .28f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.MoreVert, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+internal fun continueCardWidth(): androidx.compose.ui.unit.Dp {
+    val device = LocalAppDeviceProfile.current
+    return when {
+        device.isTv -> 240.dp
+        device.isTablet -> if (LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp) 216.dp else 192.dp
+        device.isExpanded -> 220.dp
+        else -> 156.dp
+    }
+}
