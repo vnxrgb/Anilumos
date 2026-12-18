@@ -79,6 +79,8 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         buildConfigField("String", "GIT_SHA", buildConfigString(diagnosticBuildSha))
+        buildConfigField("String", "UNIVERSAL_STREAM_ENDPOINT", buildConfigString(infrastructureValue("UNIVERSAL_STREAM_ENDPOINT", "universalStreamEndpoint")))
+        buildConfigField("String", "UNIVERSAL_MEDIA_HOSTS", buildConfigString(infrastructureValue("UNIVERSAL_MEDIA_HOSTS", "universalMediaHosts")))
         buildConfigField("String", "ANILIST_CLIENT_ID", buildConfigString(anilistClientId))
         buildConfigField("String", "MAL_CLIENT_ID", buildConfigString(malClientId))
         buildConfigField("String", "MAL_REDIRECT_URI", buildConfigString(malRedirectUri))

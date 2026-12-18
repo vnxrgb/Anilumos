@@ -2,6 +2,7 @@ package com.anilili.universal
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,6 +37,9 @@ private val demoTitle = UniversalTitle(10378, UniversalKind.MOVIE, "Big Buck Bun
 fun UniversalPreviewScreen(onBack: () -> Unit) {
     val archive = remember { ArchiveMediaSource(AppGraph.metadataCache) }
     val catalog = remember { CinemetaCatalog(AppGraph.metadataCache) }
+    val nativeSources = remember { NativeMediaSources.configured() }
+    val sources = remember(archive, nativeSources) { listOf<UniversalSource>(openFilm, archive) + nativeSources }
+    val nativeConfigured = nativeSources.isNotEmpty()
     var archiveMode by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(UniversalKind.MOVIE) }
     var query by remember { mutableStateOf("") }
@@ -90,7 +94,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
     BackHandler { close() }
     val request = playback
     if (request != null) {
-        UniversalPreviewPlayback(request, archive, close)
+        UniversalPreviewPlayback(request, sources, close)
         return
     }
     val title = selected
@@ -103,9 +107,11 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                 item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
                 item { Text("License and stream availability are checked during source resolution.") }
             } else {
-                item {
-                    Text("Discovery only · No streaming source connected for this title.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (nativeConfigured && title.kind == UniversalKind.MOVIE) {
+                    item { Button(onClick = { playback = UniversalRequest(title) }) { Text("Watch now") } }
+                } else if (!nativeConfigured) {
+                    item { Text("Discovery only · No streaming source connected for this title.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 if (detailBusy) item { CircularProgressIndicator() }
                 detailError?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error) } }
@@ -125,7 +131,10 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                         item { Text("Episodes", style = MaterialTheme.typography.titleMedium) }
                         items(info.episodes(season ?: -1), key = { it.episode }) { episode ->
                             ListItem(headlineContent = { Text("${episode.episode}. ${episode.title ?: "Episode"}") },
-                                supportingContent = { Text("Streaming unavailable") })
+                                supportingContent = { Text(if (nativeConfigured) "Watch episode" else "Streaming unavailable") },
+                                modifier = if (nativeConfigured) Modifier.clickable {
+                                    playback = UniversalRequest(title, episode.season, episode.episode)
+                                } else Modifier)
                         }
                     }
                 }
@@ -173,7 +182,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
         }
         item {
             Text(if (archiveMode) "Internet Archive · Openly licensed movies and archived TV broadcasts"
-                else "Cinemeta · Metadata only; commercial playback is not connected.",
+                else if (nativeConfigured) "Movies and TV series" else "Cinemeta · Metadata only; commercial playback is not connected.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (busy) item { CircularProgressIndicator() }
@@ -207,7 +216,7 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                             Text(item.title, style = MaterialTheme.typography.titleMedium)
                             Text(entry.releaseInfo.orEmpty(), style = MaterialTheme.typography.bodySmall)
                             Text(entry.genres.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                            Text("Discovery only", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (!nativeConfigured) Text("Discovery only", color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -238,18 +247,25 @@ private fun CinemaPoster(url: String?, modifier: Modifier) {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun UniversalPreviewPlayback(request: UniversalRequest, archive: ArchiveMediaSource, onBack: () -> Unit) {
+private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<UniversalSource>, onBack: () -> Unit) {
     var found by remember(request) { mutableStateOf<List<UniversalEvent.Found>>(emptyList()) }
     var done by remember(request) { mutableStateOf(false) }
     var index by remember(request) { mutableIntStateOf(0) }
     var position by remember(request) { mutableLongStateOf(0L) }
     var failure by remember(request) { mutableStateOf(false) }
     var retry by remember(request) { mutableIntStateOf(0) }
-    LaunchedEffect(request) {
-        UniversalSourceEngine(listOf(openFilm, archive), timeoutMs = 25_000).resolve(request).collect { event ->
+    LaunchedEffect(request, sources) {
+        UniversalSourceEngine(sources, timeoutMs = 25_000).resolve(request).collect { event ->
             if (event is UniversalEvent.Found) found = found + event
         }
         done = true
+    }
+    // A source may arrive after the current source has already failed.
+    LaunchedEffect(failure, found.size, index) {
+        if (failure && index + 1 < found.size) {
+            failure = false
+            index++
+        }
     }
     Column(Modifier.fillMaxSize().appCanvas().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = onBack) { Text("Back") }
@@ -261,13 +277,13 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, archive: Archive
             val stream = found[index].stream
             Text(stream.attribution, style = MaterialTheme.typography.bodySmall)
             key(index, retry) {
-                UniversalPreviewPlayer(stream, if (found[index].sourceId == archive.id) archive.reviewedHosts else openFilm.reviewedHosts, position, onPosition = { position = it }, onError = {
+                UniversalPreviewPlayer(stream, sources.first { it.id == found[index].sourceId }.reviewedHosts, position, onPosition = { position = it }, onError = {
                     if (index + 1 < found.size) { index++; failure = false }
                     else failure = true
                 }, modifier = Modifier.fillMaxWidth().weight(1f))
             }
             if (failure) {
-                Text("Playback failed. Try again.", color = MaterialTheme.colorScheme.error)
+                Text(if (done) "Playback failed. Try again." else "Trying remaining sources…", color = MaterialTheme.colorScheme.error)
                 Button(onClick = { failure = false; index = 0; retry++ }) { Text("Retry") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
