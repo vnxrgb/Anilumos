@@ -322,7 +322,7 @@ private fun UniversalPreviewPlayback(request: UniversalRequest, sources: List<Un
             window?.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         }
         onDispose {
-            if (previous != null) activity.requestedOrientation = previous
+            if (previous != null) activity?.requestedOrientation = previous
             if (window != null && previousFlags and WindowManager.LayoutParams.FLAG_FULLSCREEN == 0)
                 window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         }
