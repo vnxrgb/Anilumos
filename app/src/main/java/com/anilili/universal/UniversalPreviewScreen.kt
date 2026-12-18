@@ -622,6 +622,7 @@ private fun UniversalPreviewPlayer(
     val player = remember(stream) { ExoPlayer.Builder(context.applicationContext).build() }
     var view by remember(player) { mutableStateOf<PlayerView?>(null) }
     var playing by remember(player) { mutableStateOf(false) }
+    var subtitlesEnabled by remember(player) { mutableStateOf(true) }
     NativeVideoAmbientSampler(view, active = ambientEnabled && playing, onPalette = onPalette)
     fun checkpoint() {
         val duration = player.duration
@@ -660,6 +661,19 @@ private fun UniversalPreviewPlayer(
             player.release()
         }
     }
-    AndroidView(factory = { PlayerView(it).apply { useController = true; this.player = player; view = this } },
-        modifier = modifier, update = { it.player = player })
+    Box(modifier) {
+        AndroidView(factory = { PlayerView(it).apply { useController = true; this.player = player; view = this } },
+            modifier = Modifier.fillMaxSize(), update = { it.player = player })
+        FilledTonalButton(
+            onClick = {
+                subtitlesEnabled = !subtitlesEnabled
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subtitlesEnabled)
+                    .build()
+            },
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+        ) {
+            Text(if (subtitlesEnabled) "CC On" else "CC Off")
+        }
+    }
 }
