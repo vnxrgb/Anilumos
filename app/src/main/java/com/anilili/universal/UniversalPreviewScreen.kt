@@ -407,6 +407,40 @@ fun UniversalPreviewScreen(onBack: () -> Unit) {
                     }
                 }
             }
+        } else if (submitted.isBlank() && page == 1) {
+            val featuredId = listing.firstOrNull { !it.background.isNullOrBlank() }?.id ?: listing.firstOrNull()?.id
+            val rails = listOf(
+                "Trending Now" to listing.filter { it.id != featuredId }.take(18),
+                "Action & Adventure" to listing.filter { item -> item.genres.any {
+                    it.equals("Action", true) || it.equals("Adventure", true)
+                } }.take(18),
+                "Drama" to listing.filter { item -> item.genres.any { it.equals("Drama", true) } }.take(18),
+                "Comedy" to listing.filter { item -> item.genres.any { it.equals("Comedy", true) } }.take(18),
+                "Explore More" to listing.drop(18).take(20)
+            )
+            rails.forEach { (heading, entries) ->
+                if (entries.isNotEmpty()) {
+                    item(key = "rail-title:$heading") {
+                        Text(heading, style = MaterialTheme.typography.titleLarge)
+                    }
+                    item(key = "rail:$heading") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(entries, key = { "$heading:${it.id}" }) { entry ->
+                                val title = entry.identity(kind)
+                                if (title != null) {
+                                    Column(Modifier.width(if (configuration.screenWidthDp >= 700) 170.dp else 132.dp)
+                                        .clickable { selected = title },
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        CinemaPoster(entry.poster, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+                                        Text(title.title, style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             items(listing.chunked(gridColumns), key = { row -> row.first().id }) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
