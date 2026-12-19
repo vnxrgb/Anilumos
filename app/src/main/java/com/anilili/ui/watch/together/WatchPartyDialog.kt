@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -19,8 +21,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MoreVert
@@ -39,6 +39,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.anilili.ui.dialogs.MidnightChoiceRow
+import com.anilili.ui.dialogs.MidnightConfirmDialog
+import com.anilili.ui.dialogs.MidnightPrimaryButton
+import com.anilili.ui.dialogs.MidnightQuietAction
+import com.anilili.ui.dialogs.MidnightRule
+import com.anilili.ui.dialogs.MidnightSectionLabel
+import com.anilili.ui.dialogs.MidnightSettingRow
+import com.anilili.ui.dialogs.MidnightSettingSwitchRow
+import com.anilili.ui.dialogs.MidnightSheet
+import com.anilili.ui.theme.Midnight
 
 @Composable
 internal fun WatchPartyLobbyAction(tint: Color = MaterialTheme.colorScheme.onSurface) {
@@ -62,11 +72,10 @@ private fun shareInvite(context: Context, code: String, url: String?) {
     context.startActivity(Intent.createChooser(invite, "Invite friends"))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WatchPartyLobbySheet(session: WatchPartySession, initialInvite: String, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+    MidnightSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
@@ -76,7 +85,7 @@ internal fun WatchPartyLobbySheet(session: WatchPartySession, initialInvite: Str
             if (session.ui.active) {
                 Text(session.ui.status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
                 if (!session.ui.hostReady) LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { session.leave() }) { Text(if (session.ui.hosting) "End room" else if (session.ui.hostReady) "Leave room" else "Cancel") }
+                MidnightQuietAction(text = if (session.ui.hosting) "End room" else if (session.ui.hostReady) "Leave room" else "Cancel", onClick = { session.leave() })
             } else {
                 WatchPartyEntry(session, initialInvite, allowHost = false, modifier = Modifier.fillMaxWidth())
             }
@@ -106,20 +115,14 @@ private fun WatchPartyEntry(
             singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
         )
         if (allowHost) {
-            Button(onClick = { session.create(name) }, enabled = session.canHost, modifier = Modifier.fillMaxWidth()) {
-                Text("Create a room")
-            }
+            MidnightPrimaryButton(text = "Create a room", enabled = session.canHost, onClick = { session.create(name) })
         }
         OutlinedTextField(
             value = invite, onValueChange = { invite = it.take(160) },
             placeholder = { Text("Room code or invite link") },
             singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
         )
-        Button(
-            onClick = { session.join(joinValue, name) },
-            enabled = RoomCode.parse(joinValue) != null,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Join room") }
+        MidnightPrimaryButton(text = "Join room", onClick = { session.join(joinValue, name) }, enabled = RoomCode.parse(joinValue) != null)
         if (!allowHost) Text("Enter a friend's room code, or open their invite link.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         if (session.ui.status.isNotBlank()) Text(session.ui.status, color = colors.error, style = MaterialTheme.typography.bodySmall)
     }
@@ -159,6 +162,8 @@ internal fun PartyMessageInput(
     )
 }
 
+private enum class RoomPage { CHAT, OPTIONS, CONTROLS }
+
 @Composable
 internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Modifier) {
     val room = session.ui
@@ -166,61 +171,112 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
     val context = LocalContext.current
     val messages = rememberLazyListState()
     var draft by rememberSaveable(room.code) { mutableStateOf("") }
-    var menu by remember { mutableStateOf(false) }
-    var controlMenu by remember { mutableStateOf(false) }
+    var page by remember(room.code) { mutableStateOf(RoomPage.CHAT) }
+    var confirmEnd by remember(room.code) { mutableStateOf(false) }
+    val goBack: () -> Unit = { page = if (page == RoomPage.CONTROLS) RoomPage.OPTIONS else RoomPage.CHAT }
+    BackHandler(enabled = room.active && page != RoomPage.CHAT, onBack = goBack)
     var copied by remember(room.code) { mutableStateOf(false) }
     val ready = room.active && room.relays > 0 && (room.hosting || room.hostReady)
     val send: () -> Unit = { if (ready && draft.isNotBlank() && session.chat(draft)) draft = "" }
-    Surface(modifier.fillMaxSize(), color = colors.surface, contentColor = colors.onSurface) {
+    Surface(modifier.fillMaxSize(), color = Midnight.Bg2, contentColor = Midnight.Text) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxHeight < 260.dp
             Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Group, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("Watch together", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (room.active) {
-                        Box {
-                            IconButton(onClick = { controlMenu = false; menu = true }, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.MoreVert, "Room options") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false; controlMenu = false }) {
-                                if (controlMenu && room.hosting) {
-                                    DropdownMenuItem(text = { Text("Playback controls", fontWeight = FontWeight.SemiBold) },
-                                        leadingIcon = { Icon(Icons.Default.ArrowBack, "Back") },
-                                        onClick = { controlMenu = false })
-                                    DropdownMenuItem(text = { Text(if (room.controlMode == "host") "Host only" else "Reclaim controls") },
-                                        trailingIcon = { if (room.controlMode == "host") Icon(Icons.Default.Check, "Selected") },
-                                        onClick = { session.setControlMode("host"); menu = false; controlMenu = false })
-                                    DropdownMenuItem(text = { Text("Everyone") },
-                                        trailingIcon = { if (room.controlMode == "everyone") Icon(Icons.Default.Check, "Selected") },
-                                        onClick = { session.setControlMode("everyone"); menu = false; controlMenu = false })
-                                    if (session.controlMembers.isNotEmpty()) {
-                                        HorizontalDivider()
-                                        session.controlMembers.forEach { (id, name) ->
-                                            DropdownMenuItem(text = { Text("Give controls to $name", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                                trailingIcon = { if (room.controlMode == "selected" && room.controllerId == id) Icon(Icons.Default.Check, "Selected") },
-                                                onClick = { session.setControlMode("selected", id); menu = false; controlMenu = false })
-                                        }
-                                    }
-                                } else {
-                                if (room.hosting) DropdownMenuItem(text = { Text("Playback controls") }, onClick = { controlMenu = true })
-                                if (compact) {
-                                    DropdownMenuItem(text = { Text("Copy room code") }, onClick = { copyInvite(context, room.code); menu = false })
-                                    DropdownMenuItem(text = { Text("Share invite") }, onClick = { shareInvite(context, room.code, session.invitationUrl()); menu = false })
-                                    DropdownMenuItem(text = { Text(if (session.floatingComments) "Hide floating comments" else "Show floating comments") }, onClick = { session.setFloatingComments(!session.floatingComments); menu = false })
-                                }
-                                DropdownMenuItem(text = { Text("Resync playback") }, enabled = ready, onClick = { session.resync(); menu = false })
-                                DropdownMenuItem(text = { Text(if (room.hosting) "End room" else if (room.hostReady) "Leave room" else "Cancel joining", color = colors.error) }, onClick = { menu = false; session.leave(); session.closePanel() })
-                                }
-                            }
+                    if (page == RoomPage.CHAT) {
+                        Icon(Icons.Default.Group, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(7.dp))
+                    } else {
+                        IconButton(onClick = goBack, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        }
+                    }
+                    Text(
+                        when (page) {
+                            RoomPage.CHAT -> "Watch together"
+                            RoomPage.OPTIONS -> "Room options"
+                            RoomPage.CONTROLS -> "Playback controls"
+                        },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    if (room.active && page == RoomPage.CHAT) {
+                        IconButton(onClick = { page = RoomPage.OPTIONS }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Default.MoreVert, "Room options")
                         }
                     }
                     IconButton(onClick = session::closePanel, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Close, "Close chat panel") }
                 }
                 if (!room.active) {
                     WatchPartyEntry(session, allowHost = true, modifier = Modifier.weight(1f).fillMaxWidth())
+                } else if (page != RoomPage.CHAT) {
+                    MidnightRule()
+                    val optionsScroll = remember(page) { androidx.compose.foundation.ScrollState(0) }
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().verticalScroll(optionsScroll).padding(vertical = 6.dp),
+                    ) {
+                        if (page == RoomPage.CONTROLS && room.hosting) {
+                            MidnightSectionLabel("Who can control playback?")
+                            MidnightChoiceRow(
+                                title = if (room.controlMode == "host") "Host only" else "Host only · Reclaim controls",
+                                selected = room.controlMode == "host",
+                                onSelect = { session.setControlMode("host"); page = RoomPage.CHAT },
+                                claimInitialFocus = false,
+                            )
+                            MidnightChoiceRow(
+                                title = "Everyone",
+                                selected = room.controlMode == "everyone",
+                                onSelect = { session.setControlMode("everyone"); page = RoomPage.CHAT },
+                                claimInitialFocus = false,
+                            )
+                            if (session.controlMembers.isNotEmpty()) {
+                                MidnightRule()
+                                MidnightSectionLabel("Give control to")
+                                session.controlMembers.forEach { (id, name) ->
+                                    MidnightChoiceRow(
+                                        title = name,
+                                        selected = room.controlMode == "selected" && room.controllerId == id,
+                                        onSelect = { session.setControlMode("selected", id); page = RoomPage.CHAT },
+                                        claimInitialFocus = false,
+                                    )
+                                }
+                            }
+                        } else {
+                            if (room.hosting) {
+                                MidnightSettingRow(
+                                    title = "Playback controls",
+                                    value = when (room.controlMode) {
+                                        "everyone" -> "Everyone"
+                                        "selected" -> "Selected member"
+                                        else -> "Host only"
+                                    },
+                                    onClick = { page = RoomPage.CONTROLS },
+                                )
+                            } else {
+                                Text(session.controlLabel, color = Midnight.Text2, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
+                            }
+                            MidnightSettingRow(title = "Copy room code", value = room.code,
+                                onClick = { copyInvite(context, room.code); copied = true; page = RoomPage.CHAT })
+                            MidnightSettingRow(title = "Share invite",
+                                onClick = { shareInvite(context, room.code, session.invitationUrl()); page = RoomPage.CHAT })
+                            if (ready) MidnightSettingRow(title = "Resync playback",
+                                onClick = { session.resync(); page = RoomPage.CHAT })
+                            MidnightSettingSwitchRow(title = "Floating comments", checked = session.floatingComments,
+                                onCheckedChange = session::setFloatingComments)
+                            MidnightRule()
+                            MidnightQuietAction(
+                                text = if (room.hosting) "End room" else if (room.hostReady) "Leave room" else "Cancel joining",
+                                destructive = true,
+                                modifier = Modifier.padding(top = 8.dp),
+                                onClick = {
+                                    if (room.hosting) confirmEnd = true else { session.leave(); session.closePanel() }
+                                },
+                            )
+                        }
+                    }
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(7.dp).background(if (room.synced || room.hosting && room.relays > 0) Color(0xFF68BA90) else colors.onSurfaceVariant, CircleShape))
+                        Box(Modifier.size(7.dp).background(if (room.synced || room.hosting && room.relays > 0) Midnight.Green else colors.onSurfaceVariant, CircleShape))
                         Text("${room.status} · ${room.memberCount} watching", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (room.hosting) Text("Host", style = MaterialTheme.typography.labelSmall, color = colors.primary)
                     }
@@ -245,7 +301,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                             }
                         }
                     }
-                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = .45f))
+                    MidnightRule()
                     val reversed = room.chat.asReversed()
                     LazyColumn(
                         state = messages, reverseLayout = true,
@@ -285,11 +341,8 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                         if (room.chat.isNotEmpty() && (messages.firstVisibleItemIndex <= 1 || room.chat.last().mine)) messages.scrollToItem(0)
                     }
                     if (!compact) {
-                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = .45f))
-                        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Floating comments", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                            Switch(checked = session.floatingComments, onCheckedChange = session::setFloatingComments)
-                        }
+                        MidnightRule()
+                        MidnightSettingSwitchRow(title = "Floating comments", checked = session.floatingComments, onCheckedChange = session::setFloatingComments)
                     }
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PartyMessageInput(draft, { draft = it }, onSend = send, modifier = Modifier.weight(1f))
@@ -301,4 +354,12 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
             }
         }
     }
+    if (confirmEnd && room.hosting && room.active) MidnightConfirmDialog(
+        kicker = "Watch together",
+        title = "End this room?",
+        body = "Everyone will leave the watch party.",
+        confirmText = "End room",
+        onConfirm = { confirmEnd = false; session.leave(); session.closePanel() },
+        onDismiss = { confirmEnd = false },
+    )
 }
