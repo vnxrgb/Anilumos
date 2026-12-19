@@ -1,5 +1,9 @@
 package com.anilili.ui.watch
 
+import com.anilili.ui.watch.together.WatchPartyDialog
+import com.anilili.ui.watch.together.WatchPartySession
+import androidx.compose.material.icons.filled.Group
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -347,6 +351,8 @@ fun PlayerSurface(
     /** The FILLER tag and its skip; null when this episode is not filler. */
     fillerSkip: PlayerFillerSkip? = null,
     ambientGeometry: AmbientPageGeometry? = null,
+    watchParty: WatchPartySession? = null,
+    partyEpisode: String = episode,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = remember(context) { context.findActivity() as? LifecycleOwner }
@@ -446,6 +452,17 @@ fun PlayerSurface(
     val currentOnFinalProgress by rememberUpdatedState(onFinalProgress)
     val perStream = remember(stream.url) { PlayerStreamState(stream, startPositionMs) }
     var activeStream by perStream.activeStream
+    var partyDialogVisible by remember(watchParty) { mutableStateOf(false) }
+    val partyGuest = watchParty?.isGuest == true
+    CompiledSeparately {
+        if (!device.isTv && watchParty != null) {
+            DisposableEffect(watchParty, controller, partyEpisode, activeStream.url) {
+                val detach = controller?.let { watchParty.bind(it, partyEpisode, activeStream.url) }
+                onDispose { detach?.invoke() }
+            }
+            if (partyDialogVisible) WatchPartyDialog(watchParty, onDismiss = { partyDialogVisible = false })
+        }
+    }
     var translationVisible by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
     // Shared by the media listener and the Up Next controls, across compiled sections.
     val latestEnded by rememberUpdatedState(onEnded)
@@ -1703,6 +1720,7 @@ fun PlayerSurface(
     // plays, and credits that run to the last frame end the episode, after which auto-play decides.
     LaunchedEffect(
         autoSkipIntroOutro,
+        partyGuest,
         controller,
         positionMs,
         durationMs,
@@ -1724,7 +1742,7 @@ fun PlayerSurface(
             }
         }
         val activeController = controller ?: return@LaunchedEffect
-        if (!autoSkipIntroOutro) {
+        if (!autoSkipIntroOutro || partyGuest) {
             autoSkipCountdown = null
             return@LaunchedEffect
         }
@@ -1784,7 +1802,7 @@ fun PlayerSurface(
             )
         }
     }
-    val nextEpisodeCardVisible = autoplay &&
+    val nextEpisodeCardVisible = autoplay && !partyGuest &&
         // "Pause at the end of this episode" means the credits run out and nothing follows. A card
         // counting down to the next one would contradict it, and its countdown would only be
         // refused at the end anyway.
@@ -2246,9 +2264,9 @@ fun PlayerSurface(
                 positionMs = positionMs,
                 durationMs = durationMs,
                 dragGestures = playerGestures,
-                slideToSeek = playerSeekGesture,
+                slideToSeek = playerSeekGesture && !partyGuest,
                 holdSpeed = holdPlaybackSpeed,
-                holdSpeedEnabled = holdToSpeedEnabled,
+                holdSpeedEnabled = holdToSpeedEnabled && !partyGuest,
                 onTap = {
                     phoneControlsVisible = !phoneControlsVisible
                     phoneControlsInteraction++
@@ -2256,7 +2274,7 @@ fun PlayerSurface(
                 // The sides seek by ten seconds (the gesture layer commits that through onSeek);
                 // only the middle toggles playback, which is what double-tap did everywhere before.
                 onDoubleTap = { zone ->
-                    if (zone == PlayerDoubleTapZone.PlayPause) {
+                    if (zone == PlayerDoubleTapZone.PlayPause && !partyGuest) {
                         val active = controller ?: return@PlayerGestureControls
                         playbackGestureIsPlaying = togglePlayerPlayback(active)
                         if (!device.isTv) com.anilili.ui.easteregg.HiddenSparks.hit("pause", 5, "Even filler episodes have better pacing.", daily = true)
@@ -2265,10 +2283,11 @@ fun PlayerSurface(
                     }
                 },
                 onSeek = { target ->
-                    controller?.seekTo(target)
+                    if (!partyGuest) controller?.seekTo(target)
                     phoneControlsInteraction++
                 },
                 onHoldSpeed = { active ->
+                    if (partyGuest) return@PlayerGestureControls
                     val activeController = controller ?: return@PlayerGestureControls
                     if (active) {
                         preHoldSpeed = activeController.playbackParameters.speed
@@ -2299,16 +2318,16 @@ fun PlayerSurface(
                 hasNext = hasNextEpisode,
                 onPrevious = { currentOnPreviousEpisode?.invoke() },
                 onRewind = {
-                    controller?.seekBack()
+                    if (!partyGuest) controller?.seekBack()
                     phoneControlsInteraction++
                 },
                 onPlayPause = {
                     if (controller != null && !device.isTv) com.anilili.ui.easteregg.HiddenSparks.hit("pause", 5, "Even filler episodes have better pacing.", daily = true)
-                    controller?.let(::togglePlayerPlayback)
+                    if (!partyGuest) controller?.let(::togglePlayerPlayback)
                     phoneControlsInteraction++
                 },
                 onForward = {
-                    controller?.seekForward()
+                    if (!partyGuest) controller?.seekForward()
                     phoneControlsInteraction++
                 },
                 onNext = { currentOnNextEpisode() },
@@ -2320,6 +2339,13 @@ fun PlayerSurface(
                 playbackSpeed = playbackSpeed,
                 markers = seekMarkers,
                 topRightIcons = {
+                    if (watchParty != null) {
+                        PlayerControlIconButton(
+                            if (watchParty.isActive) "Watch together · active" else "Watch together",
+                            Icons.Default.Group,
+                            onClick = { partyDialogVisible = true; phoneControlsInteraction++ },
+                        )
+                    }
                     onAddToList?.let { openList ->
                         PlayerControlIconButton(
                             "Add to My List",
