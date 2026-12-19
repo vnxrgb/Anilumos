@@ -1,5 +1,7 @@
 package com.anilili.ui.watch
 
+import com.anilili.ui.watch.together.WatchPartySession
+
 
 
 
@@ -291,6 +293,11 @@ fun WatchScreen(
     val openEpisodesInExternalPlayer by SettingsStore.openEpisodesInExternalPlayer.collectAsState()
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
+    val partyScope = rememberCoroutineScope()
+    val watchParty = remember(animeId, device.isTv) {
+        if (device.isTv) null else WatchPartySession(animeId, partyScope)
+    }
+    DisposableEffect(watchParty) { onDispose { watchParty?.dispose() } }
     var webFallback by remember { mutableStateOf(false) }
     // On television this route *is* the player: it opens fullscreen, it never leaves fullscreen,
     // and Back goes to the anime page the viewer came from. The page that used to sit under the
@@ -548,6 +555,7 @@ fun WatchScreen(
                 CompositionLocalProvider(LocalPlayerInPictureInPicture provides inPictureInPicture) {
                 WatchContent(
                     data = data,
+                    watchParty = watchParty,
                     fullscreen = fullscreen || inPictureInPicture,
                     saved = saved,
                     onToggleSaved = {
@@ -579,7 +587,7 @@ fun WatchScreen(
                     onRequestAllSources = vm::validateRemainingSources,
                     onRetryMiruroSources = vm::retryMiruroServers,
                     onSelectEpisode = { index ->
-                        val useExternalPlayer = SettingsStore.openEpisodesInExternalPlayer.value
+                        val useExternalPlayer = SettingsStore.openEpisodesInExternalPlayer.value && watchParty?.isActive != true
                         externalPlaybackRequested = useExternalPlayer
                         if (useExternalPlayer) PlaybackService.stopActivePlayback()
                         if (device.isTv) fullscreen = true
@@ -715,10 +723,19 @@ private fun WatchContent(
     onDownloadSeries: (List<EpisodeItem>, DownloadQuality) -> Unit = { _, _ -> },
     /** The episode as an external player hand-off, given the length the player has measured. */
     externalPlaybackSession: ((Long) -> ExternalPlaybackSession)? = null,
+    watchParty: WatchPartySession? = null,
 ) {
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
     val isMovie = isMovieFormat(data.seriesFormat)
+    // The host names the episode by catalog number, not provider URL or list index.
+    val partyEpisode = watchParty?.remoteEpisode
+    LaunchedEffect(watchParty, partyEpisode, data.current.number, data.episodes) {
+        if (watchParty?.isGuest == true && partyEpisode != null && partyEpisode != data.current.number.toString()) {
+            val index = data.episodes.indexOfFirst { it.number.toString() == partyEpisode }
+            if (index >= 0) onSelectEpisode(index)
+        }
+    }
     val afterglowEnabled by SettingsStore.afterglow.collectAsState()
     val afterglowPip = LocalPlayerInPictureInPicture.current
     var afterglowFinished by remember(data.anilistId, data.currentIndex, data.chosenStream?.url) { mutableStateOf(false) }
@@ -1459,6 +1476,8 @@ private fun WatchContent(
                             // the picture for the whole episode.
                         }
                     else -> PlayerSurface(
+                        watchParty = watchParty,
+                        partyEpisode = data.current.number.toString(),
                         externalPlaybackSession = externalPlaybackSession,
                         stream = stream,
                         qualityStreams = data.sources.streams.filterNot(StreamItem::isEmbed),
@@ -1488,6 +1507,7 @@ private fun WatchContent(
                         episode = data.current.displayNumber,
                         autoAdvanced = data.autoAdvanced,
                         onEnded = {
+                            if (watchParty?.isGuest == true) return@PlayerSurface
                             if (!device.isTv && !afterglowPip) HiddenSparks.episodeEnded(data.anilistId, data.current.displayNumber, afterglowSeriesComplete(data.declaredSeriesStatus, data.declaredEpisodeCount, data.current.number.toDouble(), isMovie), data.declaredEpisodeCount)
                             if (!SleepTimer.consumeEpisodeEnd()) {
                                 if (data.canAdvance && SettingsStore.autoplay.value) onAutoAdvance()
@@ -1509,16 +1529,16 @@ private fun WatchContent(
                         startPositionMs = data.startPositionMs,
                         onProgress = onProgress,
                         onPreviousEpisode = onPrev,
-                        hasNextEpisode = data.canAdvance,
+                        hasNextEpisode = data.canAdvance && watchParty?.isGuest != true,
                         nextSeasonLabel = data.nextSeason?.label?.takeIf { movesIntoNextSeason },
                         nextEpisodeIndex = nextEpisodeIndex,
                         fillerSkip = fillerSkip,
-                        hasPreviousEpisode = data.hasPrev,
+                        hasPreviousEpisode = data.hasPrev && watchParty?.isGuest != true,
                         focusPlayerOnStart = fullscreen,
                         isFullscreen = fullscreen,
                         episodes = if (isMovie) emptyList() else data.episodes,
                         currentIndex = data.currentIndex,
-                        onSelectEpisode = onSelectEpisode,
+                        onSelectEpisode = onSelectEpisode.takeUnless { watchParty?.isGuest == true },
                         onAddToList = { listStatusDialogVisible = true },
                         onControlsVisibilityChanged = onControlsVisibilityChanged,
                         onPlaybackActiveChanged = { playerHasPicture = it },
