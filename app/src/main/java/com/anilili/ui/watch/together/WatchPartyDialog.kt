@@ -19,6 +19,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MoreVert
@@ -165,6 +167,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
     val messages = rememberLazyListState()
     var draft by rememberSaveable(room.code) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    var controlMenu by remember { mutableStateOf(false) }
     var copied by remember(room.code) { mutableStateOf(false) }
     val ready = room.active && room.relays > 0 && (room.hosting || room.hostReady)
     val send: () -> Unit = { if (ready && draft.isNotBlank() && session.chat(draft)) draft = "" }
@@ -178,8 +181,28 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                     Text("Watch together", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (room.active) {
                         Box {
-                            IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.MoreVert, "Room options") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            IconButton(onClick = { controlMenu = false; menu = true }, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.MoreVert, "Room options") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false; controlMenu = false }) {
+                                if (controlMenu && room.hosting) {
+                                    DropdownMenuItem(text = { Text("Playback controls", fontWeight = FontWeight.SemiBold) },
+                                        leadingIcon = { Icon(Icons.Default.ArrowBack, "Back") },
+                                        onClick = { controlMenu = false })
+                                    DropdownMenuItem(text = { Text(if (room.controlMode == "host") "Host only" else "Reclaim controls") },
+                                        trailingIcon = { if (room.controlMode == "host") Icon(Icons.Default.Check, "Selected") },
+                                        onClick = { session.setControlMode("host"); menu = false; controlMenu = false })
+                                    DropdownMenuItem(text = { Text("Everyone") },
+                                        trailingIcon = { if (room.controlMode == "everyone") Icon(Icons.Default.Check, "Selected") },
+                                        onClick = { session.setControlMode("everyone"); menu = false; controlMenu = false })
+                                    if (session.controlMembers.isNotEmpty()) {
+                                        HorizontalDivider()
+                                        session.controlMembers.forEach { (id, name) ->
+                                            DropdownMenuItem(text = { Text("Give controls to $name", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                                trailingIcon = { if (room.controlMode == "selected" && room.controllerId == id) Icon(Icons.Default.Check, "Selected") },
+                                                onClick = { session.setControlMode("selected", id); menu = false; controlMenu = false })
+                                        }
+                                    }
+                                } else {
+                                if (room.hosting) DropdownMenuItem(text = { Text("Playback controls") }, onClick = { controlMenu = true })
                                 if (compact) {
                                     DropdownMenuItem(text = { Text("Copy room code") }, onClick = { copyInvite(context, room.code); menu = false })
                                     DropdownMenuItem(text = { Text("Share invite") }, onClick = { shareInvite(context, room.code, session.invitationUrl()); menu = false })
@@ -187,6 +210,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                                 }
                                 DropdownMenuItem(text = { Text("Resync playback") }, enabled = ready, onClick = { session.resync(); menu = false })
                                 DropdownMenuItem(text = { Text(if (room.hosting) "End room" else if (room.hostReady) "Leave room" else "Cancel joining", color = colors.error) }, onClick = { menu = false; session.leave(); session.closePanel() })
+                                }
                             }
                         }
                     }
@@ -201,6 +225,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                         if (room.hosting) Text("Host", style = MaterialTheme.typography.labelSmall, color = colors.primary)
                     }
                     if (!compact) {
+                        Text(session.controlLabel, style = MaterialTheme.typography.labelSmall, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Surface(shape = RoundedCornerShape(14.dp), color = colors.surfaceVariant.copy(alpha = .45f), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(start = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (copied) "Copied" else room.code, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
@@ -232,8 +257,14 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                             Text(if (ready) "Say hi to your friends." else "Waiting to connect…", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                         itemsIndexed(reversed, key = { _, line -> line.id }) { index, line ->
+                            if (line.activity) {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                                    Text(line.message, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                                return@itemsIndexed
+                            }
                             val older = reversed.getOrNull(index + 1)
-                            val newGroup = older == null || older.name != line.name || older.mine != line.mine
+                            val newGroup = older == null || older.activity || older.name != line.name || older.mine != line.mine
                             Row(Modifier.fillMaxWidth().padding(top = if (newGroup) 5.dp else 0.dp), horizontalArrangement = if (line.mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top) {
                                 if (!line.mine) {
                                     if (newGroup) Box(Modifier.size(26.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {

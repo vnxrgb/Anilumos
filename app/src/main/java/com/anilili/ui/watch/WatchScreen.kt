@@ -738,6 +738,19 @@ private fun WatchContent(
             if (index >= 0) onSelectEpisode(index)
         }
     }
+    val partyPlaybackAllowed = watchParty?.canControlPlayback != false
+    val latestEpisodeSelection by rememberUpdatedState(onSelectEpisode)
+    DisposableEffect(watchParty, data.anilistId, data.current.number, data.episodes) {
+        val detach = watchParty?.bindEpisodeSelector(data.anilistId, data.current.number.toString(), data.episodes.map { it.number.toString() }) { index ->
+            latestEpisodeSelection(index)
+        }
+        onDispose { detach?.invoke() }
+    }
+    val partySelectEpisode: (Int) -> Unit = { index ->
+        if (watchParty?.isActive == true) {
+            if (partyPlaybackAllowed) data.episodes.getOrNull(index)?.let { watchParty.requestEpisode(it.number.toString()) }
+        } else onSelectEpisode(index)
+    }
     val afterglowEnabled by SettingsStore.afterglow.collectAsState()
     val afterglowPip = LocalPlayerInPictureInPicture.current
     val partyDock = watchParty?.panelVisible == true && !device.isTv && !afterglowPip
@@ -773,14 +786,21 @@ private fun WatchContent(
     val autoSkipRecapEpisodes by SettingsStore.autoSkipRecapEpisodes.collectAsState()
     val nextEpisodeIndex = data.nextIndex(skipFiller = autoSkipFiller, skipRecap = autoSkipRecapEpisodes)
     val movesIntoNextSeason = data.advancesIntoNextSeason(skipFiller = autoSkipFiller, skipRecap = autoSkipRecapEpisodes)
-    val fillerSkip = if (!isMovie && data.canSkipFiller) {
+    val roomActive = watchParty?.isActive == true
+    val partyNext: () -> Unit = {
+        if (watchParty?.isActive == true) nextEpisodeIndex?.let(partySelectEpisode) else onNext()
+    }
+    val partyPrevious: () -> Unit = {
+        if (watchParty?.isActive == true) partySelectEpisode(data.currentIndex - 1) else onPrev()
+    }
+    val fillerSkip = if (!isMovie && data.canSkipFiller && partyPlaybackAllowed && (!roomActive || !data.advancesIntoNextSeason(skipFiller = true))) {
         val target = if (data.advancesIntoNextSeason(skipFiller = true)) {
             data.nextSeason?.label ?: "next season"
         } else {
             data.nextIndex(skipFiller = true)
                 ?.let { "Episode ${data.episodes[it].displayNumber}" } ?: "next episode"
         }
-        PlayerFillerSkip(target = target, onSkip = onSkipFiller)
+        PlayerFillerSkip(target = target, onSkip = { if (roomActive) data.nextIndex(skipFiller = true)?.let(partySelectEpisode) else onSkipFiller() })
     } else {
         null
     }
@@ -1529,7 +1549,7 @@ private fun WatchContent(
                                 }
                             }
                         },
-                        onNextEpisode = onNext,
+                        onNextEpisode = partyNext,
                         onAutoAdvance = onAutoAdvance,
                         onError = onPlaybackError,
                         onStalled = { source, elapsed ->
@@ -1540,17 +1560,17 @@ private fun WatchContent(
                         onToggleFullscreen = onToggleFullscreen,
                         startPositionMs = data.startPositionMs,
                         onProgress = onProgress,
-                        onPreviousEpisode = onPrev,
-                        hasNextEpisode = data.canAdvance && watchParty?.isGuest != true,
-                        nextSeasonLabel = data.nextSeason?.label?.takeIf { movesIntoNextSeason },
+                        onPreviousEpisode = partyPrevious,
+                        hasNextEpisode = data.canAdvance && partyPlaybackAllowed && (!roomActive || nextEpisodeIndex != null && !movesIntoNextSeason),
+                        nextSeasonLabel = data.nextSeason?.label?.takeIf { movesIntoNextSeason && !roomActive },
                         nextEpisodeIndex = nextEpisodeIndex,
                         fillerSkip = fillerSkip,
-                        hasPreviousEpisode = data.hasPrev && watchParty?.isGuest != true,
+                        hasPreviousEpisode = data.hasPrev && partyPlaybackAllowed,
                         focusPlayerOnStart = fullscreen,
                         isFullscreen = fullscreen,
                         episodes = if (isMovie) emptyList() else data.episodes,
                         currentIndex = data.currentIndex,
-                        onSelectEpisode = onSelectEpisode.takeUnless { watchParty?.isGuest == true },
+                        onSelectEpisode = partySelectEpisode.takeIf { partyPlaybackAllowed },
                         onAddToList = { listStatusDialogVisible = true },
                         onControlsVisibilityChanged = onControlsVisibilityChanged,
                         onPlaybackActiveChanged = { playerHasPicture = it },
@@ -1686,7 +1706,7 @@ private fun WatchContent(
                 onChangeCategory = onChangeCategory,
                 onRequestAllSources = onRequestAllSources,
                 onRetryMiruroSources = onRetryMiruroSources,
-                onSelectEpisode = onSelectEpisode,
+                onSelectEpisode = partySelectEpisode,
                 openSourcePickerRequest = sourcePickerRequest,
                 ambientCards = statusAmbient && ambientPalette.spatialLight != null,
                 episodeColumnsOverride = if (wideWatch) com.anilili.ui.adaptive.tabletEpisodeColumns(availableWidthDp.value * .40f) else null,

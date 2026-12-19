@@ -69,6 +69,25 @@ class WatchPartyProtocolTest {
         assertEquals("", canonicalPartyEpisode("invalid"))
     }
 
+    @Test fun playbackPermissionModesKeepTheHostAuthoritative() {
+        assertTrue(partyMayControl("host", "host", "host", ""))
+        assertFalse(partyMayControl("host", "guest", "host", ""))
+        assertTrue(partyMayControl("host", "host", "selected", "guest"))
+        assertTrue(partyMayControl("host", "guest", "selected", "guest"))
+        assertFalse(partyMayControl("host", "other", "selected", "guest"))
+        assertTrue(partyMayControl("host", "other", "everyone", ""))
+        assertFalse(partyMayControl("host", "", "everyone", ""))
+        assertFalse(partyMayControl("host", "guest", "host", "guest"))
+    }
+
+    @Test fun playbackActivityFormatsTimesAndIsDistinctFromChat() {
+        assertEquals("0:05", partyPlaybackTime(5_000))
+        assertEquals("13:58", partyPlaybackTime(838_000))
+        assertEquals("1:01:05", partyPlaybackTime(3_665_000))
+        assertTrue(PartyChat("activity", "", "gian paused playback", false, activity = true).activity)
+        assertFalse(PartyChat("chat", "gian", "hi", false).activity)
+    }
+
     @Test fun positionProjectionHonorsPauseSpeedAndTimeBounds() {
         val frame = PartyFrame("state", 1, 1, 1, position = 10_000, playing = true, speed = 1.5f)
         assertEquals(13_000L, partyTargetPosition(frame, 1_000, 3_000))

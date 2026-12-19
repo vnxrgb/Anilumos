@@ -97,8 +97,9 @@ internal fun PlayerSeekBar(
     trackInk: Color = Color.White,
     accentOverride: Color? = null,
     reversed: Boolean = false,
+    interactionEnabled: Boolean = true,
 ) {
-    val enabled = durationMs > 0L
+    val enabled = durationMs > 0L && interactionEnabled
     // Held while a finger is down so the bar tracks the finger rather than the once-a-second
     // position update, and the seek is committed on release instead of on every drag sample.
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
@@ -106,6 +107,7 @@ internal fun PlayerSeekBar(
     val currentOnInteract by rememberUpdatedState(onInteract)
     val currentOnScrubChange by rememberUpdatedState(onScrubChange)
     val currentDurationMs by rememberUpdatedState(durationMs)
+    val currentEnabled by rememberUpdatedState(enabled)
 
     val fraction = scrubFraction ?: playedFraction(positionMs, durationMs)
     val buffered = bufferedFraction(bufferedPositionMs, durationMs)
@@ -139,7 +141,7 @@ internal fun PlayerSeekBar(
     fun commit(target: Long) {
         // A stream may switch to unknown duration while a drag is in progress.
         val validDuration = currentDurationMs
-        if (validDuration <= 0L) return
+        if (!currentEnabled || validDuration <= 0L) return
         currentOnSeek(target.coerceIn(0L, validDuration))
         currentOnInteract()
     }
