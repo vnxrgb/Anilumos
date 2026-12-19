@@ -115,7 +115,7 @@ fun AnimeListActionsDialog(
     completedMarksWatched: Boolean = false,
     totalEpisodes: Int? = null,
 ) {
-    val service = AccountService.active
+    val service = AccountService.libraryView
     val linkedServices = AccountService.linked
     val destinationLabel = linkedServices.joinToString(" & ") { it.label }
     val remoteStatuses by LibraryStore.remoteStatuses.collectAsState()

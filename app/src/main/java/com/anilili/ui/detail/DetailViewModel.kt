@@ -325,7 +325,10 @@ class DetailViewModel : ViewModel() {
         }
     }
 
-    fun refresh(id: Int) = load(id, force = true)
+    fun refresh(id: Int) {
+        com.anilili.data.library.LibraryStore.refreshRemoteLibrary(force = true)
+        load(id, force = true)
+    }
 
     /**
      * Replaces the cached record [shown] was drawn from with AniList's live one, silently: no

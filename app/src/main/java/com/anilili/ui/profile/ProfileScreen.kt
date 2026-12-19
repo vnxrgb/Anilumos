@@ -434,9 +434,8 @@ fun ProfileScreen(
     }
 
     val profile = (profileState as? UiState.Success)?.data?.takeIf { it.service == AccountService.libraryView }
-    val alternateLibrary = profile != null && profile.service != AccountService.active
     val combinedWatchlist = remember(profile, watchlist, history) {
-        buildCombinedWatchlist(profile, if (alternateLibrary) emptyList() else watchlist, history)
+        buildCombinedWatchlist(profile, watchlist, history)
     }
     // Signed out, or before the account's lists land, the watchlist is the only list there is —
     // beside Completed, once something has been marked watched on this device.
@@ -457,7 +456,7 @@ fun ProfileScreen(
                     LibraryView.WATCHING -> aniListCards(profile?.watching.orEmpty())
                     LibraryView.REWATCHING -> aniListCards(profile?.rewatching.orEmpty())
                     LibraryView.PAUSED -> aniListCards(profile?.paused.orEmpty())
-                    LibraryView.COMPLETED -> completedCards(profile, if (alternateLibrary) emptyList() else localWatched)
+                    LibraryView.COMPLETED -> completedCards(profile, localWatched)
                     LibraryView.DROPPED -> aniListCards(profile?.dropped.orEmpty())
                 },
                 format = selectedFormat,
@@ -910,7 +909,7 @@ fun ProfileScreen(
                                 key = "custom_$key",
                                 title = list.name,
                                 cards = cards,
-                                subtitle = "${cards.size} anime · " + when (profile?.service ?: AccountService.active) {
+                                subtitle = "${cards.size} anime · " + when (profile?.service ?: AccountService.libraryView) {
                                     AccountService.ANILIST -> "Your AniList custom list"
                                     AccountService.MAL -> "A MyAnimeList tag"
                                     null -> "On this device"
@@ -1526,7 +1525,7 @@ private fun ProfileSheet(
 ) {
     val success = state as? UiState.Success
     val viewer = success?.data?.viewer
-    val service = success?.data?.service ?: AccountService.active
+    val service = success?.data?.service ?: AccountService.libraryView
     val serviceLabel = if (AccountService.linked.size > 1) "both accounts" else service?.label ?: "your account"
     var confirmingLogout by remember { mutableStateOf(false) }
     var dashboardTab by rememberSaveable { mutableStateOf(DashboardTab.OVERVIEW) }
@@ -2341,7 +2340,7 @@ private fun SavedAnimeCard(
     val context = LocalContext.current
     val poster = rememberPosterElements()
     val scope = rememberCoroutineScope()
-    val service = AccountService.active
+    val service = AccountService.libraryView
     val linkedServices = AccountService.linked
     val destinationLabel = linkedServices.joinToString(" & ") { it.label }
     var actionsVisible by remember { mutableStateOf(false) }
@@ -2898,7 +2897,7 @@ internal fun ConnectedListAccounts(onConnect: (AccountService) -> Unit, onDiscon
             )
         }
         if (ani != null && mal) {
-            com.anilili.ui.dialogs.MidnightInlineNotice("Playback and supported list changes sync to both services. Change your primary status-list view in Settings → Accounts.")
+            com.anilili.ui.dialogs.MidnightInlineNotice("Playback and supported list changes sync to both services. Change your primary library in Settings → Accounts.")
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -22,6 +23,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MoreVert
@@ -186,6 +196,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
     val goBack: () -> Unit = { page = if (page == RoomPage.CONTROLS) RoomPage.OPTIONS else RoomPage.CHAT }
     BackHandler(enabled = room.active && page != RoomPage.CHAT, onBack = goBack)
     var copied by remember(room.code) { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1800); copied = false } }
     val ready = room.active && room.relays > 0 && (room.hosting || room.hostReady)
     val send: () -> Unit = { if (ready && draft.isNotBlank() && session.chat(draft)) draft = "" }
     Surface(modifier.fillMaxSize(), color = Midnight.Bg2, contentColor = Midnight.Text) {
@@ -252,42 +263,47 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                                 }
                             }
                         } else {
-                            if (room.hosting) {
-                                MidnightSettingRow(
-                                    title = "Playback controls",
-                                    value = when (room.controlMode) {
+                            if (room.hosting || ready) RoomOptionGroup {
+                                if (room.hosting) {
+                                    RoomOptionRow(Icons.Default.PlayArrow, "Playback controls", value = when (room.controlMode) {
                                         "everyone" -> "Everyone"
                                         "selected" -> "Selected member"
                                         else -> "Host only"
-                                    },
-                                    onClick = { page = RoomPage.CONTROLS },
-                                )
-                            } else {
-                                Text(session.controlLabel, color = Midnight.Text2, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
+                                    }, onClick = { page = RoomPage.CONTROLS })
+                                    if (ready) MidnightRule()
+                                }
+                                if (ready) RoomOptionRow(Icons.Default.Refresh, "Resync playback", onClick = { session.resync(); page = RoomPage.CHAT })
                             }
-                            MidnightSettingRow(title = "Copy room code", value = room.code,
-                                onClick = { copyInvite(context, room.code); copied = true; page = RoomPage.CHAT })
-                            MidnightSettingRow(title = "Copy invite link",
-                                onClick = {
+                            Spacer(Modifier.height(8.dp))
+                            RoomOptionGroup {
+                                RoomOptionRow(Icons.Default.ContentCopy, "Copy room code", value = room.code,
+                                    onClick = { copyInvite(context, room.code); copied = true; page = RoomPage.CHAT })
+                                MidnightRule()
+                                RoomOptionRow(Icons.Default.Link, "Copy invite link", onClick = {
                                     copyInvite(context, session.invitationUrl() ?: "${PartyInvitation.WEB_ADDRESS}#${room.code}", link = true)
                                     android.widget.Toast.makeText(context, "Invite link copied", android.widget.Toast.LENGTH_SHORT).show()
                                     page = RoomPage.CHAT
                                 })
-                            MidnightSettingRow(title = "Share invite",
-                                onClick = { shareInvite(context, room.code, session.invitationUrl()); page = RoomPage.CHAT })
-                            if (ready) MidnightSettingRow(title = "Resync playback",
-                                onClick = { session.resync(); page = RoomPage.CHAT })
-                            MidnightSettingSwitchRow(title = "Floating comments", checked = session.floatingComments,
-                                onCheckedChange = session::setFloatingComments)
-                            MidnightRule()
-                            MidnightQuietAction(
-                                text = if (room.hosting) "End room" else if (room.hostReady) "Leave room" else "Cancel joining",
-                                destructive = true,
-                                modifier = Modifier.padding(top = 8.dp),
-                                onClick = {
-                                    if (room.hosting) confirmEnd = true else { session.leave(); session.closePanel() }
-                                },
-                            )
+                                MidnightRule()
+                                RoomOptionRow(Icons.Default.Share, "Share invite", onClick = { shareInvite(context, room.code, session.invitationUrl()); page = RoomPage.CHAT })
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            RoomOptionGroup {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 48.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(Icons.Default.ChatBubbleOutline, null, tint = colors.primary, modifier = Modifier.size(19.dp))
+                                    Text("Floating comments", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                    Switch(checked = session.floatingComments, onCheckedChange = session::setFloatingComments)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            RoomOptionGroup {
+                                RoomOptionRow(Icons.Default.ExitToApp,
+                                    if (room.hosting) "End room" else if (room.hostReady) "Leave room" else "Cancel joining",
+                                    destructive = true, onClick = {
+                                        if (room.hosting) confirmEnd = true else { session.leave(); session.closePanel() }
+                                    })
+                            }
                         }
                     }
                 } else {
@@ -297,11 +313,20 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                         if (room.hosting) Text("Host", style = MaterialTheme.typography.labelSmall, color = colors.primary)
                     }
                     if (!compact) {
-                        Text(session.controlLabel, style = MaterialTheme.typography.labelSmall, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            room.participants.take(4).forEach { name ->
+                                Box(Modifier.size(23.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(name.take(1).uppercase(), color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Text(session.controlLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Surface(shape = RoundedCornerShape(14.dp), color = colors.surfaceVariant.copy(alpha = .45f), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(start = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (copied) "Copied" else room.code, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
-                                IconButton(onClick = { copyInvite(context, room.code); copied = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.ContentCopy, "Copy room code", modifier = Modifier.size(17.dp)) }
+                                Text(room.code, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+                                IconButton(onClick = { copyInvite(context, room.code); copied = true }, modifier = Modifier.size(40.dp)) {
+                                    Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, if (copied) "Code copied" else "Copy room code", tint = if (copied) Midnight.Green else colors.onSurface, modifier = Modifier.size(17.dp))
+                                }
                                 IconButton(onClick = { shareInvite(context, room.code, session.invitationUrl()) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Share, "Share invite", modifier = Modifier.size(19.dp)) }
                             }
                         }
@@ -333,7 +358,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                     LazyColumn(
                         state = messages, reverseLayout = true,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.Bottom),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
                         if (room.chat.isEmpty()) item {
@@ -368,8 +393,19 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                         if (room.chat.isNotEmpty() && (messages.firstVisibleItemIndex <= 1 || room.chat.last().mine)) messages.scrollToItem(0)
                     }
                     if (!compact) {
-                        MidnightRule()
-                        MidnightSettingSwitchRow(title = "Floating comments", checked = session.floatingComments, onCheckedChange = session::setFloatingComments)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                            Surface(
+                                onClick = { session.setFloatingComments(!session.floatingComments) },
+                                shape = CircleShape,
+                                color = if (session.floatingComments) colors.secondaryContainer else colors.surfaceVariant.copy(alpha = .55f),
+                                contentColor = if (session.floatingComments) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                            ) {
+                                Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.ChatBubbleOutline, null, modifier = Modifier.size(14.dp))
+                                    Text(if (session.floatingComments) "Floating on" else "Floating off", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
                     }
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PartyMessageInput(draft, { draft = it }, onSend = send, modifier = Modifier.weight(1f))
@@ -389,4 +425,26 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
         onConfirm = { confirmEnd = false; session.leave(); session.closePanel() },
         onDismiss = { confirmEnd = false },
     )
+}
+
+@Composable
+private fun RoomOptionGroup(content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        color = Midnight.Panel2, contentColor = Midnight.Text, border = BorderStroke(.75.dp, Midnight.Line2)) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun RoomOptionRow(icon: ImageVector, title: String, value: String? = null,
+    destructive: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (destructive) colors.error else colors.onSurface
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, tint = if (destructive) colors.error else colors.primary, modifier = Modifier.size(19.dp))
+        Text(title, color = tint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        if (!destructive) Icon(Icons.Default.ChevronRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+    }
 }

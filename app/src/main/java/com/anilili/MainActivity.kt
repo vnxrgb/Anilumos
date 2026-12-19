@@ -546,7 +546,10 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         DiagnosticsLog.event("MainActivity.onStart")
         PlaybackService.allowMediaButtonResume()
-        LibraryStore.refreshRemoteLibrary()
+        lifecycleScope.launch {
+            SettingsStore.awaitLoaded()
+            LibraryStore.refreshRemoteLibrary()
+        }
         // A save the account never received — made offline, or during a service outage — is
         // re-offered here. No-ops unless something is actually outstanding.
         LibraryStore.retryPendingSavedSync()

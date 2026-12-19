@@ -436,6 +436,7 @@ class HomeViewModel : ViewModel() {
      * an episode tonight should not need the app restarted to be believed.
      */
     fun refresh() {
+        LibraryStore.refreshRemoteLibrary(force = true)
         load(force = true)
         refreshContinueWatching(force = true)
     }

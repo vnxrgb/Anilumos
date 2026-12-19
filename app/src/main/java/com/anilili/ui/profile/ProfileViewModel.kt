@@ -109,8 +109,8 @@ class ProfileViewModel : ViewModel() {
                     AccountService.MAL -> repo.malViewer() to repo.malAnimeList()
                 }
                 if (AccountService.libraryView != service) return@launch
-                // An alternate view must not replace the primary sync snapshot or import its saves.
-                if (service == AccountService.active) LibraryStore.hydrateRemoteLibrary(allEntries, customListNames, service)
+                // The chosen library is the shared read snapshot, including Home and Details.
+                LibraryStore.hydrateRemoteLibrary(allEntries, customListNames, service)
                 // Entries kept in custom lists only belong to no status section.
                 val entries = allEntries.filterNot { it.hiddenFromStatusLists }
                 val watching = entries.filter { it.status == "CURRENT" }
@@ -176,11 +176,12 @@ class ProfileViewModel : ViewModel() {
     }
 
     fun disconnect(service: AccountService) {
-        val primary = AccountService.active
+        val primary = AccountService.libraryView
+        val owner = AccountService.active
         loadJob?.cancel()
         loadJob = null
         if (service == AccountService.ANILIST) AuthManager.logout() else MalAuthManager.logout()
-        if (primary != AccountService.active) LibraryStore.clearRemoteLibrary()
+        if (primary != AccountService.libraryView || owner != AccountService.active) LibraryStore.clearRemoteLibrary()
         loadIfLoggedIn(refresh = true)
     }
 

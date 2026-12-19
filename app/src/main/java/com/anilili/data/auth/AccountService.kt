@@ -1,6 +1,6 @@
 package com.anilili.data.auth
 
-/** Both accounts can be linked; AniList remains the primary library view when available. */
+/** Both accounts can be linked; the preferred linked service supplies library reads. */
 enum class AccountService(val label: String) {
     ANILIST("AniList"),
     MAL("MyAnimeList"),
@@ -18,7 +18,7 @@ enum class AccountService(val label: String) {
                 if (MalAuthManager.isLoggedIn) add(MAL)
             }
         val active: AccountService? get() = linked.firstOrNull()
-        // Display choice only. Do not switch mutation ownership or migrate remote snapshots.
+        // Primary read source; mutation ownership stays stable and list edits still sync to both.
         val libraryView: AccountService? get() = selectLibraryView(linked, com.anilili.data.settings.SettingsStore.libraryViewService.value)
         internal fun selectLibraryView(connected: List<AccountService>, preference: String): AccountService? =
             connected.firstOrNull { it.name == preference } ?: connected.firstOrNull()

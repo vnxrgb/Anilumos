@@ -67,7 +67,7 @@ fun ContinueWatchingActionsDialog(
     onDismiss: () -> Unit,
     onOpenDetails: () -> Unit,
 ) {
-    val service = remember { AccountService.active }
+    val service = AccountService.libraryView
     val remoteStatuses by LibraryStore.remoteStatuses.collectAsState()
     val currentStatus = remoteStatuses[entry.anilistId]
     val scope = rememberCoroutineScope()
@@ -75,7 +75,7 @@ fun ContinueWatchingActionsDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun moveTo(status: String) {
-        if (busyStatus != null || status == currentStatus) return
+        if (busyStatus != null || (status == currentStatus && AccountService.linked.size < 2)) return
         busyStatus = status
         errorMessage = null
         scope.launch {
@@ -141,8 +141,7 @@ fun ContinueWatchingActionsDialog(
         )
         MidnightSettingRow(
             title = "Remove from Continue watching",
-            description = service?.let { "Only from this row. Your ${it.label} list stays as it is" }
-                ?: "Only from this row",
+            description = if (service != null) "Only from this row. Your connected lists stay as they are" else "Only from this row",
             danger = true,
             enabled = busyStatus == null,
             onClick = {
@@ -155,7 +154,7 @@ fun ContinueWatchingActionsDialog(
             MidnightInlineNotice("Sign in to AniList or MyAnimeList to move this title between lists.")
             return@MidnightDialogHost
         }
-        MidnightSectionLabel("Move on ${service.label}")
+        MidnightSectionLabel("Move on ${AccountService.linked.joinToString(" & ") { it.label }}")
         listDestinations.forEach { destination ->
             MidnightStatusRow(
                 label = destination.label,

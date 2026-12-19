@@ -174,6 +174,9 @@ class WatchPartySession(
     private var pool: RelayPool? = null
     private val jobs = mutableListOf<Job>()
     private val peers = mutableMapOf<String, Peer>()
+    // A timed-out member may resume using the same signed identity; an explicit leave cannot.
+    private val disconnectedPeers = linkedMapOf<String, Peer>()
+    private var hostWasDisconnected = false
     private val lastSequence = mutableMapOf<String, Long>()
     private var binding: Binding? = null
     private var remote: Remote? = null
@@ -300,7 +303,15 @@ class WatchPartySession(
         jobs += scope.launch {
             while (pool === connectedPool) {
                 if (ui.hosting) {
-                    peers.entries.removeAll { elapsed() - it.value.seenAt > 45_000 }
+                    if (ui.relays > 0) {
+                        val expired = peers.filterValues { elapsed() - it.seenAt > 45_000 }
+                        expired.forEach { (id, peer) ->
+                            peers.remove(id)
+                            disconnectedPeers[id] = peer
+                            activity("${peer.name.ifBlank { "Guest" }} disconnected")
+                        }
+                        while (disconnectedPeers.size > 32) disconnectedPeers.remove(disconnectedPeers.keys.first())
+                    }
                     lastControlAt.keys.removeAll { it.substringBefore(':') !in peers }
                     if (ui.controlMode == "selected" && ui.controllerId !in peers) setControlMode("host")
                     val requestsChanged = pendingGuests.entries.removeAll { elapsed() - it.value.seenAt > 75_000 }
@@ -324,7 +335,13 @@ class WatchPartySession(
                     announce(force = false)
                     val online = hostKey != null && elapsed() - lastHostAt < HOST_TIMEOUT_MS && ui.relays > 0
                     if (!online) {
-                        if (ui.hostReady) binding?.player?.pause()
+                        if (ui.hostReady) {
+                            binding?.player?.pause()
+                            if (hostKey != null && !hostWasDisconnected) {
+                                hostWasDisconnected = true
+                                appendActivity(UUID.randomUUID().toString(), "Host disconnected")
+                            }
+                        }
                         ui = ui.copy(hostReady = false, synced = false, status = when {
                             ui.relays == 0 -> "Reconnecting…"
                             hostKey == null -> if (waitingApproval) "Waiting for host approval…" else "Waiting for the host…"
@@ -481,8 +498,11 @@ class WatchPartySession(
             pendingGuests.remove(event.pubkey)
             approvedGuests.remove(event.pubkey)
             refreshRequests()
+            val alreadyPresent = event.pubkey in peers
+            val returning = disconnectedPeers.remove(event.pubkey) != null
             peers[event.pubkey] = Peer(frame.name, elapsed())
             send(snap.copy(type = "welcome", recipient = event.pubkey, nonce = frame.nonce, members = peers.size + 1, participants = members(), memberIds = memberIds()))
+            if (!alreadyPresent) activity("${frame.name.ifBlank { "Guest" }} ${if (returning) "reconnected" else "joined the room"}")
             return
         }
         if (isGuest && hostKey == null && frame.recipient == publicKey && frame.nonce == nonce && (acceptedHostKey == null || acceptedHostKey == event.pubkey)) {
@@ -503,7 +523,19 @@ class WatchPartySession(
         }
         if (frame.anime != anime) return
         if (ui.hosting) {
-            if (event.pubkey !in peers) return
+            if (event.pubkey !in peers) {
+                val disconnected = disconnectedPeers[event.pubkey] ?: return
+                if (frame.type == "bye") {
+                    disconnectedPeers.remove(event.pubkey)
+                    activity("${disconnected.name.ifBlank { "Guest" }} left the room")
+                    return
+                }
+                if (frame.type != "here" || peers.size >= MAX_GUESTS) return
+                disconnectedPeers.remove(event.pubkey)
+                peers[event.pubkey] = Peer(disconnected.name, elapsed())
+                activity("${disconnected.name.ifBlank { "Guest" }} reconnected")
+                publishState(force = true)
+            }
             peers[event.pubkey] = Peer(peers[event.pubkey]?.name ?: frame.name, elapsed())
         }
         when (frame.type) {
@@ -523,7 +555,9 @@ class WatchPartySession(
             "chat" -> if (ui.hosting || hostKey != null) appendChat(event.id, frame.name, frame.message, false)
             "bye" -> {
                 if (ui.hosting) {
-                    peers.remove(event.pubkey)
+                    val leaving = peers.remove(event.pubkey)
+                    disconnectedPeers.remove(event.pubkey)
+                    leaving?.let { activity("${it.name.ifBlank { "Guest" }} left the room") }
                     lastControlAt.keys.removeAll { it.startsWith(event.pubkey + ":") }
                     if (ui.controlMode == "selected" && ui.controllerId == event.pubkey) setControlMode("host")
                 }
@@ -623,6 +657,10 @@ class WatchPartySession(
         val networkDelay = (System.currentTimeMillis() - frame.timestamp).coerceIn(0, 1_500)
         remote = Remote(frame, now - networkDelay)
         lastHostAt = now
+        if (hostWasDisconnected) {
+            hostWasDisconnected = false
+            appendActivity(UUID.randomUUID().toString(), "Host reconnected")
+        }
         remoteEpisode = canonicalPartyEpisode(frame.episode)
         acceptPermissions(frame)
         ui = ui.copy(hostReady = true, memberCount = frame.members, participants = frame.participants)
@@ -812,6 +850,8 @@ class WatchPartySession(
         nonce = ""
         sequence = 0
         peers.clear()
+        disconnectedPeers.clear()
+        hostWasDisconnected = false
         lastSequence.clear()
         lastControlAt.clear()
         speedCommandJob?.cancel()

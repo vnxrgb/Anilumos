@@ -1519,8 +1519,8 @@ class MiruroRepository(
      * The ceiling is MyAnimeList's count on MAL, which refuses anything above it — AniList's and
      * MAL's idea of a season's length differ often enough for that to matter.
      */
-    suspend fun animeListProgress(anilistId: Int): AnimeListProgress? {
-        val service = AccountService.active ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()
+    suspend fun animeListProgress(anilistId: Int, service: AccountService = AccountService.libraryView
+        ?: AnililiError.ACCOUNT_SIGN_IN_REQUIRED.raise()): AnimeListProgress? {
         return when (service) {
             AccountService.ANILIST -> aniList.mediaListProgress(anilistId)?.let { progress ->
                 AnimeListProgress(progress, animeInfo(anilistId)?.episodes?.takeIf { it > 0 })

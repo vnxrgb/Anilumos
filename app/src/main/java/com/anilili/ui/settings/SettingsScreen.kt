@@ -403,7 +403,6 @@ fun SettingsScreen(
     val themeCustomSeed by SettingsStore.themeCustomSeed.collectAsState()
     val showColourPages by SettingsStore.showColourPages.collectAsState()
     val appBackdropSource by SettingsStore.appBackdropSource.collectAsState()
-    val appBackdropAnimeUrl by SettingsStore.appBackdropAnimeUrl.collectAsState()
     val appBackdropAnimeTitle by SettingsStore.appBackdropAnimeTitle.collectAsState()
     val appBackdropImage by SettingsStore.appBackdropImage.collectAsState()
     val appBackdropDim by SettingsStore.appBackdropDim.collectAsState()
@@ -1463,7 +1462,7 @@ fun SettingsScreen(
     when (openPicker) {
         SettingsPicker.PRIMARY_LIBRARY -> MidnightChoicePicker(
             kicker = "Accounts & sync", title = "Primary library",
-            explanation = "Choose which connected account supplies the anime status lists. Both accounts still sync; local custom lists retain their current owner.",
+            explanation = "Choose which connected account supplies anime status, watched progress, Continue Watching and My List. Both accounts still sync; local custom lists retain their current owner.",
             options = AccountService.linked, selected = libraryService ?: AccountService.ANILIST, label = { it.label },
             onSelect = { SettingsStore.setLibraryViewService(it.name) }, onDismiss = closePicker,
         )
@@ -1920,16 +1919,14 @@ fun SettingsScreen(
                 }
             },
             onSelect = { source ->
-                // A kind already chosen once comes straight back; only a first choice needs picking.
+                // Anime opens the picker each time; saved custom images can still be restored.
                 when (source) {
                     AppBackdropSource.NONE -> {
                         SettingsStore.setAppBackdropSource(source)
                         closePicker()
                     }
-                    AppBackdropSource.ANIME -> if (appBackdropAnimeUrl != null) {
-                        SettingsStore.setAppBackdropSource(source)
-                        closePicker()
-                    } else {
+                    AppBackdropSource.ANIME -> {
+                        // Selecting an anime again must allow choosing a different title or image.
                         openPicker = SettingsPicker.THEME_BACKDROP_ANIME
                     }
                     AppBackdropSource.IMAGE -> if (appBackdropImage != null) {

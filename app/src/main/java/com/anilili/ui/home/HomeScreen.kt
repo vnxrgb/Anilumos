@@ -1859,7 +1859,7 @@ private fun ContinueRail(
         MidnightConfirmDialog(
             kicker = "Continue watching",
             title = "Remove ${entry.title}?",
-            body = AccountService.active?.let {
+            body = AccountService.libraryView?.let {
                 "It comes off this row only. Your ${it.label} list stays as it is."
             } ?: "It comes off this row only.",
             confirmText = "Remove",

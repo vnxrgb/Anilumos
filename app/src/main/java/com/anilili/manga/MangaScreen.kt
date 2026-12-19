@@ -502,9 +502,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         if (activeChapter != null) {
             SideEffect { onHeroUnderBarsChanged(false) }
             AppChromeTakeoverEffect()
-            val distinct = if (openedFromDownloads) availableChapters.filter { it.language == activeChapter.language }.distinctBy { it.id } else availableChapters.distinctBy { it.chapterNumber ?: it.id }
-            val index = distinct.indexOfFirst { it.id == activeChapter.id }.takeIf { it >= 0 }
-                ?: distinct.indexOfFirst { it.chapterNumber != null && it.chapterNumber == activeChapter.chapterNumber }
+            val neighbors = remember(activeChapter, availableChapters) { chapterNeighbors(activeChapter, availableChapters) }
             DisposableEffect(activeChapter, offline) {
                 val key = offlineChapterKey(activeChapter)
                 MangaSmartDownloads.openKey = key
@@ -527,9 +525,9 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 } },
                 startAtEnd = openPreviousAtEnd,
                 onChapter = { openPreviousAtEnd = false; chapter = it },
-                previousChapter = distinct.getOrNull(index + 1)?.takeIf { index >= 0 }?.let { entry -> { openPreviousAtEnd = true; chapter = entry } },
-                nextChapter = distinct.getOrNull(index - 1)?.takeIf { index >= 0 }?.let { entry -> { openPreviousAtEnd = false; chapter = entry } },
-                upcomingChapter = distinct.getOrNull(index - 1)?.takeIf { index >= 0 })
+                previousChapter = neighbors.first?.let { entry -> { openPreviousAtEnd = true; chapter = entry } },
+                nextChapter = neighbors.second?.let { entry -> { openPreviousAtEnd = false; chapter = entry } },
+                upcomingChapter = neighbors.second)
         } else {
             MangaDetails(title, titleSource, store, saved.firstOrNull { it.title.identity() == title.identity() }, readImmediately, openChapters = discoveryParent != null, onBack = back,
                 onBookmark = { value -> store.bookmark(title, value); saved = store.all() },

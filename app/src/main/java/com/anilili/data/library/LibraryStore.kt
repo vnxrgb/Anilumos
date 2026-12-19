@@ -31,6 +31,7 @@ object LibraryStore {
     private const val KEY_HISTORY = "history"
     private const val KEY_WATCHLIST = "watchlist"
     private const val KEY_REMOTE_STATUSES = "remote_statuses"
+    private const val KEY_SNAPSHOT_SERVICE = "remote_snapshot_service"
     private const val KEY_REMOTE_SCORES = "remote_scores"
     private const val KEY_DISMISSED_REMOTE_HISTORY = "dismissed_remote_history"
     private const val KEY_PENDING_SAVED_SYNC = "pending_saved_sync"
@@ -82,10 +83,14 @@ object LibraryStore {
      * A dismissal is stamped with the count at the time, so this is what it is stamped from.
      */
     private var remoteProgress = emptyMap<Int, Int>()
+    @Volatile private var snapshotService: AccountService? = null
+    @Volatile private var refreshingService: AccountService? = null
 
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences("miruro_library", Context.MODE_PRIVATE)
+        snapshotService = prefs.getString(KEY_SNAPSHOT_SERVICE, null)?.let { name -> AccountService.entries.firstOrNull { it.name == name } }
+            ?: AccountService.ANILIST
         val rawHistory = prefs.getString(KEY_HISTORY, null)
         val storedHistory = seedLegacyWatchedEpisodes(
             decodeList(rawHistory, HistoryEntry.serializer()),
@@ -566,9 +571,19 @@ object LibraryStore {
     fun hydrateRemoteLibrary(
         allEntries: List<MediaListEntry>,
         aniListCustomListNames: List<String>? = null,
-        service: AccountService? = AccountService.active,
+        service: AccountService? = AccountService.libraryView,
     ) {
-        service?.let { CustomListStore.hydrateFromAccount(it, allEntries, aniListCustomListNames) }
+        if (service == null || service != AccountService.libraryView) return
+        if (service == AccountService.active) CustomListStore.hydrateFromAccount(service, allEntries, aniListCustomListNames)
+        val switched = snapshotService != service
+        snapshotService = service
+        prefs.edit().putString(KEY_SNAPSHOT_SERVICE, service.name).apply()
+        if (switched) {
+            // Never interpret differences between two accounts as remote removals or dismissals.
+            remoteProgress = emptyMap()
+            dismissedRemoteHistory = emptyMap()
+            persistDismissedRemoteHistory()
+        }
         // An entry filed in custom lists only is not on any status list — the viewer put it in a list,
         // they did not plan it — so the watchlist, Continue Watching and the status snapshot never
         // see it. Its status is a placeholder AniList insists on, not a statement.
@@ -577,7 +592,7 @@ object LibraryStore {
         // Captured before the snapshot is replaced: the difference between the two is how a save
         // the account lost is told apart from one it has never been told about, and how a title
         // finished or dropped elsewhere is told apart from one that was always finished.
-        val previousStatuses = _remoteStatuses.value
+        val previousStatuses = if (switched) emptyMap() else _remoteStatuses.value
         val previousRemoteIds = previousStatuses.keys
         _remoteStatuses.value = statuses
         persist(
@@ -593,7 +608,7 @@ object LibraryStore {
         TasteStore.recordAccount(entries)
         // Titles marked watched before signing in become Completed on the account, after the
         // snapshot above so a mark the account already agrees with is recognised as settled.
-        service?.let { LocalWatchedStore.deliverToAccount(it, entries) }
+        LocalWatchedStore.deliverToAccount(service, entries)
 
         if (SettingsStore.syncSavedToAniList.value) {
             hydrateWatchlistFromAniList(
@@ -788,15 +803,19 @@ object LibraryStore {
     /** Refresh on cold start/foreground, while bounding AniList's shared API rate limit. */
     @Synchronized
     fun refreshRemoteLibrary(force: Boolean = false) {
-        val service = AccountService.active
+        val service = AccountService.libraryView
         if (service == null) {
             if (_remoteStatuses.value.isNotEmpty()) clearRemoteLibrary()
             return
         }
         val now = System.currentTimeMillis()
-        if (remoteRefreshJob?.isActive == true) return
-        if (!force && now - lastRemoteRefreshAt < REMOTE_REFRESH_INTERVAL_MS) return
+        if (remoteRefreshJob?.isActive == true) {
+            if (refreshingService == service) return
+            remoteRefreshJob?.cancel()
+        }
+        if (!force && snapshotService == service && now - lastRemoteRefreshAt < REMOTE_REFRESH_INTERVAL_MS) return
         lastRemoteRefreshAt = now
+        refreshingService = service
         remoteRefreshJob = scope.launch {
             runCatching {
                 aniListSyncMutex.withLock {
@@ -815,6 +834,17 @@ object LibraryStore {
                         AccountService.MAL -> AppGraph.repository.malAnimeList()
                     }
                     hydrateRemoteLibrary(entries, customListNames, service)
+                    // The custom-list owner is separate from the primary status/progress view.
+                    if (service == AccountService.MAL && AccountService.active == AccountService.ANILIST) {
+                        runCatching {
+                            val viewer = AuthManager.viewerId() ?: AppGraph.repository.viewer()?.id
+                            viewer?.let { AppGraph.repository.userAnimeList(it) }?.let { collection ->
+                                if (AccountService.active == AccountService.ANILIST)
+                                    CustomListStore.hydrateFromAccount(AccountService.ANILIST,
+                                        collection.lists.flatMap { it.entries }.distinctBy { it.id }, collection.customListNames)
+                            }
+                        }.onFailure { DiagnosticsLog.throwable("Custom list owner refresh failed", it) }
+                    }
                     com.anilili.diagnostics.DiagnosticsLog.event(
                         "${service.label} library refreshed statuses=${_remoteStatuses.value.size}",
                     )
@@ -842,6 +872,8 @@ object LibraryStore {
     fun clearRemoteLibrary() {
         remoteRefreshJob?.cancel()
         remoteRefreshJob = null
+        refreshingService = null
+        snapshotService = null
         lastRemoteRefreshAt = 0L
         _remoteStatuses.value = emptyMap()
         _remoteScores.value = emptyMap()
@@ -853,6 +885,7 @@ object LibraryStore {
         pendingSavedSync = emptySet()
         prefs.edit()
             .remove(KEY_REMOTE_STATUSES)
+            .remove(KEY_SNAPSHOT_SERVICE)
             .remove(KEY_REMOTE_SCORES)
             .remove(KEY_DISMISSED_REMOTE_HISTORY)
             .remove(KEY_PENDING_SAVED_SYNC)

@@ -1354,7 +1354,9 @@ object SettingsStore {
     val libraryViewService = _libraryViewService.asStateFlow()
     fun setLibraryViewService(value: String) {
         require(value in setOf("ANILIST", "MAL"))
+        if (_libraryViewService.value == value) return
         save(LIBRARY_VIEW_SERVICE, value, _libraryViewService)
+        com.anilili.data.library.LibraryStore.refreshRemoteLibrary(force = true)
     }
     private val loaded = MutableStateFlow(false)
 

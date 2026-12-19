@@ -54,7 +54,7 @@ internal fun AnimeProgressDialog(
 
     LaunchedEffect(anilistId, service) {
         loading = true
-        runCatching { AppGraph.repository.animeListProgress(anilistId) }
+        runCatching { AppGraph.repository.animeListProgress(anilistId, service) }
             .onSuccess { progress ->
                 loaded = progress
                 count = progress?.progress ?: 0

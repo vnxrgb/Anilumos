@@ -5,9 +5,10 @@ import com.anilili.data.library.LibraryStore
 /** Adding a second service never logs out or replaces the existing one. */
 internal object AccountAdoption {
     fun adoptAniList(token: String) {
+        val previous = AccountService.libraryView
         AuthManager.setToken(token)
-        // The remote-only snapshot belongs to the former primary account.
-        LibraryStore.clearRemoteLibrary()
+        // The snapshot belongs to the former primary account, if the preference switched sources.
+        if (previous != AccountService.libraryView) LibraryStore.clearRemoteLibrary()
         // Do not bulk-copy one online list into another when linking.
         if (AccountService.linked.size == 1) LibraryStore.syncSavedToRemote()
         LibraryStore.refreshRemoteLibrary(force = true)
@@ -24,7 +25,7 @@ internal object AccountAdoption {
     }
 
     private fun afterMalLogin() {
-        if (AccountService.active == AccountService.MAL) {
+        if (AccountService.linked.size == 1) {
             LibraryStore.clearRemoteLibrary()
             LibraryStore.syncSavedToRemote()
         }
