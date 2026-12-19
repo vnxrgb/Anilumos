@@ -455,6 +455,7 @@ private fun HomeTopChrome(
                 }
             },
             actions = {
+                com.anilili.ui.watch.together.WatchPartyLobbyAction(tint = foreground)
                 if (!device.isTv) {
                     IconButton(onClick = onMoodDiscovery, modifier = Modifier.tourTarget(TourTarget.DICE)) {
                         Icon(Icons.Default.Casino, contentDescription = "Mood discovery", tint = if (overHero) foreground else MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))

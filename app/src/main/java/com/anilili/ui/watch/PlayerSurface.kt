@@ -1,6 +1,5 @@
 package com.anilili.ui.watch
 
-import com.anilili.ui.watch.together.WatchPartyDialog
 import com.anilili.ui.watch.together.WatchPartySession
 import androidx.compose.material.icons.filled.Group
 
@@ -452,15 +451,13 @@ fun PlayerSurface(
     val currentOnFinalProgress by rememberUpdatedState(onFinalProgress)
     val perStream = remember(stream.url) { PlayerStreamState(stream, startPositionMs) }
     var activeStream by perStream.activeStream
-    var partyDialogVisible by remember(watchParty) { mutableStateOf(false) }
     val partyGuest = watchParty?.isGuest == true
     CompiledSeparately {
         if (!device.isTv && watchParty != null) {
-            DisposableEffect(watchParty, controller, partyEpisode, activeStream.url) {
-                val detach = controller?.let { watchParty.bind(it, partyEpisode, activeStream.url) }
+            DisposableEffect(watchParty, controller, animeId, partyEpisode, activeStream.url) {
+                val detach = controller?.let { watchParty.bind(it, animeId, partyEpisode, activeStream.url) }
                 onDispose { detach?.invoke() }
             }
-            if (partyDialogVisible) WatchPartyDialog(watchParty, onDismiss = { partyDialogVisible = false })
         }
     }
     var translationVisible by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
@@ -2343,7 +2340,7 @@ fun PlayerSurface(
                         PlayerControlIconButton(
                             if (watchParty.isActive) "Watch together · active" else "Watch together",
                             Icons.Default.Group,
-                            onClick = { partyDialogVisible = true; phoneControlsInteraction++ },
+                            onClick = { watchParty.openPanel(); phoneControlsInteraction++ },
                         )
                     }
                     onAddToList?.let { openList ->

@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,7 @@ internal data class PartyFrame(
     val recipient: String = "",
     val nonce: String = "",
     val members: Int = 1,
+    val participants: List<String> = emptyList(),
 )
 
 internal data class PartyChat(val id: String, val name: String, val message: String, val mine: Boolean)
@@ -49,6 +51,8 @@ internal data class PartyUi(
     val memberCount: Int = 1,
     val status: String = "",
     val chat: List<PartyChat> = emptyList(),
+    val participants: List<String> = emptyList(),
+    val synced: Boolean = false,
 ) {
     val active: Boolean get() = code.isNotEmpty()
 }
@@ -58,12 +62,20 @@ internal fun partyTargetPosition(frame: PartyFrame, receivedAt: Long, now: Long)
     return (frame.position + (elapsed * frame.speed).toLong()).coerceIn(0, 24 * 60 * 60 * 1_000L)
 }
 
+internal data class PartyDestination(val animeId: Int, val episode: String)
+internal val LocalWatchParty = staticCompositionLocalOf<WatchPartySession?> { null }
+internal val LocalOpenWatchPartyLobby = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+internal fun canonicalPartyEpisode(value: String): String = value.trim().toDoubleOrNull()
+    ?.takeIf { it.isFinite() && it >= 0 && it <= 100_000 }
+    ?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() } ?: ""
+
 /**
- * One room per native anime watch route. All player and UI access is on the main dispatcher.
+ * One room per mobile app session, with a native anime player attached when available. All player and UI access is on the main dispatcher.
  * The relay transport only receives small encrypted frames; it never sees media URLs or video.
  */
-class WatchPartySession(private val anime: Int, private val scope: CoroutineScope) {
-    private data class Binding(val player: Player, val episode: String, val mediaId: String)
+class WatchPartySession(private var anime: Int, private val scope: CoroutineScope) {
+    private data class Binding(val player: Player, val animeId: Int, val episode: String, val mediaId: String)
     private data class Peer(val name: String, val seenAt: Long)
     private data class Remote(val frame: PartyFrame, val receivedAt: Long)
 
@@ -71,6 +83,20 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
         private set
     var remoteEpisode by mutableStateOf<String?>(null)
         private set
+    internal var destination by mutableStateOf<PartyDestination?>(null)
+        private set
+    internal var panelVisible by mutableStateOf(false)
+        private set
+    internal var canHost by mutableStateOf(false)
+        private set
+    internal fun openPanel() { panelVisible = true }
+    internal fun closePanel() { panelVisible = false }
+    internal fun consumeDestination() { destination = null }
+    internal fun matchesAnime(id: Int): Boolean = anime == id
+    internal fun leaveForRoute(id: Int) {
+        if (isActive && anime == id) { leave(); closePanel() }
+        else if (!isActive) closePanel()
+    }
     val isActive: Boolean get() = ui.active
     val isGuest: Boolean get() = ui.active && !ui.hosting
 
@@ -99,12 +125,13 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
         }
     }
 
-    fun bind(player: Player, episode: String, mediaId: String): () -> Unit {
+    fun bind(player: Player, animeId: Int, episode: String, mediaId: String): () -> Unit {
         binding?.player?.let { runCatching { it.removeListener(listener) } }
-        val next = Binding(player, episode, mediaId)
+        val next = Binding(player, animeId, canonicalPartyEpisode(episode), mediaId)
         binding = next
+        canHost = next.episode.isNotEmpty()
         player.addListener(listener)
-        if (isGuest) {
+        if (isGuest && animeId == anime) {
             player.pause()
             follow()
         } else if (ui.hosting) publishState(force = true)
@@ -112,11 +139,19 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
             if (binding === next) {
                 runCatching { player.removeListener(listener) }
                 binding = null
+                canHost = false
             }
         }
     }
 
-    fun create(name: String) = start(RoomCode.generate(), name, true)
+    fun create(name: String) {
+        val b = binding ?: return
+        if (b.episode.isBlank() || b.player.currentMediaItem?.mediaId != b.mediaId) {
+            ui = ui.copy(status = "Wait for the video to load before starting a room.")
+            return
+        }
+        start(RoomCode.generate(), name, true)
+    }
     fun join(code: String, name: String) {
         val parsed = RoomCode.parse(code)
         if (parsed == null) {
@@ -128,15 +163,17 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
 
     private fun start(code: RoomCode, name: String, hosting: Boolean) {
         leave()
+        anime = if (hosting) binding?.animeId ?: return else 0
         nickname = name.trim().take(24).ifEmpty { if (hosting) "Host" else "Guest" }
         room = code
         secret = Secp256k1.secret()
         publicKey = Secp256k1.publicKey(checkNotNull(secret)).toHex()
         hostKey = publicKey.takeIf { hosting }
         nonce = UUID.randomUUID().toString()
-        ui = PartyUi(code = code.pretty, hosting = hosting, status = "Connecting to free relays…")
+        ui = PartyUi(code = code.pretty, hosting = hosting, status = "Connecting…", participants = listOf(nickname))
         lastHostAt = elapsed()
-        if (!hosting) binding?.player?.pause()
+        val joinedAt = lastHostAt
+        if (hosting) openPanel()
 
         val filter = buildJsonObject {
             put("kinds", buildJsonArray { add(JsonPrimitive(KIND)) })
@@ -166,15 +203,22 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
                     ui = ui.copy(
                         memberCount = 1 + peers.size,
                         hostReady = ui.relays > 0,
-                        status = if (ui.relays > 0) "Room open · host controls playback" else "Reconnecting to relays…",
+                        participants = members(),
+                        synced = ui.relays > 0 && peers.isNotEmpty(),
+                        status = if (ui.relays == 0) "Reconnecting…" else if (peers.isEmpty()) "Waiting for friends" else "Room open",
                     )
                 } else {
+                    if (hostKey == null && elapsed() - joinedAt > 30_000) {
+                        leave()
+                        ui = ui.copy(status = "Could not find the room. Check the code and try again.")
+                        break
+                    }
                     announce(force = false)
                     val online = hostKey != null && elapsed() - lastHostAt < HOST_TIMEOUT_MS && ui.relays > 0
                     if (!online) {
                         if (ui.hostReady) binding?.player?.pause()
-                        ui = ui.copy(hostReady = false, status = when {
-                            ui.relays == 0 -> "Reconnecting to relays…"
+                        ui = ui.copy(hostReady = false, synced = false, status = when {
+                            ui.relays == 0 -> "Reconnecting…"
                             hostKey == null -> "Waiting for the host…"
                             else -> "Host disconnected · waiting to resync"
                         })
@@ -188,16 +232,18 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
         connectedPool.start()
     }
 
+    private fun members(): List<String> = listOf(nickname) + peers.values.map { it.name.ifBlank { "Guest" } }
+
     private fun snapshot(): PartyFrame? {
         val b = binding ?: return null
-        if (b.player.currentMediaItem?.mediaId != b.mediaId) return null
+        if (b.animeId != anime || b.episode.isEmpty() || b.player.currentMediaItem?.mediaId != b.mediaId) return null
         val p = b.player
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
         return PartyFrame(
             type = "state", anime = anime, sequence = 0, timestamp = 0,
             episode = b.episode, position = p.currentPosition.coerceAtLeast(0),
             duration = duration, playing = p.playWhenReady && p.playbackState == Player.STATE_READY,
-            speed = p.playbackParameters.speed.coerceIn(0.25f, 4f), members = peers.size + 1,
+            speed = p.playbackParameters.speed.coerceIn(0.25f, 4f), members = peers.size + 1, participants = members(),
         )
     }
 
@@ -246,13 +292,13 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
         if (frame.sequence <= 0 || frame.timestamp !in (System.currentTimeMillis() - 90_000)..(System.currentTimeMillis() + 90_000) ||
             frame.name.length > 24 || frame.episode.length > 24 || frame.message.length > MAX_CHAT ||
             frame.position !in 0..86_400_000L || frame.duration !in 0..86_400_000L ||
-            frame.speed !in 0.25f..4f || frame.members !in 1..1_000) return
+            frame.speed !in 0.25f..4f || frame.members !in 1..8 || frame.participants.size > 8 || frame.participants.any { it.length > 24 }) return
         if (frame.sequence <= (lastSequence[event.pubkey] ?: 0L)) return
         // Cap untrusted session identities so an invited member cannot fill memory indefinitely.
         if (lastSequence.size >= 128 && event.pubkey !in lastSequence) return
         lastSequence[event.pubkey] = frame.sequence
         if (ui.hosting && frame.type == "hello") {
-            if (frame.anime != anime) {
+            if (frame.anime != 0 && frame.anime != anime) {
                 send(PartyFrame("wrong", anime, 0, 0, recipient = event.pubkey, nonce = frame.nonce))
                 return
             }
@@ -262,18 +308,21 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
             }
             val snap = snapshot() ?: return
             peers[event.pubkey] = Peer(frame.name, elapsed())
-            send(snap.copy(type = "welcome", recipient = event.pubkey, nonce = frame.nonce, members = peers.size + 1))
+            send(snap.copy(type = "welcome", recipient = event.pubkey, nonce = frame.nonce, members = peers.size + 1, participants = members()))
             return
         }
         if (isGuest && hostKey == null && frame.recipient == publicKey && frame.nonce == nonce) {
             if (frame.type == "wrong" || frame.type == "full") {
-                val reason = if (frame.type == "wrong") "Open the same anime as the host, then join again." else "This preview room is full."
+                val reason = if (frame.type == "wrong") "The host needs the latest AniLumos preview to accept this invite." else "This preview room is full."
                 leave()
                 ui = ui.copy(status = reason)
                 return
             }
-            if (frame.type == "welcome" && frame.anime == anime && frame.episode.isNotBlank()) {
+            if (frame.type == "welcome" && frame.anime > 0 && canonicalPartyEpisode(frame.episode).isNotEmpty()) {
+                anime = frame.anime
                 hostKey = event.pubkey
+                destination = PartyDestination(anime, canonicalPartyEpisode(frame.episode))
+                openPanel()
                 acceptState(frame)
                 return
             }
@@ -299,32 +348,39 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
     }
 
     private fun acceptState(frame: PartyFrame) {
-        if (frame.episode.isBlank()) return
+        if (canonicalPartyEpisode(frame.episode).isEmpty()) return
         val now = elapsed()
         val networkDelay = (System.currentTimeMillis() - frame.timestamp).coerceIn(0, 1_500)
         remote = Remote(frame, now - networkDelay)
         lastHostAt = now
-        remoteEpisode = frame.episode
-        ui = ui.copy(hostReady = true, memberCount = frame.members, status = "Following host")
+        remoteEpisode = canonicalPartyEpisode(frame.episode)
+        ui = ui.copy(hostReady = true, memberCount = frame.members, participants = frame.participants)
         follow()
     }
 
     private fun follow(force: Boolean = false) {
         if (!isGuest || !ui.hostReady) return
         val target = remote ?: return
-        val b = binding ?: return
-        val player = b.player
-        if (b.episode != target.frame.episode) {
-            player.pause()
-            ui = ui.copy(status = "Opening host's episode…")
+        val b = binding
+        if (b == null || b.animeId != anime) {
+            ui = ui.copy(synced = false, status = "Opening host's anime…")
             return
         }
-        if (player.currentMediaItem?.mediaId != b.mediaId || player.playbackState == Player.STATE_IDLE) return
+        val player = b.player
+        if (b.episode != canonicalPartyEpisode(target.frame.episode)) {
+            player.pause()
+            ui = ui.copy(synced = false, status = "Opening host's episode…")
+            return
+        }
+        if (player.currentMediaItem?.mediaId != b.mediaId || player.playbackState == Player.STATE_IDLE) {
+            ui = ui.copy(synced = false, status = "Loading video…")
+            return
+        }
         val duration = player.duration
         if (duration != C.TIME_UNSET && duration > 0 && target.frame.duration > 0 &&
             abs(duration - target.frame.duration) > 20_000) {
             player.pause()
-            ui = ui.copy(status = "Different episode cut · try another source")
+            ui = ui.copy(synced = false, status = "Different episode cut · try another source")
             return
         }
         val position = partyTargetPosition(target.frame, target.receivedAt, elapsed())
@@ -339,7 +395,8 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
             player.setPlaybackSpeed(target.frame.speed)
         }
         if (player.playWhenReady != target.frame.playing) player.playWhenReady = target.frame.playing
-        ui = ui.copy(status = "Following host")
+        val synced = player.playbackState == Player.STATE_READY && abs(player.currentPosition - position) <= 1_200
+        ui = ui.copy(synced = synced, status = if (synced) "Synced" else "Syncing…")
     }
 
     fun resync() {
@@ -378,6 +435,8 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
         lastSequence.clear()
         remote = null
         remoteEpisode = null
+        destination = null
+        anime = 0
         lastState = null
         lastSentAt = 0
         lastPresenceAt = 0
@@ -389,6 +448,7 @@ class WatchPartySession(private val anime: Int, private val scope: CoroutineScop
         leave()
         binding?.player?.removeListener(listener)
         binding = null
+        canHost = false
     }
 
     private fun elapsed(): Long = SystemClock.elapsedRealtime()

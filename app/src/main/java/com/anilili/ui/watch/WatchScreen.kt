@@ -1,6 +1,10 @@
 package com.anilili.ui.watch
 
 import com.anilili.ui.watch.together.WatchPartySession
+import com.anilili.ui.watch.together.LocalWatchParty
+import com.anilili.ui.watch.together.WatchPartyPanel
+import com.anilili.ui.watch.together.canonicalPartyEpisode
+import androidx.compose.foundation.layout.imePadding
 
 
 
@@ -265,6 +269,7 @@ fun WatchScreen(
 ) {
     // An Episodes route is a browser, not a playback request. It opts in only after a row is
     // selected; direct Watch/Resume routes represent the selection already.
+    val watchParty = LocalWatchParty.current
     var externalPlaybackRequested by remember(
         animeId,
         provider,
@@ -275,7 +280,7 @@ fun WatchScreen(
     LaunchedEffect(animeId, provider, category, episode, startAtMs) {
         SettingsStore.awaitLoaded()
         val useExternalPlayer =
-            SettingsStore.openEpisodesInExternalPlayer.value && !showEpisodeListInitially
+            SettingsStore.openEpisodesInExternalPlayer.value && !showEpisodeListInitially && watchParty?.isActive != true
         externalPlaybackRequested = useExternalPlayer
         DiagnosticsLog.event("WatchScreen composed id=$animeId provider=$provider category=$category episode=$episode")
         vm.start(
@@ -283,7 +288,7 @@ fun WatchScreen(
             providerName = provider,
             categoryApi = category,
             episodeNumber = episode,
-            externalPlayer = useExternalPlayer,
+            externalPlayer = useExternalPlayer || watchParty?.isGuest == true,
             autoAdvanced = autoAdvanced,
             startAtMs = startAtMs,
         )
@@ -293,11 +298,7 @@ fun WatchScreen(
     val openEpisodesInExternalPlayer by SettingsStore.openEpisodesInExternalPlayer.collectAsState()
     val context = LocalContext.current
     val device = LocalAppDeviceProfile.current
-    val partyScope = rememberCoroutineScope()
-    val watchParty = remember(animeId, device.isTv) {
-        if (device.isTv) null else WatchPartySession(animeId, partyScope)
-    }
-    DisposableEffect(watchParty) { onDispose { watchParty?.dispose() } }
+    DisposableEffect(watchParty, animeId) { onDispose { watchParty?.leaveForRoute(animeId) } }
     var webFallback by remember { mutableStateOf(false) }
     // On television this route *is* the player: it opens fullscreen, it never leaves fullscreen,
     // and Back goes to the anime page the viewer came from. The page that used to sit under the
@@ -591,7 +592,7 @@ fun WatchScreen(
                         externalPlaybackRequested = useExternalPlayer
                         if (useExternalPlayer) PlaybackService.stopActivePlayback()
                         if (device.isTv) fullscreen = true
-                        vm.playIndex(index, externalPlayer = useExternalPlayer)
+                        vm.playIndex(index, externalPlayer = useExternalPlayer || watchParty?.isActive == true)
                     },
                     onWebFallback = { webFallback = true },
                     onToggleFullscreen = { fullscreen = !fullscreen },
@@ -729,15 +730,16 @@ private fun WatchContent(
     val device = LocalAppDeviceProfile.current
     val isMovie = isMovieFormat(data.seriesFormat)
     // The host names the episode by catalog number, not provider URL or list index.
-    val partyEpisode = watchParty?.remoteEpisode
+    val partyEpisode = watchParty?.remoteEpisode?.takeIf { watchParty?.matchesAnime(data.anilistId) == true }
     LaunchedEffect(watchParty, partyEpisode, data.current.number, data.episodes) {
-        if (watchParty?.isGuest == true && partyEpisode != null && partyEpisode != data.current.number.toString()) {
-            val index = data.episodes.indexOfFirst { it.number.toString() == partyEpisode }
+        if (watchParty?.isGuest == true && partyEpisode != null && partyEpisode != canonicalPartyEpisode(data.current.number.toString())) {
+            val index = data.episodes.indexOfFirst { canonicalPartyEpisode(it.number.toString()) == partyEpisode }
             if (index >= 0) onSelectEpisode(index)
         }
     }
     val afterglowEnabled by SettingsStore.afterglow.collectAsState()
     val afterglowPip = LocalPlayerInPictureInPicture.current
+    val partyDock = watchParty?.panelVisible == true && !device.isTv && !afterglowPip
     var afterglowFinished by remember(data.anilistId, data.currentIndex, data.chosenStream?.url) { mutableStateOf(false) }
     if (afterglowFinished && afterglowEnabled && !afterglowPip && !data.canAdvance) {
         AfterglowCompletionDialog(data = data, onDismiss = { afterglowFinished = false },
@@ -877,7 +879,7 @@ private fun WatchContent(
     // On television the player is the whole screen, so the source picker has no row to live in:
     // it is mounted here with its chrome hidden, purely to own the dialog the player opens. On a
     // handheld the same picker is still drawn in full under the video.
-    if (device.isTv && fullscreen) {
+    if ((device.isTv && fullscreen) || partyDock) {
         val hiddenSourceFocus = remember { FocusRequester() }
         SourceSelectors(
             data = data,
@@ -1250,9 +1252,11 @@ private fun WatchContent(
     val statusBase = MaterialTheme.colorScheme.background
     val statusActivity = context.findActivity()
     AmbientStatusBarContrast(statusActivity, statusAmbient, statusBase)
+    BackHandler(enabled = partyDock) { watchParty?.closePanel() }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            .then(if (partyDock) Modifier.imePadding() else Modifier)
             .then(if (statusAmbient) Modifier.videoAmbientWash(ambientPalette, playerAmbientIntensity, ambientPerformanceMode) else Modifier)
             .then(if (insetPlayer) Modifier.statusBarsPadding() else Modifier),
     ) {
@@ -1260,7 +1264,7 @@ private fun WatchContent(
         val availableHeightDp = maxHeight
         val wideWatch = !device.isTv && com.anilili.ui.adaptive.tabletWatchTwoPane(
             availableWidthDp.value, availableHeightDp.value, device.isTablet)
-        val ambientGeometry = if (statusAmbient && !ambientPerformanceMode) with(LocalDensity.current) {
+        val ambientGeometry = if (statusAmbient && !ambientPerformanceMode && !partyDock) with(LocalDensity.current) {
             val width = availableWidthDp.roundToPx()
             val height = availableHeightDp.roundToPx()
             val top = WindowInsets.statusBars.getTop(this)
@@ -1274,7 +1278,8 @@ private fun WatchContent(
             label = "watchFullscreen",
         )
         val showDetails = !fullscreen || (!device.isTv && !afterglowPip && fullscreenProgress < 1f)
-        AdaptiveWatchColumn(isTv = device.isTv, sideBySide = wideWatch, fullscreenProgress = fullscreenProgress) {
+        AdaptiveWatchColumn(isTv = device.isTv, sideBySide = wideWatch, fullscreenProgress = fullscreenProgress,
+            partyDock = partyDock, partyLandscape = windowIsLandscape) {
         val playerModifier = if (!device.isTv || fullscreen || wideWatch) {
             Modifier.fillMaxSize()
         } else {
@@ -1411,6 +1416,12 @@ private fun WatchContent(
                         }
                     }
                     stream == null -> NoSource(onWebFallback)
+                    stream.playsInWebView(data.provider) && watchParty?.isActive == true -> {
+                        Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text("Watch together needs a native video source", color = Color.White, textAlign = TextAlign.Center)
+                            TextButton(onClick = { watchParty?.openPanel(); sourcePickerRequest++ }) { Text("Choose another source") }
+                        }
+                    }
                     stream.playsInWebView(data.provider) ->
                         Box(Modifier.fillMaxSize()) {
                             LaunchedEffect(stream.url) { PlaybackService.stopActivePlayback() }
@@ -1636,6 +1647,10 @@ private fun WatchContent(
             }
         }
 
+        if (partyDock && watchParty != null) {
+            WatchPartyPanel(watchParty)
+            return@AdaptiveWatchColumn
+        }
         if (!showDetails) return@AdaptiveWatchColumn
 
         if (!device.isTv) {
@@ -1823,6 +1838,7 @@ private fun WatchContent(
 @Composable
 private fun AdaptiveWatchColumn(
     isTv: Boolean, sideBySide: Boolean, fullscreenProgress: Float,
+    partyDock: Boolean = false, partyLandscape: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (isTv) {
@@ -1838,6 +1854,16 @@ private fun AdaptiveWatchColumn(
                 val h = constraints.maxHeight
                 if (children.isEmpty()) {
                     layout(w, h) {}
+                } else if (partyDock) {
+                    val panelWidth = if (partyLandscape) (w * .37f).toInt().coerceAtLeast(250.dp.roundToPx()).coerceAtMost((w * .48f).toInt()).coerceAtMost(420.dp.roundToPx()) else w
+                    val videoWidth = if (partyLandscape) w - panelWidth else w
+                    val videoHeight = if (partyLandscape) h else minOf(w * 9 / 16, (h * .43f).toInt())
+                    val video = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(videoWidth, videoHeight))
+                    val panel = children.getOrNull(1)?.measure(androidx.compose.ui.unit.Constraints.fixed(panelWidth, if (partyLandscape) h else h - videoHeight))
+                    layout(w, h) {
+                        video.place(0, 0)
+                        panel?.place(if (partyLandscape) videoWidth else 0, if (partyLandscape) 0 else videoHeight)
+                    }
                 } else {
                     val inline = inlineWatchPlayerSize(w, h, sideBySide)
                     val size = fullscreenPlayerSize(inline, IntSize(w, h), fullscreenProgress)

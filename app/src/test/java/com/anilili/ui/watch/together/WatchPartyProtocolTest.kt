@@ -8,6 +8,9 @@ class WatchPartyProtocolTest {
         val code = RoomCode.generate()
         val parsed = RoomCode.parse(code.pretty)
         assertEquals(code, parsed)
+        assertEquals(code, RoomCode.parse("anilife://party/" + code.pretty))
+        assertNull(RoomCode.parse("anilife://watch/" + code.pretty))
+        assertNull(RoomCode.parse("anilife://party/" + code.pretty + "?extra=1"))
         assertEquals(code.tag, parsed!!.tag)
         assertNull(RoomCode.parse("123456"))
         val cipher = code.seal("hello")
@@ -24,6 +27,14 @@ class WatchPartyProtocolTest {
         assertEquals(event, NostrEvent.parse(event.toJson()))
         assertFalse(event.copy(content = "changed").valid())
         assertFalse(event.copy(pubkey = Secp256k1.publicKey(Secp256k1.secret()).toHex()).valid())
+    }
+
+    @Test fun episodeLabelsUseCanonicalNumbers() {
+        assertEquals("3", canonicalPartyEpisode("3.0"))
+        assertEquals("3.5", canonicalPartyEpisode("3.5"))
+        assertEquals("", canonicalPartyEpisode("NaN"))
+        assertEquals("", canonicalPartyEpisode("-1"))
+        assertEquals("", canonicalPartyEpisode("invalid"))
     }
 
     @Test fun positionProjectionHonorsPauseSpeedAndTimeBounds() {

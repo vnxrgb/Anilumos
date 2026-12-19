@@ -401,6 +401,7 @@ private fun DetailScreenBody(
                         }
                     },
                     actions = {
+                        com.anilili.ui.watch.together.WatchPartyLobbyAction(tint = if (chromeOverHero) Color.White else MaterialTheme.colorScheme.onSurface)
                         val context = LocalContext.current
                         val shareFocus = rememberFocusFill()
                         val title = (state as? UiState.Success)?.data?.info?.title?.preferred

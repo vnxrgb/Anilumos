@@ -69,8 +69,10 @@ class RoomCode private constructor(val raw: String) {
         fun generate() = RoomCode(String(CharArray(LENGTH) { ALPHABET[random.nextInt(ALPHABET.length)] }))
 
         fun parse(text: String?): RoomCode? {
-            val cleaned = text?.trim()?.uppercase(java.util.Locale.ROOT)
-                ?.filterNot { it == '-' || it.isWhitespace() } ?: return null
+            val input = text?.trim() ?: return null
+            val value = if (input.startsWith("anilife://party/", ignoreCase = true)) input.substring("anilife://party/".length) else input
+            val cleaned = value.uppercase(java.util.Locale.ROOT)
+                .filterNot { it == '-' || it.isWhitespace() }
             return cleaned.takeIf { it.length == LENGTH && it.all { c -> c in ALPHABET } }?.let(::RoomCode)
         }
     }
