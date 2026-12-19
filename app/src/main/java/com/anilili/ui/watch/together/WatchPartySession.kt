@@ -286,7 +286,7 @@ class WatchPartySession(
             put("since", System.currentTimeMillis() / 1000 - 30)
             put("limit", 0)
         }
-        val connectedPool = RelayPool(RELAYS, filter, client, scope)
+        val connectedPool = RelayPool(WatchPartyRelays.urls, filter, client, scope)
         pool = connectedPool
         jobs += scope.launch {
             connectedPool.events.collect { incoming -> if (pool === connectedPool) receive(incoming.event) }
@@ -294,8 +294,11 @@ class WatchPartySession(
         jobs += scope.launch {
             connectedPool.connected.collect { count ->
                 if (pool !== connectedPool) return@collect
+                val wasOffline = ui.relays == 0
                 ui = ui.copy(relays = count)
-                if (count > 0) {
+                // A new relay gets the next normal heartbeat. Only a fully recovered
+                // connection needs an immediate broadcast, not every newly opened socket.
+                if (count > 0 && wasOffline) {
                     if (hosting) publishState(force = true) else announce(force = true)
                 }
             }
@@ -888,7 +891,6 @@ class WatchPartySession(
         private const val HOST_TIMEOUT_MS = 18_000L
         private const val MAX_GUESTS = 7
         private const val MAX_CHAT = 500
-        private val RELAYS = listOf("wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net")
         private val json = Json { ignoreUnknownKeys = true }
         private val client = OkHttpClient.Builder().pingInterval(30, TimeUnit.SECONDS).build()
     }

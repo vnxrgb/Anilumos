@@ -15,7 +15,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -171,14 +174,26 @@ class RelayPool(
      * reconnect for as long as the room lasted.
      */
     private val retries = ConcurrentHashMap<String, Job>()
+    private var startupJob: Job? = null
 
     fun start() {
+        if (running) return
         running = true
-        urls.forEach { connect(it, 0) }
+        // A room uses a common relay set so devices behind different networks can still
+        // find one another. Stagger startup rather than opening nine sockets in a burst.
+        startupJob = scope.launch {
+            urls.distinct().forEachIndexed { index, url ->
+                if (index > 0) delay(WatchPartyRelays.STARTUP_SPACING_MS)
+                if (!running) return@launch
+                connect(url, 0)
+            }
+        }
     }
 
     fun stop() {
         running = false
+        startupJob?.cancel()
+        startupJob = null
         retries.values.forEach { it.cancel() }
         retries.clear()
         sockets.values.forEach { it.close(1000, null) }
@@ -239,9 +254,27 @@ class RelayPool(
                 } else if (message.size >= 2 && (message[0] as? JsonPrimitive)?.content == "EOSE") {
                     // All it kept is sent: what comes next from this relay is live.
                     askedAt.remove(webSocket)
+                } else if (message.size >= 2 && (message[0] as? JsonPrimitive)?.content == "CLOSED" &&
+                    (message[1] as? JsonPrimitive)?.content == SUB) {
+                    // A connected socket with a rejected/closed subscription cannot carry
+                    // this room. Reconnect with backoff instead of counting it as healthy.
+                    if (sockets.remove(url, webSocket)) {
+                        _connected.value = sockets.size
+                        askedAt.remove(webSocket)
+                        webSocket.cancel()
+                    }
+                } else if (message.size >= 4 && (message[0] as? JsonPrimitive)?.content == "OK" &&
+                    (message[2] as? JsonPrimitive)?.booleanOrNull == false) {
+                    // Relay-level rejection is useful to diagnose rate limits. It is not
+                    // a peer delivery receipt; never log the encrypted message or room data.
+                    Log.w(TAG, "Relay rejected a published event at $url")
                 } else if (message.isNotEmpty() && (message[0] as? JsonPrimitive)?.content == "NOTICE") {
                     Log.i(TAG, "Relay notice received")
                 }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
@@ -268,8 +301,18 @@ class RelayPool(
         _connected.value = sockets.size
         if (!running) return
         retries.put(url, scope.launch {
-            delay(RelayRetry.waitMs(attempt))
-            connect(url, attempt + 1)
+            val startedAt = clock()
+            val normalWait = RelayRetry.waitMs(attempt)
+            // Slow down a repeatedly failing relay only while the room has sufficient
+            // alternatives. If those go away, wake this retry early instead of staying deaf.
+            if (sockets.size >= WatchPartyRelays.HEALTHY_CONNECTIONS) {
+                withTimeoutOrNull(RelayRetry.waitMs(attempt, sockets.size)) {
+                    connected.first { it < WatchPartyRelays.HEALTHY_CONNECTIONS }
+                }
+            }
+            val remaining = normalWait - (clock() - startedAt).coerceAtLeast(0)
+            if (remaining > 0) delay(remaining)
+            if (running) connect(url, attempt + 1)
         })?.cancel()
     }
 
@@ -285,7 +328,8 @@ class RelayPool(
 
 /**
  * How long a dropped relay waits before it is asked again. Each try that fails waits twice as long as the one before, a
- * second at first and half a minute at most. A connection that had stayed up a while starts again from a second: the
+ * second at first and half a minute at most when redundancy is low. When many other routes are healthy, retry once a
+ * minute, unless redundancy drops sooner. A connection that had stayed up a while starts again from a second: the
  * count only ever grew, so after one long outage in a room (a tunnel, Wi-Fi to mobile data) every later drop left it deaf
  * for up to half a minute, longer than a guest waits for the one in control (scan of 0.13, 26 Nov 2026).
  */
@@ -297,6 +341,9 @@ internal object RelayRetry {
     fun attemptAfter(attempt: Int, openedAt: Long?, now: Long): Int =
         if (openedAt != null && now - openedAt >= STEADY_MS) 0 else attempt
 
-    /** The wait after the try [attempt] was lost: 1 s, 2 s, 4 s and on, 30 s at most. */
-    fun waitMs(attempt: Int): Long = minOf(30_000L, 1_000L shl minOf(attempt, 5))
+    /** Fast recovery when redundancy is low; retry failed relays less often if four others work. */
+    fun waitMs(attempt: Int, healthyRelayCount: Int = 0): Long {
+        val recovery = minOf(30_000L, 1_000L shl minOf(attempt.coerceAtLeast(0), 5))
+        return if (healthyRelayCount >= WatchPartyRelays.HEALTHY_CONNECTIONS) maxOf(recovery, 60_000L) else recovery
+    }
 }
