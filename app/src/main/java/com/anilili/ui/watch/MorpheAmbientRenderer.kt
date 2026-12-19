@@ -12,14 +12,23 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * Computes the original spatial light-field (sharp near the picture, blurred farther away).
  * Lives on a background dispatcher; the Media3 SurfaceView itself is never modified.
  * This adapter owns its smoothing buffers and must only be called from one sampling coroutine.
  */
-internal class MorpheAmbientRenderer {
+internal data class SpatialAmbientFrame(val image: ImageBitmap, val darkCover: Float, val lightCover: Float)
+
+// The containing watch page supplies actual inline player geometry, including the system inset.
+data class AmbientPageGeometry(val width: Int, val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val valid: Boolean get() = width > 0 && height > 0 && left >= 0 && top >= 0 && right in (left + 1)..width && bottom in (top + 1)..height
+}
+
+internal class MorpheAmbientRenderer(
+    private val performanceMode: Boolean = false,
+    geometry: AmbientPageGeometry? = null,
+) {
     private val width = 48
     private val height = 27
     private val gridWidth = 64
@@ -37,18 +46,22 @@ internal class MorpheAmbientRenderer {
     private val imagePixels = IntArray(gridWidth * gridHeight)
     // Keep the spatial field visible throughout the watch page; the UI applies strength and contrast.
     private val pageLinear = FloatArray(3)
-    private val virtualWidth = 640
-    private val virtualHeight = 1320
-    private val videoHeight = 360
-    private val picture = intArrayOf(0, 48, virtualWidth, 48 + videoHeight)
+    private val page = geometry?.takeIf { !performanceMode && it.valid }
+        ?: AmbientPageGeometry(640, 1320, 0, 48, 640, 408)
+    private val virtualWidth = page.width
+    private val virtualHeight = page.height
+    private val picture = intArrayOf(page.left, page.top, page.right, page.bottom)
+    private val blur = if (performanceMode) 0.30f else 0.62f
     private val frameBounds = intArrayOf(0, 0, 96, 54)
     private val fullPicture = intArrayOf(0, 0, width, height)
-    private val pageSpace = floatArrayOf(0f, 48f * gridHeight / virtualHeight,
-        gridWidth.toFloat(), (48f + videoHeight) * gridHeight / virtualHeight)
+    private val pageSpace = floatArrayOf(
+        page.left.toFloat() * gridWidth / virtualWidth, page.top.toFloat() * gridHeight / virtualHeight,
+        page.right.toFloat() * gridWidth / virtualWidth, page.bottom.toFloat() * gridHeight / virtualHeight,
+    )
     private var hasFrame = false
     private var lastFrame: IntArray? = null
 
-    fun render(frame: IntArray): ImageBitmap? {
+    fun render(frame: IntArray): SpatialAmbientFrame? {
         if (frame.size != 96 * 54) return null
         // Reject dark/protected frames. Preserve the previous light instead of flashing gray.
         val previous = lastFrame
@@ -82,19 +95,22 @@ internal class MorpheAmbientRenderer {
         AmbientLightMath.downsample(near, width, fullPicture, far, width, 2)
         AmbientLightMath.toLinear(near, nearLinear)
         AmbientLightMath.toLinear(far, farLinear)
-        AmbientLightMath.render(
-            nearLinear, width, height, farLinear, width, 2,
-            picture, virtualWidth, virtualHeight, 0.30f,
-            grid, gridWidth, gridHeight,
-        )
-        // The page is near-black; preserve small linear-light values like Morphe.
-        pageLinear[0] = 0.002f
-        pageLinear[1] = 0.002f
-        pageLinear[2] = 0.002f
-        AmbientLightMath.soften(
-            grid, soft, scratch, gridWidth, gridHeight,
-            pageSpace, pageLinear, 0.30f,
-        )
+        // The port's shared interpolation scratch arrays are not thread-safe.
+        synchronized(AmbientLightMath::class.java) {
+            AmbientLightMath.render(
+                nearLinear, width, height, farLinear, width, 2,
+                picture, virtualWidth, virtualHeight, blur,
+                grid, gridWidth, gridHeight,
+            )
+            // The page is near-black; preserve small linear-light values like Morphe.
+            pageLinear[0] = 0.002f
+            pageLinear[1] = 0.002f
+            pageLinear[2] = 0.002f
+            AmbientLightMath.soften(
+                grid, soft, scratch, gridWidth, gridHeight,
+                pageSpace, pageLinear, blur,
+            )
+        }
         AmbientLightMath.encode(grid, encoded, presented, gridWidth, gridHeight, pageSpace)
         // Reject invalid colour frames before rounding or feeding them into temporal history.
         if (encoded.any { !it.isFinite() }) {
@@ -121,7 +137,13 @@ internal class MorpheAmbientRenderer {
                 imagePixels[y * gridWidth + x] = (alpha shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
-        return Bitmap.createBitmap(imagePixels, gridWidth, gridHeight, Bitmap.Config.ARGB_8888)
-            .asImageBitmap()
+        val darkCover = if (performanceMode) 0f else AmbientLightMath.readabilityCover(grid, gridWidth, gridHeight,
+            pageSpace[3].toInt(), pageSpace[1].toInt(), pageSpace[0].toInt(), pageSpace[2].toInt(), true)
+        val lightCover = if (performanceMode) 0f else AmbientLightMath.readabilityCover(grid, gridWidth, gridHeight,
+            pageSpace[3].toInt(), pageSpace[1].toInt(), pageSpace[0].toInt(), pageSpace[2].toInt(), false)
+        return SpatialAmbientFrame(
+            Bitmap.createBitmap(imagePixels, gridWidth, gridHeight, Bitmap.Config.ARGB_8888).asImageBitmap(),
+            darkCover, lightCover,
+        )
     }
 }

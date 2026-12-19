@@ -64,6 +64,7 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
             "Drag to seek" to listOf("gesture", "seek", "scrub", "drag", "swipe"),
             ("Ambient video glow" to listOf("ambient", "glow", "light", "video", "colour",
                 "color", "blur", "youtube", "cinematic")),
+            "Ambient performance mode" to listOf("ambient", "performance", "battery", "power", "low end", "tv", "classic"),
             ("Ambient glow strength" to listOf("ambient", "glow", "strength", "intensity", "subtle",
                 "balanced", "vivid", "brightness")),
             "Status bar over the player" to listOf("status", "bar", "fullscreen", "notch"),
@@ -182,7 +183,7 @@ internal fun settingsSearchEntries(isTv: Boolean): List<SettingsSearchEntry> = b
                     "gilded", "forest", "deep sea", "midnight", "high contrast",
                 ),
             )
-            add("Ambient Home" to listOf("ambient", "home", "banner", "poster", "glow", "lighting"))
+            add("Ambient Home" to listOf("ambient", "home", "browse", "discover", "banner", "poster", "glow", "lighting"))
             add("Background" to listOf("theme", "amoled", "black", "oled", "dark", "grey", "gray", "canvas"))
             add(
                 "Background image" to listOf(

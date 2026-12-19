@@ -609,6 +609,7 @@ private fun HomeContent(
         // came back without one would open with its first row already behind the wordmark.
         val spotlight = remember(data.spotlight) { data.spotlight.take(6) }
         val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
+        val ambientPerformanceMode by SettingsStore.ambientPerformanceMode.collectAsState()
         val spotlightIds = remember(spotlight) { spotlight.map(Media::id) }
         var activeHeroId by remember(spotlightIds) { mutableStateOf(spotlight.firstOrNull()?.id) }
         val activeHero = spotlight.firstOrNull { it.id == activeHeroId } ?: spotlight.firstOrNull()
@@ -672,9 +673,26 @@ private fun HomeContent(
             listState.animateScrollToItem(1 + at, -tourTopPx)
         }
 
+        // Change to the visible rail's artwork after the spotlight leaves the viewport.
+        val visibleAmbientArtwork by remember(listState, keyToRow, ambientArtwork, data, personal, history) {
+            derivedStateOf {
+                val key = listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                    it.index == listState.firstVisibleItemIndex
+                }?.key
+                val row = key?.let { keyToRow[it] }
+                val railMedia = when (row) {
+                    HomeRow.FOR_YOU -> personal.forYou.firstOrNull()
+                    HomeRow.BECAUSE -> personal.because?.items?.firstOrNull()
+                    else -> row?.catalogSection?.let { data.section(it).firstOrNull() }
+                }
+                if (row == HomeRow.CONTINUE) history.firstOrNull()?.cover ?: ambientArtwork
+                else railMedia?.coverImage?.best ?: railMedia?.wideHeroArtwork() ?: ambientArtwork
+            }
+        }
+        val selectedAmbientArtwork = if (ambientPerformanceMode) ambientArtwork else visibleAmbientArtwork
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!device.isTv && ambientEnabled && ambientArtwork != null) {
-                HomeAmbient(artwork = ambientArtwork, listState = listState, modifier = Modifier.fillMaxSize())
+            if (!device.isTv && ambientEnabled && selectedAmbientArtwork != null) {
+                HomeAmbient(artwork = selectedAmbientArtwork, listState = listState, modifier = Modifier.fillMaxSize())
             }
             LazyColumn(
                 state = listState,

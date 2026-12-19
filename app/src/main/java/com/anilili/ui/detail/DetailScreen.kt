@@ -1511,13 +1511,10 @@ private fun DetailTabs(
     downFocus: FocusRequester? = null,
 ) {
     val device = LocalAppDeviceProfile.current
-    // A neutral, subtle backdrop while the section header is sticky; no opaque
-    // rectangular strip behind these buttons on mobile.
+    // The full-width sticky tab row must not paint a rectangular band over the
+    // artwork field. On every device only the individual tab pills provide contrast.
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (device.isTv) Modifier.appCanvas()
-                else Modifier.background(glassPanelColor().copy(alpha = 0.12f))),
+        modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Row(

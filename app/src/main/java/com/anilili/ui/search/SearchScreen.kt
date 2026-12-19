@@ -2,6 +2,9 @@ package com.anilili.ui.search
 
 import com.anilili.ui.easteregg.HiddenSparks
 import com.anilili.ui.theme.canvasColor
+import androidx.compose.ui.platform.LocalContext
+import coil.imageLoader
+import com.anilili.ui.components.ImmersiveArtworkAmbient
 import com.anilili.ui.components.glassAtmosphere
 import com.anilili.ui.components.glassCard
 import com.anilili.ui.theme.appCanvas
@@ -194,6 +197,8 @@ fun SearchScreen(
     val correction by vm.correction.collectAsState()
     val device = LocalAppDeviceProfile.current
     val gridState = rememberLazyGridState()
+    val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
+    val ambientPerformanceMode by SettingsStore.ambientPerformanceMode.collectAsState()
     if (!device.isTv) {
         LaunchedEffect(vm.query) {
             kotlinx.coroutines.delay(900)
@@ -349,6 +354,26 @@ fun SearchScreen(
             .then(if (headerFloats || device.isTv) Modifier else Modifier.statusBarsPadding())
             .then(if (device.isTv) Modifier.appCanvas() else Modifier.glassAtmosphere()),
     ) {
+        // The same artwork field as Home, behind both the floating search header and the grid.
+        // Only poster-key changes affect the palette: scrolling within a row does not reload it.
+        if (ambientEnabled && !ambientPerformanceMode) {
+            val matches = when (val current = state) {
+                is UiState.Success -> current.data
+                else -> emptyList()
+            }
+            val artworkById = remember(matches) { matches.associate { it.id to it.coverImage.best } }
+            val firstArtwork = remember(matches) { matches.firstNotNullOfOrNull { it.coverImage.best } }
+            val artwork by remember(gridState, artworkById, firstArtwork) {
+                derivedStateOf {
+                    gridState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item ->
+                        (item.key as? Int)?.let { artworkById[it] }
+                    } ?: firstArtwork
+                }
+            }
+            if (artwork != null) {
+                ImmersiveArtworkAmbient(artwork, Color.Transparent, Modifier.matchParentSize(), LocalContext.current.imageLoader)
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             if (!headerFloats) {
                 AnimatedVisibility(visible = topBarVisible) { header() }

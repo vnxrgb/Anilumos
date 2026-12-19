@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -727,11 +729,12 @@ private fun WatchContent(
             onFranchise = { afterglowFinished = false; onOpenFranchise() },
             onHome = { afterglowFinished = false; onAfterglowHome() })
     }
-    // Keep ambient colours local to each episode and stream, never behind the entire page.
-    var ambientPalette by remember(data.anilistId, data.currentIndex, data.chosenStream?.url) {
+    // Ambient colours belong to this episode, stream and quality mode only.
+    val playerAmbientGlow by SettingsStore.playerAmbientGlow.collectAsState()
+    val ambientPerformanceMode by SettingsStore.ambientPerformanceMode.collectAsState()
+    var ambientPalette by remember(data.anilistId, data.currentIndex, data.chosenStream?.url, ambientPerformanceMode, playerAmbientGlow) {
         mutableStateOf(VideoAmbientPalette.Empty)
     }
-    val playerAmbientGlow by SettingsStore.playerAmbientGlow.collectAsState()
     val playerAmbientIntensity by SettingsStore.playerAmbientIntensity.collectAsState()
     val showLoadingOverlay by SettingsStore.showLoadingOverlay.collectAsState()
     // AniList ships its synopses with HTML in them, so the player gets the same cleaned text the
@@ -1233,13 +1236,20 @@ private fun WatchContent(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .then(if (statusAmbient) Modifier.videoAmbientWash(ambientPalette, playerAmbientIntensity) else Modifier)
+            .then(if (statusAmbient) Modifier.videoAmbientWash(ambientPalette, playerAmbientIntensity, ambientPerformanceMode) else Modifier)
             .then(if (insetPlayer) Modifier.statusBarsPadding() else Modifier),
     ) {
         val availableWidthDp = maxWidth
         val availableHeightDp = maxHeight
         val wideWatch = !device.isTv && com.anilili.ui.adaptive.tabletWatchTwoPane(
             availableWidthDp.value, availableHeightDp.value, device.isTablet)
+        val ambientGeometry = if (statusAmbient && !ambientPerformanceMode) with(LocalDensity.current) {
+            val width = availableWidthDp.roundToPx()
+            val height = availableHeightDp.roundToPx()
+            val top = WindowInsets.statusBars.getTop(this)
+            val inline = inlineWatchPlayerSize(width, height, wideWatch)
+            AmbientPageGeometry(width, height + top, 0, top, inline.width, top + inline.height)
+        } else null
         val animateFullscreen = !device.isTv && !afterglowPip && com.anilili.ui.components.rememberLumosMotionEnabled()
         val fullscreenProgress by animateFloatAsState(
             targetValue = if (fullscreen) 1f else 0f,
@@ -1512,6 +1522,7 @@ private fun WatchContent(
                         onAddToList = { listStatusDialogVisible = true },
                         onControlsVisibilityChanged = onControlsVisibilityChanged,
                         onPlaybackActiveChanged = { playerHasPicture = it },
+                        ambientGeometry = ambientGeometry,
                         onAmbientPaletteChanged = if (playerAmbientGlow) {
                             { palette -> ambientPalette = palette }
                         } else null,

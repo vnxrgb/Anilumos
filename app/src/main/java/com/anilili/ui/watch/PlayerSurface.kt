@@ -346,6 +346,7 @@ fun PlayerSurface(
     nextEpisodeIndex: Int? = currentIndex + 1,
     /** The FILLER tag and its skip; null when this episode is not filler. */
     fillerSkip: PlayerFillerSkip? = null,
+    ambientGeometry: AmbientPageGeometry? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = remember(context) { context.findActivity() as? LifecycleOwner }
@@ -2102,7 +2103,8 @@ fun PlayerSurface(
 
         // Share the existing native frame sampler between the portrait watch wash and
         // landscape sidebars and TV letterbox margins; protected surfaces and PiP remain excluded.
-        var fullscreenAmbientPalette by remember(stream.url) {
+        val ambientPerformanceMode by SettingsStore.ambientPerformanceMode.collectAsState()
+        var fullscreenAmbientPalette by remember(stream.url, ambientPerformanceMode, onAmbientPaletteChanged != null) {
             mutableStateOf(VideoAmbientPalette.Empty)
         }
         val ambientStrength by SettingsStore.playerAmbientIntensity.collectAsState()
@@ -2110,6 +2112,8 @@ fun PlayerSurface(
             NativeVideoAmbientSampler(
                 playerView = playerView,
                 active = !inPictureInPicture && playbackIsPlaying,
+                performanceMode = ambientPerformanceMode,
+                geometry = ambientGeometry,
                 onPalette = { palette ->
                     fullscreenAmbientPalette = palette
                     onAmbientPaletteChanged(palette)
@@ -2119,15 +2123,17 @@ fun PlayerSurface(
         WindowedFitAmbient(
             palette = fullscreenAmbientPalette,
             videoAspectRatio = contentAspectRatio,
-            enabled = (!isFullscreen || device.isTv) && !inPictureInPicture &&
+            enabled = (!isFullscreen || device.isTv || !ambientPerformanceMode) && !inPictureInPicture &&
                 contentScale == PlayerContentScale.FIT && onAmbientPaletteChanged != null,
             intensity = ambientStrength,
             modifier = Modifier.fillMaxSize(),
+            performanceMode = ambientPerformanceMode,
+            fullscreen = isFullscreen,
         )
         FullscreenSideAmbient(
             palette = fullscreenAmbientPalette,
             videoAspectRatio = contentAspectRatio,
-            enabled = isFullscreen && !device.isTv && !inPictureInPicture &&
+            enabled = ambientPerformanceMode && isFullscreen && !device.isTv && !inPictureInPicture &&
                 contentScale == PlayerContentScale.FIT && onAmbientPaletteChanged != null,
             intensity = ambientStrength,
             modifier = Modifier.fillMaxSize(),

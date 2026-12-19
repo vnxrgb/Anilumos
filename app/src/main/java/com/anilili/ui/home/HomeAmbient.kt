@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.anilili.data.settings.SettingsStore
+import com.anilili.ui.components.ImmersiveArtworkAmbient
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +35,11 @@ import kotlin.coroutines.cancellation.CancellationException
  * image loads; animate the two colors rather than repeatedly blurring full-screen bitmaps. */
 @Composable
 internal fun HomeAmbient(artwork: String, listState: LazyListState, modifier: Modifier = Modifier, imageLoader: coil.ImageLoader = LocalContext.current.imageLoader) {
+    val performance by SettingsStore.ambientPerformanceMode.collectAsState()
+    if (!performance) {
+        ImmersiveArtworkAmbient(artwork, Color.Transparent, modifier, imageLoader)
+        return
+    }
     val context = LocalContext.current
     var left by remember { mutableStateOf(Color.Transparent) }
     var right by remember { mutableStateOf(Color.Transparent) }

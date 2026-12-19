@@ -24,6 +24,7 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -65,6 +66,8 @@ data class VideoAmbientPalette(
     val rightEdge: List<Color> = emptyList(),
     val topEdge: List<Color> = emptyList(),
     val bottomEdge: List<Color> = emptyList(),
+    val spatialDarkCover: Float = 0f,
+    val spatialLightCover: Float = 0f,
 ) {
     companion object {
         val Empty = VideoAmbientPalette(Color.Transparent, Color.Transparent, Color.Transparent)
@@ -82,10 +85,11 @@ data class VideoAmbientPalette(
 internal fun NativeVideoAmbientSampler(
     playerView: PlayerView?,
     active: Boolean,
+    performanceMode: Boolean,
+    geometry: AmbientPageGeometry?,
     onPalette: (VideoAmbientPalette) -> Unit,
 ) {
     val device = com.anilili.ui.adaptive.LocalAppDeviceProfile.current
-    val sampleInterval = if (device.useLowCostTvEffects) 900L else if (device.isTv) 450L else 125L
     val currentCallback by rememberUpdatedState(onPalette)
     val context = LocalContext.current
     // Hardware capability does not change while this composable is mounted.
@@ -93,11 +97,19 @@ internal fun NativeVideoAmbientSampler(
         (context.getSystemService(Context.ACTIVITY_SERVICE)
             as? ActivityManager)?.isLowRamDevice == true
     }
-    LaunchedEffect(playerView, active, lowMemoryDevice, sampleInterval, device.useLowCostTvEffects) {
-        if (!active || (lowMemoryDevice && !device.isTv) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
+    val sampleInterval = ambientSampleInterval(performanceMode, device.isTv, lowMemoryDevice || device.useLowCostTvEffects)
+    val renderGeometry = if (performanceMode) null else geometry
+    LaunchedEffect(playerView, active, sampleInterval, performanceMode, renderGeometry) {
+        if (!active || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@LaunchedEffect
         val surface = playerView?.videoSurfaceView as? SurfaceView ?: return@LaunchedEffect
         val handler = Handler(Looper.getMainLooper())
-        val spatialRenderer = MorpheAmbientRenderer()
+        var spatialRenderer = MorpheAmbientRenderer(performanceMode, renderGeometry)
+        var unusableFrames = 0
+        fun noUsableFrame(): VideoAmbientPalette? {
+            if (performanceMode || ++unusableFrames != 3) return null
+            spatialRenderer = MorpheAmbientRenderer(performanceMode, renderGeometry)
+            return VideoAmbientPalette.Empty
+        }
         while (isActive) {
             if (surface.holder.surface.isValid && surface.width > 0 && surface.height > 0 &&
                 surface.isShown && playerView?.player?.isPlaying == true) {
@@ -134,6 +146,12 @@ internal fun NativeVideoAmbientSampler(
                         bitmap.getPixels(
                             pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height,
                         )
+                        val usable = pixels.indices.step(8).any { index ->
+                            val p = pixels[index]
+                            ((p ushr 16) and 255) + ((p ushr 8) and 255) + (p and 255) > 30
+                        }
+                        if (!usable) return@withContext noUsableFrame()
+                        unusableFrames = 0
                         val spatialLight = spatialRenderer.render(pixels)
                         spatialLight?.let { light ->
                             // Keep edge colours for fullscreen sidebars without a second capture.
@@ -142,14 +160,16 @@ internal fun NativeVideoAmbientSampler(
                                 left = colours?.left ?: Color.Transparent,
                                 right = colours?.right ?: Color.Transparent,
                                 center = colours?.center ?: Color.Transparent,
-                                spatialLight = light,
+                                spatialLight = light.image,
+                                spatialDarkCover = light.darkCover,
+                                spatialLightCover = light.lightCover,
                                 leftEdge = colours?.leftEdge.orEmpty(),
                                 rightEdge = colours?.rightEdge.orEmpty(),
                                 topEdge = colours?.topEdge.orEmpty(),
                                 bottomEdge = colours?.bottomEdge.orEmpty(),
                             )
                         }
-                    } else null
+                    } else noUsableFrame()
                 } finally {
                     synchronized(bitmap) {
                         if (!requestPending || requestFinished) {
@@ -167,7 +187,7 @@ internal fun NativeVideoAmbientSampler(
             }
             // Morphe's light updates multiple times per second. A short cadence plus
             // GPU crossfades avoids the visibly stepped 260ms bitmap replacement.
-            // The renderer skips unchanged frames and low-memory devices opt out.
+            // The renderer skips unchanged frames; constrained devices use a slower cadence.
             // All CPU bitmap work now runs off main; no extra video decoder is used.
             delay(sampleInterval)
         }
@@ -237,9 +257,14 @@ private fun extractAmbientPalette(bitmap: Bitmap): VideoAmbientPalette? {
 internal fun Modifier.videoAmbientWash(
     palette: VideoAmbientPalette,
     intensity: Float = 0.75f,
+    performanceMode: Boolean = false,
 ): Modifier {
     val page = MaterialTheme.colorScheme.background
     val lightPage = page.luminance() > .5f
+    val cover by animateFloatAsState(
+        if (lightPage) palette.spatialLightCover else palette.spatialDarkCover,
+        tween(160), label = "ambientReadabilityCover",
+    )
     val left by animateColorAsState(palette.left, tween(450), label = "ambientLeft")
     val right by animateColorAsState(palette.right, tween(450), label = "ambientRight")
     val middle by animateColorAsState(palette.center, tween(450), label = "ambientMiddle")
@@ -259,7 +284,7 @@ internal fun Modifier.videoAmbientWash(
         0f, 0f, .72f, 0f, 71f,
         0f, 0f, 0f, 1f, 0f,
     ))) }
-    LaunchedEffect(palette.spatialLight) {
+    LaunchedEffect(palette.spatialLight, performanceMode) {
         val next = palette.spatialLight
         if (next == null) {
             previousLight = null
@@ -272,7 +297,7 @@ internal fun Modifier.videoAmbientWash(
             if (previousLight != null) {
                 // A finished fade must precede the next 125ms video capture.
                 // Interrupting a 155ms fade every 125ms was creating visible pulses.
-                blend.animateTo(1f, tween(95, easing = LinearEasing))
+                blend.animateTo(1f, tween(if (performanceMode) 150 else 70, easing = LinearEasing))
                 previousLight = null
             }
         }
@@ -281,7 +306,9 @@ internal fun Modifier.videoAmbientWash(
         val target = displayedLight ?: palette.spatialLight
         if (target != null) {
             val sizePx = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
-            val strength = intensity.coerceIn(0f, 1f) * if (lightPage) .55f else .62f
+            val strength = if (performanceMode) {
+                intensity.coerceIn(0f, 1f) * if (lightPage) .55f else .62f
+            } else immersiveAmbientAlpha(intensity, cover)
             val fraction = blend.value
             val outgoing = previousLight
             // Blend into a transparent offscreen layer using additive ("plus")
@@ -291,7 +318,7 @@ internal fun Modifier.videoAmbientWash(
             // Plus produces a true weighted interpolation of premultiplied
             // colors and alpha. Apply strength ONCE to the combined result.
             ambientLayerPaint.alpha = strength
-            ambientLayerPaint.colorFilter = if (lightPage) daylightFilter else null
+            ambientLayerPaint.colorFilter = if (performanceMode && lightPage) daylightFilter else null
             drawContext.canvas.saveLayer(size.toRect(), ambientLayerPaint)
             try {
                 if (outgoing != null) {
@@ -526,8 +553,10 @@ internal fun WindowedFitAmbient(
     enabled: Boolean,
     intensity: Float,
     modifier: Modifier = Modifier,
+    performanceMode: Boolean = false,
+    fullscreen: Boolean = false,
 ) {
-    val base = if (com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv) Color.Black else MaterialTheme.colorScheme.background
+    val base = if (fullscreen || com.anilili.ui.adaptive.LocalAppDeviceProfile.current.isTv) Color.Black else MaterialTheme.colorScheme.background
     val lightPage = base.luminance() > .5f
     // Animate three independent edge regions instead of a single averaged sidebar color.
     val edges = listOf(palette.leftEdge, palette.rightEdge, palette.topEdge, palette.bottomEdge)
@@ -552,7 +581,7 @@ internal fun WindowedFitAmbient(
         val y = (h - pictureHeight) / 2f
         val power = intensity.coerceIn(0f, 1f)
         if (power <= 0f) return@Canvas
-        fun toned(c: Color) = lerp(base, if (lightPage) lerp(c, Color.White, .28f) else c, power * .60f)
+        fun toned(c: Color) = lerp(base, if (lightPage) lerp(c, Color.White, .28f) else c, power * if (performanceMode) .60f else .88f)
         val left = Brush.verticalGradient(animated[0].map(::toned), startY = y, endY = h - y)
         val right = Brush.verticalGradient(animated[1].map(::toned), startY = y, endY = h - y)
         val top = Brush.horizontalGradient(animated[2].map(::toned), startX = x, endX = w - x)

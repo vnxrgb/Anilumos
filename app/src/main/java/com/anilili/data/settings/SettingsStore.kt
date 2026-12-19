@@ -946,6 +946,10 @@ object SettingsStore {
     private val _playerAmbientGlow = MutableStateFlow(true)
     val playerAmbientGlow = _playerAmbientGlow.asStateFlow()
 
+    /** Rich spatial lighting is the default. Performance preserves the previous softer wash. */
+    private val _ambientPerformanceMode = MutableStateFlow(false)
+    val ambientPerformanceMode = _ambientPerformanceMode.asStateFlow()
+
     private val _homeAmbientGlow = MutableStateFlow(true)
     val homeAmbientGlow = _homeAmbientGlow.asStateFlow()
 
@@ -1896,6 +1900,11 @@ object SettingsStore {
         scope.launch { store.edit { it[PLAYER_CLOCK] = value } }
     }
 
+    fun setAmbientPerformanceMode(value: Boolean) {
+        _ambientPerformanceMode.value = value
+        scope.launch { store.edit { it[AMBIENT_PERFORMANCE_MODE] = value } }
+    }
+
     fun setHomeAmbientGlow(value: Boolean) {
         _homeAmbientGlow.value = value
         scope.launch { store.edit { it[HOME_AMBIENT_GLOW] = value } }
@@ -2231,6 +2240,7 @@ object SettingsStore {
         _playerClock.value = prefs[PLAYER_CLOCK] ?: true
         _playerAmbientGlow.value = prefs[PLAYER_AMBIENT_GLOW] ?: true
         _homeAmbientGlow.value = prefs[HOME_AMBIENT_GLOW] ?: true
+        _ambientPerformanceMode.value = prefs[AMBIENT_PERFORMANCE_MODE] ?: false
         _playerAmbientIntensity.value = (prefs[PLAYER_AMBIENT_INTENSITY] ?: 0.75f).coerceIn(0.5f, 1f)
         _tvDoubleBackToExit.value = prefs[TV_DOUBLE_BACK_TO_EXIT] ?: true
         _lastWorkingPipeOrigin.value = prefs[LAST_PIPE_ORIGIN].orEmpty()
@@ -2404,6 +2414,7 @@ object SettingsStore {
     private val PLAYER_CLOCK = booleanPreferencesKey("player_clock")
     private val PLAYER_AMBIENT_GLOW = booleanPreferencesKey("player_ambient_glow")
     private val HOME_AMBIENT_GLOW = booleanPreferencesKey("home_ambient_glow")
+    private val AMBIENT_PERFORMANCE_MODE = booleanPreferencesKey("ambient_performance_mode")
     private val PLAYER_AMBIENT_INTENSITY = floatPreferencesKey("player_ambient_intensity")
     private val TV_DOUBLE_BACK_TO_EXIT = booleanPreferencesKey("tv_double_back_to_exit")
     private val MIGRATED = booleanPreferencesKey("migrated_from_shared_preferences")
@@ -2486,6 +2497,7 @@ object SettingsStore {
         PLAYER_CLOCK,
         PLAYER_AMBIENT_GLOW,
         HOME_AMBIENT_GLOW,
+        AMBIENT_PERFORMANCE_MODE,
         TV_DOUBLE_BACK_TO_EXIT,
     ) + GLASS_KEYS.values
 
