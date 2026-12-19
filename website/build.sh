@@ -12,3 +12,8 @@ rm -rf website/dist/site
 cp website/redesign.html website/dist/redesign.html
 # Stable URL for TV sideloading, independent of the mobile release.
 cp website/tv.html website/dist/tv.html
+
+# Verified mobile App Links and browser fallback (same static host, no backend).
+mkdir -p website/dist/.well-known
+cp website/assetlinks.json website/dist/.well-known/assetlinks.json
+cp website/join.html website/dist/join.html

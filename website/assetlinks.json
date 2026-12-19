@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.anilumos.app",
+      "sha256_cert_fingerprints": [
+        "83:D1:50:68:6D:56:53:4C:3D:9C:92:D7:91:2D:90:85:CD:0B:31:C7:C4:68:BB:0C:92:43:6C:AC:8E:29:42:38"
+      ]
+    }
+  }
+]

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0d0c11">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta property="og:title" content="Watch together on AniLumos">
+  <meta property="og:description" content="Join your friend's anime watch party.">
+  <meta property="og:type" content="website">
+  <title>Watch together · AniLumos</title>
+  <link rel="icon" href="/docs/assets/anilumos-logo.svg">
+  <style>
+    :root{color-scheme:dark;--bg:#0d0c11;--card:#17151e;--line:#ffffff19;--text:#f6f3fa;--muted:#aaa6b6;--accent:#d7c4ff;--ink:#201331;--glow:#7851e933}
+    :root[data-theme="light"]{color-scheme:light;--bg:#f4f1f9;--card:#fff;--line:#22163d20;--text:#251d30;--muted:#655b71;--accent:#6843ca;--ink:#fff;--glow:#7851e91c}
+    :root[data-theme="amoled"]{--bg:#000;--card:#111;--line:#ffffff24;--glow:#7851e921}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 8%,var(--glow),transparent 58%),var(--bg);font:16px/1.55 system-ui,-apple-system,sans-serif;color:var(--text)}main{width:min(100%,430px)}.brand{display:flex;align-items:center;justify-content:center;gap:9px;color:var(--text);font-size:19px;font-weight:750;text-decoration:none;margin:0 auto 26px}.brand img{width:34px;height:34px}.card{background:var(--card);border:1px solid var(--line);border-radius:28px;padding:28px 24px;box-shadow:0 18px 72px #0003;text-align:center}h1{font-size:clamp(27px,7vw,34px);letter-spacing:-.035em;line-height:1.14;margin:0 0 12px}p{color:var(--muted);margin:0 0 16px}.room{margin:20px 0 16px;padding:12px 16px;border-radius:16px;border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}.room small{display:block;color:var(--muted);font-size:12px}.room strong{display:block;font:700 18px/1.4 ui-monospace,monospace;letter-spacing:.045em}.btn,button{font:inherit;border:1px solid var(--line);color:var(--text);background:transparent;border-radius:16px;text-decoration:none;font-weight:650;cursor:pointer}.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:12px 15px;margin-top:10px}.btn.primary{color:var(--ink);background:var(--accent);border-color:transparent}.copy{padding:8px 12px;font-size:13px;white-space:nowrap}.caption{margin:16px 0 0;font-size:13px}.back{display:block;text-align:center;font-size:13px;color:var(--muted);margin-top:18px;text-decoration:none}a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}[hidden]{display:none!important}
+  </style>
+</head>
+<body>
+<main>
+  <a class="brand" href="/"><img src="/docs/assets/anilumos-logo.svg" alt="">AniLumos</a>
+  <section class="card">
+    <h1>Watch together</h1>
+    <p id="intro">You've been invited to watch anime with friends.</p>
+    <div class="room" id="room" hidden><div><small>Room code</small><strong id="code"></strong></div><button class="copy" id="copy" type="button">Copy</button></div>
+    <a class="btn primary" id="open" hidden>Open AniLumos</a>
+    <a class="btn" id="download" href="/#download">Download AniLumos</a>
+    <p class="caption" id="hint" aria-live="polite">Already installed? Open this invitation again after installing a Watch Together-compatible version of AniLumos.</p>
+  </section>
+  <a class="back" href="/">AniLumos website</a>
+</main>
+<script>
+(() => {
+  try {
+    const theme = localStorage.getItem("anilumos-site-theme");
+    if (["light","dark","amoled"].includes(theme)) document.documentElement.dataset.theme = theme;
+    else if (matchMedia("(prefers-color-scheme: light)").matches) document.documentElement.dataset.theme = "light";
+  } catch {}
+  // Invitation data stays in the fragment, never the HTTP request or external referrers.
+  const payload = location.hash.slice(1);
+  const match = /^([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(?:-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4})?)(?:\/([A-Za-z0-9_-]{43}))?$/.exec(payload);
+  const open = document.getElementById("open");
+  const download = document.getElementById("download");
+  const hint = document.getElementById("hint");
+  if (!match || (match[1].length > 9 && match[2])) {
+    document.getElementById("intro").textContent = "The room invitation is missing or invalid. Ask your friend to share the link again.";
+    download.classList.add("primary");
+    hint.textContent = "Install AniLumos to join a watch party.";
+    return;
+  }
+  const code = match[1];
+  document.getElementById("code").textContent = code;
+  document.getElementById("room").hidden = false;
+  // A user-initiated custom-scheme fallback for browsers that do not hand HTTPS links to Android.
+  open.href = "anilumos://party/" + payload;
+  open.hidden = false;
+  download.target = "_blank";
+  download.rel = "noopener noreferrer";
+  hint.textContent = "If you're new to AniLumos, download it and return to this invitation after installing. Watch Together requires a compatible version.";
+  document.getElementById("copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      hint.textContent = "Room code copied. You can also enter it in AniLumos.";
+    } catch {
+      hint.textContent = "Copy the room code above and enter it in AniLumos.";
+    }
+  });
+})();
+</script>
+</body>
+</html>
