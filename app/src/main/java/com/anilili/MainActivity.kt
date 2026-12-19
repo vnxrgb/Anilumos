@@ -283,7 +283,7 @@ import com.anilili.ui.watch.together.LocalWatchParty
 import com.anilili.ui.watch.together.LocalOpenWatchPartyLobby
 import com.anilili.ui.watch.together.WatchPartySession
 import com.anilili.ui.watch.together.WatchPartyLobbySheet
-import com.anilili.ui.watch.together.RoomCode
+import com.anilili.ui.watch.together.PartyInvitation
 import java.time.LocalTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -348,7 +348,7 @@ class MainActivity : FragmentActivity() {
         DiagnosticsLog.snapshot(this, "MainActivity.afterSuper")
         DiagnosticsLog.event(
             "MainActivity intent action=${intent.action ?: "none"} " +
-                "data=${if (intent.data?.host.equals("party", true)) "anilife://party/[redacted]" else intent.dataString ?: "none"} categories=${intent.categories?.joinToString() ?: "none"} " +
+                "data=${if (intent.data?.host.equals("party", true)) "anilumos://party/[redacted]" else intent.dataString ?: "none"} categories=${intent.categories?.joinToString() ?: "none"} " +
                 "routeExtra=${intent.getStringExtra(Routes.EXTRA_ROUTE) ?: "none"}",
         )
         // A launch from a television home screen is the one signal that reaches boxes running a
@@ -590,7 +590,7 @@ class MainActivity : FragmentActivity() {
         openAnnouncement(intent)
         DiagnosticsLog.event(
             "MainActivity.onNewIntent pendingRoute=${pendingRoute ?: "none"} " +
-                "action=${intent.action ?: "none"} data=${if (intent.data?.host.equals("party", true)) "anilife://party/[redacted]" else intent.dataString ?: "none"}",
+                "action=${intent.action ?: "none"} data=${if (intent.data?.host.equals("party", true)) "anilumos://party/[redacted]" else intent.dataString ?: "none"}",
         )
         handleAuthRedirect(intent)
     }
@@ -602,13 +602,15 @@ class MainActivity : FragmentActivity() {
      */
     private fun readLink(intent: Intent?) {
         val text = intent?.dataString ?: return
-        if (!intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true)) return
+        val partyLink = intent.data?.host.equals("party", ignoreCase = true) &&
+            (intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true) || intent.data?.scheme.equals("anilumos", ignoreCase = true))
+        if (!partyLink && !intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true)) return
         // Reopening the app from Recents replays the intent that first started its task. That
         // link has been opened once; doing it again would restart an episode the viewer had left.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        if (intent.data?.host.equals("party", ignoreCase = true)) {
-            val code = RoomCode.parse(text)
-            if (code != null) pendingPartyCode = code.pretty
+        if (partyLink) {
+            val invite = PartyInvitation.parse(text)
+            if (invite != null) pendingPartyCode = invite.toUrl()
             else Toast.makeText(this, "Invalid watch party invitation", Toast.LENGTH_LONG).show()
             return
         }
@@ -881,7 +883,15 @@ private fun MiruroRoot(
     var mangaSelected by rememberSaveable { mutableStateOf(false) }
     val mangaMode = mangaSelected && !deviceProfile.isTv && !inPictureInPicture
     val partyScope = rememberCoroutineScope()
-    val watchParty = remember(deviceProfile.isTv) { if (deviceProfile.isTv) null else WatchPartySession(0, partyScope) }
+    val partyContext = LocalContext.current.applicationContext
+    val watchParty = remember(deviceProfile.isTv, partyContext) {
+        if (deviceProfile.isTv) null else {
+            val prefs = partyContext.getSharedPreferences("watch_together", android.content.Context.MODE_PRIVATE)
+            WatchPartySession(0, partyScope, prefs.getBoolean("floating_comments", true)) { enabled ->
+                prefs.edit().putBoolean("floating_comments", enabled).apply()
+            }
+        }
+    }
     DisposableEffect(watchParty) { onDispose { watchParty?.dispose() } }
     var partyLobbyVisible by remember { mutableStateOf(false) }
     var partyInvite by remember { mutableStateOf("") }

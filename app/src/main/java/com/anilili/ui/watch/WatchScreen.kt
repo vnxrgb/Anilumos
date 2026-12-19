@@ -3,6 +3,7 @@ package com.anilili.ui.watch
 import com.anilili.ui.watch.together.WatchPartySession
 import com.anilili.ui.watch.together.LocalWatchParty
 import com.anilili.ui.watch.together.WatchPartyPanel
+import com.anilili.ui.watch.together.WatchPartyOverlay
 import com.anilili.ui.watch.together.canonicalPartyEpisode
 import androidx.compose.foundation.layout.imePadding
 
@@ -1256,7 +1257,7 @@ private fun WatchContent(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .then(if (partyDock) Modifier.imePadding() else Modifier)
+            .then(if (partyDock || watchParty?.quickComposerVisible == true) Modifier.imePadding() else Modifier)
             .then(if (statusAmbient) Modifier.videoAmbientWash(ambientPalette, playerAmbientIntensity, ambientPerformanceMode) else Modifier)
             .then(if (insetPlayer) Modifier.statusBarsPadding() else Modifier),
     ) {
@@ -1642,6 +1643,9 @@ private fun WatchContent(
                 )
             ) {
                 BackButton(onBack, Modifier.align(Alignment.TopStart))
+            }
+            if (!partyDock && !device.isTv && !afterglowPip && watchParty?.isActive == true && playerKind == "native" && !loadingOverlayVisible) {
+                WatchPartyOverlay(watchParty, controlsVisible = playerControlsVisible, modifier = Modifier.matchParentSize())
             }
             } }
             }

@@ -6,6 +6,7 @@ import org.junit.Test
 class WatchPartyProtocolTest {
     @Test fun invitationRoundTripsAndIsIsolated() {
         val code = RoomCode.generate()
+        assertEquals(8, code.raw.length)
         val parsed = RoomCode.parse(code.pretty)
         assertEquals(code, parsed)
         assertEquals(code, RoomCode.parse("anilife://party/" + code.pretty))
@@ -27,6 +28,37 @@ class WatchPartyProtocolTest {
         assertEquals(event, NostrEvent.parse(event.toJson()))
         assertFalse(event.copy(content = "changed").valid())
         assertFalse(event.copy(pubkey = Secp256k1.publicKey(Secp256k1.secret()).toHex()).valid())
+    }
+
+    @Test fun brandedLinksKeepTheRoomKeySeparateFromTheShortCode() {
+        val code = RoomCode.generate()
+        val key = PartyCrypto.roomKey()
+        val link = PartyInvitation(code, key).toUrl()
+        assertTrue(link.startsWith("anilumos://party/" + code.pretty + "/"))
+        assertArrayEquals(key, PartyInvitation.parse(link)!!.roomKey)
+        assertNull(PartyInvitation.parse(code.pretty)!!.roomKey)
+        assertEquals(code, PartyInvitation.parse("anilumos://party/" + code.pretty)!!.code)
+        val legacy = RoomCode.parse("anilife://party/96X7-R748-X8YC")!!
+        assertTrue(legacy.legacy)
+        assertEquals(Secp256k1.sha256("anilumos/watch-together/v1/tag/96X7R748X8YC".toByteArray()).toHex().take(32), legacy.tag)
+        assertNull(PartyInvitation.parse("anilumos://party/" + code.pretty + "/bad-key"))
+        assertNull(PartyInvitation.parse("anilumos://party/" + code.pretty + "/".plus("A".repeat(43)) + "?q=1"))
+    }
+
+    @Test fun approvedGuestCanUnwrapRoomKeyButAnotherDeviceCannot() {
+        val host = PartyCrypto.exchangeKey()
+        val guest = PartyCrypto.exchangeKey()
+        val attacker = PartyCrypto.exchangeKey()
+        val key = PartyCrypto.roomKey()
+        val context = "room-tag:guest-signing-key:host-signing-key:nonce"
+        val wrapped = PartyCrypto.wrap(host, PartyCrypto.publicExchange(guest), context, key)!!
+        assertArrayEquals(key, PartyCrypto.unwrap(guest, PartyCrypto.publicExchange(host), context, wrapped))
+        assertNull(PartyCrypto.unwrap(attacker, PartyCrypto.publicExchange(host), context, wrapped))
+        assertNull(PartyCrypto.unwrap(guest, PartyCrypto.publicExchange(host), "wrong-context", wrapped))
+        val sealed = PartyCrypto.seal(key, "room", "chat".toByteArray())
+        assertEquals("chat", PartyCrypto.open(key, "room", sealed)!!.decodeToString())
+        assertNull(PartyCrypto.open(PartyCrypto.roomKey(), "room", sealed))
+        assertNull(PartyCrypto.open(key, "different-room", sealed))
     }
 
     @Test fun episodeLabelsUseCanonicalNumbers() {

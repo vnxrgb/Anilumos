@@ -12,6 +12,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
+import java.security.KeyPair
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -40,8 +44,11 @@ internal data class PartyFrame(
     val nonce: String = "",
     val members: Int = 1,
     val participants: List<String> = emptyList(),
+    val exchange: String = "",
+    val wrapped: String = "",
 )
 
+internal data class PartyJoinRequest(val id: String, val name: String)
 internal data class PartyChat(val id: String, val name: String, val message: String, val mine: Boolean)
 internal data class PartyUi(
     val code: String = "",
@@ -53,6 +60,7 @@ internal data class PartyUi(
     val chat: List<PartyChat> = emptyList(),
     val participants: List<String> = emptyList(),
     val synced: Boolean = false,
+    val requests: List<PartyJoinRequest> = emptyList(),
 ) {
     val active: Boolean get() = code.isNotEmpty()
 }
@@ -74,10 +82,11 @@ internal fun canonicalPartyEpisode(value: String): String = value.trim().toDoubl
  * One room per mobile app session, with a native anime player attached when available. All player and UI access is on the main dispatcher.
  * The relay transport only receives small encrypted frames; it never sees media URLs or video.
  */
-class WatchPartySession(private var anime: Int, private val scope: CoroutineScope) {
+class WatchPartySession(private var anime: Int, private val scope: CoroutineScope, initialFloatingComments: Boolean = true, private val saveFloatingComments: (Boolean) -> Unit = {}) {
     private data class Binding(val player: Player, val animeId: Int, val episode: String, val mediaId: String)
     private data class Peer(val name: String, val seenAt: Long)
     private data class Remote(val frame: PartyFrame, val receivedAt: Long)
+    private data class PendingGuest(val name: String, val nonce: String, val exchange: String, val seenAt: Long)
 
     internal var ui by mutableStateOf(PartyUi())
         private set
@@ -89,7 +98,19 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
         private set
     internal var canHost by mutableStateOf(false)
         private set
-    internal fun openPanel() { panelVisible = true }
+    internal var floatingComments by mutableStateOf(initialFloatingComments)
+        private set
+    internal fun setFloatingComments(enabled: Boolean) {
+        floatingComments = enabled
+        saveFloatingComments(enabled)
+    }
+    internal var quickComposerVisible by mutableStateOf(false)
+        private set
+    internal fun openQuickComposer() { if (isActive) quickComposerVisible = true }
+    internal fun closeQuickComposer() { quickComposerVisible = false }
+    private val _liveChat = MutableSharedFlow<PartyChat>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    internal val liveChat = _liveChat.asSharedFlow()
+    internal fun openPanel() { quickComposerVisible = false; panelVisible = true }
     internal fun closePanel() { panelVisible = false }
     internal fun consumeDestination() { destination = null }
     internal fun matchesAnime(id: Int): Boolean = anime == id
@@ -101,9 +122,15 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
     val isGuest: Boolean get() = ui.active && !ui.hosting
 
     private var room: RoomCode? = null
+    private var roomKey: ByteArray? = null
+    private var exchange: KeyPair? = null
+    private var waitingApproval = false
+    private val pendingGuests = linkedMapOf<String, PendingGuest>()
+    private val approvedGuests = linkedMapOf<String, PendingGuest>()
     private var secret: ByteArray? = null
     private var publicKey = ""
     private var hostKey: String? = null
+    private var acceptedHostKey: String? = null
     private var nickname = ""
     private var nonce = ""
     private var sequence = 0L
@@ -150,19 +177,33 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
             ui = ui.copy(status = "Wait for the video to load before starting a room.")
             return
         }
-        start(RoomCode.generate(), name, true)
+        start(PartyInvitation(RoomCode.generate(), PartyCrypto.roomKey()), name, true)
     }
     fun join(code: String, name: String) {
-        val parsed = RoomCode.parse(code)
+        val parsed = PartyInvitation.parse(code)
         if (parsed == null) {
-            ui = ui.copy(status = "Enter the 12-character invitation code.")
+            ui = ui.copy(status = "Enter a room code or invitation link.")
             return
         }
         start(parsed, name, false)
     }
 
-    private fun start(code: RoomCode, name: String, hosting: Boolean) {
+    internal fun invitationUrl(): String? = room?.let { code ->
+        PartyInvitation(code, roomKey.takeIf { ui.hosting }).toUrl()
+    }
+
+    private fun start(invite: PartyInvitation, name: String, hosting: Boolean) {
         leave()
+        val code = invite.code
+        roomKey = invite.roomKey
+        if (!code.legacy && (hosting || roomKey == null)) {
+            exchange = runCatching { PartyCrypto.exchangeKey() }.getOrElse {
+                roomKey?.fill(0)
+                roomKey = null
+                ui = ui.copy(status = "Could not initialize the private room. Try again.")
+                return
+            }
+        }
         anime = if (hosting) binding?.animeId ?: return else 0
         nickname = name.trim().take(24).ifEmpty { if (hosting) "Host" else "Guest" }
         room = code
@@ -199,6 +240,9 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
             while (pool === connectedPool) {
                 if (ui.hosting) {
                     peers.entries.removeAll { elapsed() - it.value.seenAt > 45_000 }
+                    val requestsChanged = pendingGuests.entries.removeAll { elapsed() - it.value.seenAt > 75_000 }
+                    approvedGuests.entries.removeAll { elapsed() - it.value.seenAt > 75_000 }
+                    if (requestsChanged) refreshRequests()
                     publishState(force = elapsed() - lastSentAt >= HEARTBEAT_MS)
                     ui = ui.copy(
                         memberCount = 1 + peers.size,
@@ -208,7 +252,7 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
                         status = if (ui.relays == 0) "Reconnecting…" else if (peers.isEmpty()) "Waiting for friends" else "Room open",
                     )
                 } else {
-                    if (hostKey == null && elapsed() - joinedAt > 30_000) {
+                    if (hostKey == null && elapsed() - joinedAt > (if (waitingApproval) 90_000L else 30_000L)) {
                         leave()
                         ui = ui.copy(status = "Could not find the room. Check the code and try again.")
                         break
@@ -219,7 +263,7 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
                         if (ui.hostReady) binding?.player?.pause()
                         ui = ui.copy(hostReady = false, synced = false, status = when {
                             ui.relays == 0 -> "Reconnecting…"
-                            hostKey == null -> "Waiting for the host…"
+                            hostKey == null -> if (waitingApproval) "Waiting for host approval…" else "Waiting for the host…"
                             else -> "Host disconnected · waiting to resync"
                         })
                     } else {
@@ -266,18 +310,28 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
         if (!isGuest || ui.relays == 0) return
         val delayMs = if (hostKey == null) 4_000L else 15_000L
         if (!force && elapsed() - lastPresenceAt < delayMs) return
-        if (send(PartyFrame(if (hostKey == null) "hello" else "here", anime, 0, 0, nonce = nonce))) {
+        val code = room ?: return
+        val discovery = !code.legacy && roomKey == null && hostKey == null
+        val publicExchange = if (discovery) exchange?.let(PartyCrypto::publicExchange) ?: return else ""
+        if (send(PartyFrame(if (hostKey == null) "hello" else "here", anime, 0, 0,
+                nonce = nonce, exchange = publicExchange), handshake = discovery)) {
             lastPresenceAt = elapsed()
         }
     }
 
-    private fun send(frame: PartyFrame): Boolean {
+    private fun send(frame: PartyFrame, handshake: Boolean = false): Boolean {
         val transport = pool ?: return false
         val key = secret ?: return false
         val code = room ?: return false
         return runCatching {
             val payload = frame.copy(sequence = ++sequence, timestamp = System.currentTimeMillis(), name = nickname)
-            val event = NostrEvent.signed(key, KIND, listOf(listOf("t", code.tag)), code.seal(json.encodeToString(PartyFrame.serializer(), payload)))
+            val plain = json.encodeToString(PartyFrame.serializer(), payload)
+            val sealed = when {
+                code.legacy -> code.seal(plain)
+                handshake -> "h2:" + code.seal(plain)
+                else -> "p2:" + PartyCrypto.seal(roomKey ?: return false, code.tag, plain.toByteArray())
+            }
+            val event = NostrEvent.signed(key, KIND, listOf(listOf("t", code.tag)), sealed)
             transport.publish(event) > 0
         }.getOrDefault(false)
     }
@@ -285,18 +339,30 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
     private fun receive(event: NostrEvent) {
         val code = room ?: return
         if (event.pubkey == publicKey || event.kind != KIND || listOf("t", code.tag) !in event.tags) return
+        val handshake = !code.legacy && event.content.startsWith("h2:")
         val frame = runCatching {
-            val plain = code.open(event.content) ?: return
+            val plain = when {
+                code.legacy -> code.open(event.content)
+                handshake -> code.open(event.content.substring(3))
+                event.content.startsWith("p2:") -> roomKey?.let { PartyCrypto.open(it, code.tag, event.content.substring(3)) }?.decodeToString()
+                else -> null
+            } ?: return
             json.decodeFromString(PartyFrame.serializer(), plain)
         }.getOrNull() ?: return
         if (frame.sequence <= 0 || frame.timestamp !in (System.currentTimeMillis() - 90_000)..(System.currentTimeMillis() + 90_000) ||
             frame.name.length > 24 || frame.episode.length > 24 || frame.message.length > MAX_CHAT ||
+            frame.exchange.length > 180 || frame.wrapped.length > 256 || frame.nonce.length > 64 || frame.recipient.length > 64 ||
             frame.position !in 0..86_400_000L || frame.duration !in 0..86_400_000L ||
             frame.speed !in 0.25f..4f || frame.members !in 1..8 || frame.participants.size > 8 || frame.participants.any { it.length > 24 }) return
+        if (handshake && !validHandshake(frame, event.pubkey)) return
         if (frame.sequence <= (lastSequence[event.pubkey] ?: 0L)) return
         // Cap untrusted session identities so an invited member cannot fill memory indefinitely.
         if (lastSequence.size >= 128 && event.pubkey !in lastSequence) return
         lastSequence[event.pubkey] = frame.sequence
+        if (handshake) {
+            receiveHandshake(frame, event.pubkey)
+            return
+        }
         if (ui.hosting && frame.type == "hello") {
             if (frame.anime != 0 && frame.anime != anime) {
                 send(PartyFrame("wrong", anime, 0, 0, recipient = event.pubkey, nonce = frame.nonce))
@@ -307,11 +373,14 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
                 return
             }
             val snap = snapshot() ?: return
+            pendingGuests.remove(event.pubkey)
+            approvedGuests.remove(event.pubkey)
+            refreshRequests()
             peers[event.pubkey] = Peer(frame.name, elapsed())
             send(snap.copy(type = "welcome", recipient = event.pubkey, nonce = frame.nonce, members = peers.size + 1, participants = members()))
             return
         }
-        if (isGuest && hostKey == null && frame.recipient == publicKey && frame.nonce == nonce) {
+        if (isGuest && hostKey == null && frame.recipient == publicKey && frame.nonce == nonce && (acceptedHostKey == null || acceptedHostKey == event.pubkey)) {
             if (frame.type == "wrong" || frame.type == "full") {
                 val reason = if (frame.type == "wrong") "The host needs the latest AniLumos preview to accept this invite." else "This preview room is full."
                 leave()
@@ -343,6 +412,87 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
                     leave()
                     ui = ui.copy(status = "The host closed the room.")
                 }
+            }
+        }
+    }
+
+    private fun validHandshake(frame: PartyFrame, sender: String): Boolean {
+        if (room?.legacy != false || frame.anime != 0 || frame.nonce.isBlank()) return false
+        return if (ui.hosting) {
+            frame.type == "hello" && frame.exchange.length in 80..180 && sender !in peers
+        } else {
+            isGuest && hostKey == null && roomKey == null && frame.recipient == publicKey &&
+                frame.nonce == nonce && frame.type in setOf("pending", "welcome-key", "denied", "full")
+        }
+    }
+
+    private fun refreshRequests() {
+        val requests = pendingGuests.map { (id, guest) -> PartyJoinRequest(id, guest.name) }
+        ui = ui.copy(requests = requests)
+    }
+
+    private fun exchangeContext(guest: String, host: String, requestNonce: String): String =
+        "${room?.tag}:$guest:$host:$requestNonce"
+
+    private fun sendApprovedKey(guestKey: String, request: PendingGuest) {
+        val local = exchange ?: return
+        val key = roomKey ?: return
+        val envelope = PartyCrypto.wrap(local, request.exchange, exchangeContext(guestKey, publicKey, request.nonce), key) ?: return
+        send(PartyFrame("welcome-key", 0, 0, 0, recipient = guestKey, nonce = request.nonce,
+            exchange = PartyCrypto.publicExchange(local), wrapped = envelope), handshake = true)
+    }
+
+    internal fun approveJoin(guestKey: String) {
+        if (!ui.hosting) return
+        val request = pendingGuests.remove(guestKey) ?: return
+        refreshRequests()
+        if (peers.size + approvedGuests.size >= MAX_GUESTS) {
+            send(PartyFrame("full", 0, 0, 0, recipient = guestKey, nonce = request.nonce), handshake = true)
+            return
+        }
+        approvedGuests[guestKey] = request.copy(seenAt = elapsed())
+        sendApprovedKey(guestKey, request)
+    }
+
+    internal fun denyJoin(guestKey: String) {
+        val request = pendingGuests.remove(guestKey) ?: return
+        refreshRequests()
+        send(PartyFrame("denied", 0, 0, 0, recipient = guestKey, nonce = request.nonce), handshake = true)
+    }
+
+    private fun receiveHandshake(frame: PartyFrame, sender: String) {
+        if (ui.hosting && frame.type == "hello") {
+            val approved = approvedGuests[sender]
+            if (approved != null && approved.nonce == frame.nonce && approved.exchange == frame.exchange) {
+                sendApprovedKey(sender, approved)
+                return
+            }
+            if (peers.size + approvedGuests.size >= MAX_GUESTS || pendingGuests.size >= 12 && sender !in pendingGuests) {
+                send(PartyFrame("full", 0, 0, 0, recipient = sender, nonce = frame.nonce), handshake = true)
+                return
+            }
+            pendingGuests[sender] = PendingGuest(frame.name.ifBlank { "Guest" }, frame.nonce, frame.exchange, elapsed())
+            refreshRequests()
+            send(PartyFrame("pending", 0, 0, 0, recipient = sender, nonce = frame.nonce), handshake = true)
+            return
+        }
+        when (frame.type) {
+            "pending" -> {
+                waitingApproval = true
+                ui = ui.copy(status = "Waiting for host approval…")
+            }
+            "denied", "full" -> {
+                val reason = if (frame.type == "denied") "The host declined your request." else "This room is full."
+                leave()
+                ui = ui.copy(status = reason)
+            }
+            "welcome-key" -> {
+                val local = exchange ?: return
+                val key = PartyCrypto.unwrap(local, frame.exchange, exchangeContext(publicKey, sender, nonce), frame.wrapped) ?: return
+                roomKey = key
+                acceptedHostKey = sender
+                lastPresenceAt = 0
+                announce(force = true)
             }
         }
     }
@@ -403,19 +553,23 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
         if (ui.hosting) publishState(force = true) else follow(force = true)
     }
 
-    fun chat(message: String) {
+    fun chat(message: String): Boolean {
         val text = message.trim().take(MAX_CHAT)
-        if (text.isBlank() || !ui.active || ui.relays == 0 || (!ui.hosting && !ui.hostReady)) return
+        if (text.isBlank() || !ui.active || ui.relays == 0 || (!ui.hosting && !ui.hostReady)) return false
         if (send(PartyFrame("chat", anime, 0, 0, message = text))) {
             appendChat(UUID.randomUUID().toString(), nickname, text, true)
+            return true
         } else {
             ui = ui.copy(status = "Message could not be sent · reconnecting")
+            return false
         }
     }
 
     private fun appendChat(id: String, name: String, message: String, mine: Boolean) {
         if (message.isBlank()) return
-        ui = ui.copy(chat = (ui.chat + PartyChat(id, name.ifBlank { "Guest" }, message, mine)).takeLast(100))
+        val line = PartyChat(id, name.ifBlank { "Guest" }, message, mine)
+        ui = ui.copy(chat = (ui.chat + line).takeLast(100))
+        _liveChat.tryEmit(line)
     }
 
     fun leave() {
@@ -427,6 +581,14 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
         secret?.fill(0)
         secret = null
         room = null
+        roomKey?.fill(0)
+        roomKey = null
+        exchange = null
+        acceptedHostKey = null
+        waitingApproval = false
+        pendingGuests.clear()
+        approvedGuests.clear()
+        quickComposerVisible = false
         hostKey = null
         publicKey = ""
         nonce = ""

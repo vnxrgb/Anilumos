@@ -17,23 +17,21 @@ import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 
 /**
- * A listening room is named by a code of twelve characters, K7QX-M2PA-9DTE, read aloud or typed
- * without doubt (no 0, O, 1 or I). Everything comes from it: the tag the relays file the room's
- * messages under, and the key they are sealed with. Relays only ever see the tag and ciphertext;
- * whoever has the code can read and write. 32^12 codes, about 10^18, and the key stretched so that
- * guessing one from the tag is slow. Android 8 and later: PBKDF2 with SHA-256 arrived there.
- *
- * The idea is OpenTune's (their rooms over Nostr, read 17 Oct 2026); the code is our own.
+ * New rooms use an eight-character rendezvous code plus an independent random room key.
+ * The former twelve-character code format remains readable for older live rooms.
+ * The short code protects only discovery/approval frames, not the shared room traffic.
  */
 class RoomCode private constructor(val raw: String) {
 
+    val legacy: Boolean get() = raw.length == LEGACY_LENGTH
+    private val namespace get() = if (legacy) "anilumos/watch-together/v1" else "anilumos/watch-together/v2"
     val pretty: String get() = raw.chunked(4).joinToString("-")
 
     /** What relays index the room's events by. */
-    val tag: String by lazy { Secp256k1.sha256("anilumos/watch-together/v1/tag/$raw".toByteArray()).toHex().take(32) }
+    val tag: String by lazy { Secp256k1.sha256("$namespace/tag/$raw".toByteArray()).toHex().take(32) }
 
     private val key: SecretKeySpec by lazy {
-        val spec = PBEKeySpec(raw.toCharArray(), "anilumos/watch-together/v1/key".toByteArray(), ITERATIONS, 256)
+        val spec = PBEKeySpec(raw.toCharArray(), "$namespace/key".toByteArray(), ITERATIONS, 256)
         SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
     }
 
@@ -62,18 +60,38 @@ class RoomCode private constructor(val raw: String) {
 
     companion object {
         const val ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-        const val LENGTH = 12
+        const val LENGTH = 8
+        const val LEGACY_LENGTH = 12
         private const val ITERATIONS = 40_000
         private val random = SecureRandom()
 
         fun generate() = RoomCode(String(CharArray(LENGTH) { ALPHABET[random.nextInt(ALPHABET.length)] }))
 
-        fun parse(text: String?): RoomCode? {
+        fun parse(text: String?): RoomCode? = PartyInvitation.parse(text)?.code
+
+        internal fun parseRaw(value: String): RoomCode? {
+            val cleaned = value.trim().uppercase(java.util.Locale.ROOT).filterNot { it == '-' || it.isWhitespace() }
+            return cleaned.takeIf { it.length in setOf(LENGTH, LEGACY_LENGTH) && it.all { c -> c in ALPHABET } }?.let(::RoomCode)
+        }
+    }
+}
+
+/** Never log the raw invitation, which may include a bearer room key. */
+internal class PartyInvitation(val code: RoomCode, val roomKey: ByteArray? = null) {
+    fun toUrl(): String = "anilumos://party/${code.pretty}" +
+        (roomKey?.let { "/${it.toByteString().base64Url().trimEnd('=')}" } ?: "")
+
+    companion object {
+        fun parse(text: String?): PartyInvitation? {
             val input = text?.trim() ?: return null
-            val value = if (input.startsWith("anilife://party/", ignoreCase = true)) input.substring("anilife://party/".length) else input
-            val cleaned = value.uppercase(java.util.Locale.ROOT)
-                .filterNot { it == '-' || it.isWhitespace() }
-            return cleaned.takeIf { it.length == LENGTH && it.all { c -> c in ALPHABET } }?.let(::RoomCode)
+            val prefix = listOf("anilumos://party/", "anilife://party/").firstOrNull { input.startsWith(it, ignoreCase = true) }
+            val segments = if (prefix != null) input.substring(prefix.length).split('/') else listOf(input)
+            if (segments.size !in 1..2) return null
+            val code = RoomCode.parseRaw(segments[0]) ?: return null
+            if (segments.size == 1) return PartyInvitation(code)
+            if (code.legacy || !segments[1].matches(Regex("[A-Za-z0-9_-]{43}"))) return null
+            val key = segments[1].decodeBase64()?.toByteArray()?.takeIf { it.size == 32 } ?: return null
+            return PartyInvitation(code, key)
         }
     }
 }
