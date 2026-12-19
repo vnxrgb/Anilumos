@@ -354,6 +354,7 @@ internal fun PlayerControlsScaffold(
     topRightIcons: @Composable RowScope.() -> Unit = {},
     bottomLeftIcons: @Composable RowScope.() -> Unit = {},
     bottomRightIcons: @Composable RowScope.() -> Unit = {},
+    playbackControlsEnabled: Boolean = true,
     /** Fullscreen-only primary dock actions; inline players keep the existing compact row. */
     bottomPrimaryIcons: @Composable RowScope.() -> Unit = {},
 ) {
@@ -486,12 +487,12 @@ internal fun PlayerControlsScaffold(
             // Preserve episode navigation in fullscreen, but don't crowd the 16:9
             // inline frame with five centre buttons. Episodes remain in the page list.
             if (showBack || !compactHeight) {
-                PlayerControlIconButton("Previous episode", Icons.Default.SkipPrevious, enabled = hasPrevious, onClick = onPrevious)
+                PlayerControlIconButton("Previous episode", Icons.Default.SkipPrevious, enabled = hasPrevious && playbackControlsEnabled, onClick = onPrevious)
             }
             // Inline mini-player keeps the play target unobscured; seek gestures and the
             // timeline remain available. Fullscreen retains explicit ten-second buttons.
             if (showBack || !compactHeight) {
-                PlayerControlIconButton("Rewind 10 seconds", Icons.Default.FastRewind, onClick = onRewind)
+                PlayerControlIconButton("Rewind 10 seconds", Icons.Default.FastRewind, enabled = playbackControlsEnabled, onClick = onRewind)
             }
             // The main transport target is brighter glass, not a theme-coloured disc.
             // The seeker retains the user's optional player-accent preference.
@@ -499,6 +500,7 @@ internal fun PlayerControlsScaffold(
             IconButton(
                 colors = extraFocus1.iconButtonColors(IconButtonDefaults.iconButtonColors()),
                 onClick = onPlayPause,
+                enabled = playbackControlsEnabled,
                 modifier = Modifier
                     .size(metrics.playButtonSize)
                     .focusFill(extraFocus1, CircleShape)
@@ -509,15 +511,15 @@ internal fun PlayerControlsScaffold(
                         if (isPlaying) R.drawable.ic_player_pause else R.drawable.ic_player_play,
                     ),
                     contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = extraFocus1.content(Color.White),
+                    tint = extraFocus1.content(Color.White.copy(alpha = if (playbackControlsEnabled) 1f else .4f)),
                     modifier = Modifier.size(metrics.playGlyphSize),
                 )
             }
             if (showBack || !compactHeight) {
-                PlayerControlIconButton("Forward 10 seconds", Icons.Default.FastForward, onClick = onForward)
+                PlayerControlIconButton("Forward 10 seconds", Icons.Default.FastForward, enabled = playbackControlsEnabled, onClick = onForward)
             }
             if (showBack || !compactHeight) {
-                PlayerControlIconButton("Next episode", Icons.Default.SkipNext, enabled = hasNext, onClick = onNext)
+                PlayerControlIconButton("Next episode", Icons.Default.SkipNext, enabled = hasNext && playbackControlsEnabled, onClick = onNext)
             }
         }
         // Everything the bar can show — the time row and both icon rows, including the icons that
@@ -556,6 +558,7 @@ internal fun PlayerControlsScaffold(
                 durationMs = durationMs,
                 bufferedPositionMs = bufferedPositionMs,
                 onSeek = onSeek,
+                interactionEnabled = playbackControlsEnabled,
                 onInteract = onInteract,
                 onScrubChange = { scrubbedMs -> scrubPositionMs = scrubbedMs },
                 markers = markers,

@@ -536,6 +536,7 @@ private fun SearchTopBar(
                 background = if (translucent) Color.Transparent else null,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.anilili.ui.watch.together.WatchPartyLobbyAction()
                         val extraFocus1 = rememberFocusFill()
                         if (device.isTv || vm.query.isNotBlank() || vm.filters.activeCount > 0) {
                             TextButton(

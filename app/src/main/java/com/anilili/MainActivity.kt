@@ -112,6 +112,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -277,6 +279,11 @@ import com.anilili.ui.adaptive.TvSimulatorRemote
 import com.anilili.ui.theme.MiruroTheme
 import com.anilili.ui.watch.DownloadedEpisodeScreen
 import com.anilili.ui.watch.WatchScreen
+import com.anilili.ui.watch.together.LocalWatchParty
+import com.anilili.ui.watch.together.LocalOpenWatchPartyLobby
+import com.anilili.ui.watch.together.WatchPartySession
+import com.anilili.ui.watch.together.WatchPartyLobbySheet
+import com.anilili.ui.watch.together.PartyInvitation
 import java.time.LocalTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -289,6 +296,7 @@ class MainActivity : FragmentActivity() {
     private var inPictureInPicture by mutableStateOf(false)
     private var pendingRoute by mutableStateOf<String?>(null)
     private var pendingLink by mutableStateOf<AnililiLink?>(null)
+    private var pendingPartyCode by mutableStateOf<String?>(null)
     private var pictureInPictureReady = false
     // Non-null only when a browsing destination owns the status bar.
     private var browsingDarkStatusIcons: Boolean? = null
@@ -340,7 +348,7 @@ class MainActivity : FragmentActivity() {
         DiagnosticsLog.snapshot(this, "MainActivity.afterSuper")
         DiagnosticsLog.event(
             "MainActivity intent action=${intent.action ?: "none"} " +
-                "data=${intent.dataString ?: "none"} categories=${intent.categories?.joinToString() ?: "none"} " +
+                "data=${if (intent.data?.host.equals("party", true)) "anilumos://party/[redacted]" else intent.dataString ?: "none"} categories=${intent.categories?.joinToString() ?: "none"} " +
                 "routeExtra=${intent.getStringExtra(Routes.EXTRA_ROUTE) ?: "none"}",
         )
         // A launch from a television home screen is the one signal that reaches boxes running a
@@ -437,6 +445,8 @@ class MainActivity : FragmentActivity() {
                                 onRouteConsumed = { pendingRoute = null },
                                 pendingLink = pendingLink,
                                 onLinkConsumed = { pendingLink = null },
+                                pendingPartyCode = pendingPartyCode,
+                                onPartyCodeConsumed = { pendingPartyCode = null },
                                 onArtworkStatusBarChanged = { artwork, browsing ->
                                     artworkStatusBar = artwork
                                     browsingStatusBar = browsing
@@ -580,7 +590,7 @@ class MainActivity : FragmentActivity() {
         openAnnouncement(intent)
         DiagnosticsLog.event(
             "MainActivity.onNewIntent pendingRoute=${pendingRoute ?: "none"} " +
-                "action=${intent.action ?: "none"} data=${intent.dataString ?: "none"}",
+                "action=${intent.action ?: "none"} data=${if (intent.data?.host.equals("party", true)) "anilumos://party/[redacted]" else intent.dataString ?: "none"}",
         )
         handleAuthRedirect(intent)
     }
@@ -592,10 +602,18 @@ class MainActivity : FragmentActivity() {
      */
     private fun readLink(intent: Intent?) {
         val text = intent?.dataString ?: return
-        if (!intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true)) return
+        val partyLink = intent.data?.host.equals("party", ignoreCase = true) &&
+            (intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true) || intent.data?.scheme.equals("anilumos", ignoreCase = true))
+        if (!partyLink && !intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true)) return
         // Reopening the app from Recents replays the intent that first started its task. That
         // link has been opened once; doing it again would restart an episode the viewer had left.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (partyLink) {
+            val invite = PartyInvitation.parse(text)
+            if (invite != null) pendingPartyCode = invite.toUrl()
+            else Toast.makeText(this, "Invalid watch party invitation", Toast.LENGTH_LONG).show()
+            return
+        }
         when (val reading = AnililiLink.read(text)) {
             is AnililiLink.Reading.Read -> {
                 // Never the search term: diagnostics bundles leave the device.
@@ -854,6 +872,8 @@ private fun MiruroRoot(
     onRouteConsumed: () -> Unit,
     pendingLink: AnililiLink?,
     onLinkConsumed: () -> Unit,
+    pendingPartyCode: String?,
+    onPartyCodeConsumed: () -> Unit,
     onArtworkStatusBarChanged: (Boolean, Boolean) -> Unit,
 ) {
     val deviceProfile = rememberAppDeviceProfile()
@@ -862,6 +882,45 @@ private fun MiruroRoot(
     val currentRoute = Routes.tabRoute(backStack?.destination?.route)
     var mangaSelected by rememberSaveable { mutableStateOf(false) }
     val mangaMode = mangaSelected && !deviceProfile.isTv && !inPictureInPicture
+    val partyScope = rememberCoroutineScope()
+    val partyContext = LocalContext.current.applicationContext
+    val watchParty = remember(deviceProfile.isTv, partyContext) {
+        if (deviceProfile.isTv) null else {
+            val prefs = partyContext.getSharedPreferences("watch_together", android.content.Context.MODE_PRIVATE)
+            WatchPartySession(0, partyScope, prefs.getBoolean("floating_comments", true)) { enabled ->
+                prefs.edit().putBoolean("floating_comments", enabled).apply()
+            }
+        }
+    }
+    DisposableEffect(watchParty) { onDispose { watchParty?.dispose() } }
+    var partyLobbyVisible by remember { mutableStateOf(false) }
+    var partyInvite by remember { mutableStateOf("") }
+    LaunchedEffect(pendingPartyCode, watchParty, inPictureInPicture) {
+        val code = pendingPartyCode ?: return@LaunchedEffect
+        if (watchParty == null) { onPartyCodeConsumed(); return@LaunchedEffect }
+        if (inPictureInPicture) return@LaunchedEffect
+        com.anilili.ui.profiles.ProfilesUi.overlay.first { it == null }
+        mangaSelected = false
+        partyInvite = code
+        partyLobbyVisible = true
+        onPartyCodeConsumed()
+    }
+    LaunchedEffect(watchParty?.destination) {
+        val session = watchParty ?: return@LaunchedEffect
+        val target = session.destination ?: return@LaunchedEffect
+        SettingsStore.awaitLoaded()
+        partyLobbyVisible = false
+        mangaSelected = false
+        val entry = nav.currentBackStackEntry
+        val onWatch = Routes.tabRoute(entry?.destination?.route) == Routes.tabRoute(Routes.WATCH)
+        if (!onWatch || entry?.arguments?.getInt(Routes.Arg.ID) != target.animeId) {
+            nav.navigate(Routes.watch(target.animeId, "auto", if (SettingsStore.preferDub.value) "dub" else "sub", target.episode)) {
+                if (onWatch) popUpTo(Routes.WATCH) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+        session.consumeDestination()
+    }
     // Scope artwork contrast to the visible back-stack entry, including detail-to-detail navigation.
     // A screen exiting through an animation must not override the screen coming in.
     var artworkBarReport by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -1092,6 +1151,10 @@ private fun MiruroRoot(
         WindowInsets.safeDrawing.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current) else 0.dp
     val mangaProviders = com.anilili.manga.rememberMangaProviderState(mangaMode || (currentRoute == Routes.MANGA_DETAIL && !deviceProfile.isTv))
     CompositionLocalProvider(
+        LocalWatchParty provides watchParty,
+        LocalOpenWatchPartyLobby provides if (watchParty != null && !mangaMode && !inPictureInPicture) {
+            { partyInvite = ""; partyLobbyVisible = true }
+        } else null,
         com.anilili.manga.LocalMangaProviderState provides mangaProviders,
         com.anilili.manga.LocalOpenMangaDetails provides (if (deviceProfile.isTv) null else { id: Int -> nav.navigate(Routes.mangaDetail(id)) }),
         com.anilili.manga.LocalOpenAnimeDetails provides { id -> nav.navigate(Routes.detail(id)) },
@@ -1431,6 +1494,12 @@ private fun MiruroRoot(
                         "downloads" -> nav.navigateTab(Routes.DOWNLOADS)
                         else -> nav.navigateTab(Routes.HOME)
                     }
+                }
+            }
+            if (partyLobbyVisible && watchParty != null && !inPictureInPicture && journalProfileOverlay == null) {
+                WatchPartyLobbySheet(watchParty, partyInvite) {
+                    partyLobbyVisible = false
+                    if (watchParty.isGuest && !watchParty.ui.hostReady) watchParty.leave()
                 }
             }
             com.anilili.ui.profiles.ProfilesHost()

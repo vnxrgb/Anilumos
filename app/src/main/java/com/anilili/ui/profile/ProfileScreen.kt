@@ -621,14 +621,15 @@ fun ProfileScreen(
                     // The account pill is the phone's, and only once there is an account to show.
                     // A television is built around D-pad rows and a pill is a poor thing to land
                     // focus on from across a room; signed out there is nothing to put in one.
-                    trailing = if (device.isTv || !loggedIn) {
-                        null
-                    } else {
+                    trailing = if (device.isTv) null else {
                         {
-                            LibraryProfilePill(
-                                state = profileState,
-                                onClick = { profileSheetVisible = true },
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                com.anilili.ui.watch.together.WatchPartyLobbyAction()
+                                if (loggedIn) LibraryProfilePill(
+                                    state = profileState,
+                                    onClick = { profileSheetVisible = true },
+                                )
+                            }
                         }
                     },
                 )

@@ -1,5 +1,8 @@
 package com.anilili.ui.watch
 
+import com.anilili.ui.watch.together.WatchPartySession
+import androidx.compose.material.icons.filled.Group
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -347,6 +350,8 @@ fun PlayerSurface(
     /** The FILLER tag and its skip; null when this episode is not filler. */
     fillerSkip: PlayerFillerSkip? = null,
     ambientGeometry: AmbientPageGeometry? = null,
+    watchParty: WatchPartySession? = null,
+    partyEpisode: String = episode,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = remember(context) { context.findActivity() as? LifecycleOwner }
@@ -446,6 +451,16 @@ fun PlayerSurface(
     val currentOnFinalProgress by rememberUpdatedState(onFinalProgress)
     val perStream = remember(stream.url) { PlayerStreamState(stream, startPositionMs) }
     var activeStream by perStream.activeStream
+    val partyGuest = watchParty?.isGuest == true
+    val partyPlaybackAllowed = watchParty?.canControlPlayback != false
+    CompiledSeparately {
+        if (!device.isTv && watchParty != null) {
+            DisposableEffect(watchParty, controller, animeId, partyEpisode, activeStream.url) {
+                val detach = controller?.let { watchParty.bind(it, animeId, partyEpisode, activeStream.url) }
+                onDispose { detach?.invoke() }
+            }
+        }
+    }
     var translationVisible by remember(animeId, episode, activeStream.url) { mutableStateOf(false) }
     // Shared by the media listener and the Up Next controls, across compiled sections.
     val latestEnded by rememberUpdatedState(onEnded)
@@ -475,7 +490,8 @@ fun PlayerSurface(
     LaunchedEffect(controller, stream.url) {
         val activeController = controller ?: return@LaunchedEffect
         SettingsStore.awaitLoaded()
-        val speed = SettingsStore.defaultPlaybackSpeed.value
+        if (watchParty?.isGuest == true) return@LaunchedEffect
+        val speed = watchParty?.roomPlaybackSpeed ?: SettingsStore.defaultPlaybackSpeed.value
         if (activeController.playbackParameters.speed != speed) {
             activeController.setPlaybackSpeed(speed)
             DiagnosticsLog.event("PlayerSurface default playback speed=$speed")
@@ -1287,6 +1303,7 @@ fun PlayerSurface(
     // Fullscreen Speed and Quality shortcuts open focused panels instead of the entire Settings menu.
     var quickPlaybackPanel by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(isFullscreen) { if (!isFullscreen) quickPlaybackPanel = null }
+    LaunchedEffect(partyPlaybackAllowed) { if (!partyPlaybackAllowed && quickPlaybackPanel == "speed") quickPlaybackPanel = null }
     var captionAppearanceVisible by perSurface.captionAppearanceVisible
     // TalkBack users can't discover the hidden control row through a key press, so present it
     // as soon as the fullscreen player opens instead of waiting for the semantic reveal action.
@@ -1645,7 +1662,15 @@ fun PlayerSurface(
             DiagnosticsLog.event(
                 "PlayerSurface skip seek requested trigger=$trigger positionMs=$positionMs targetMs=$targetMs",
             )
-            activeController.seekTo(targetMs)
+            if (watchParty?.isActive == true) {
+                val action = when {
+                    trigger.contains("intro") -> "skip-intro"
+                    trigger.contains("recap") -> "skip-recap"
+                    trigger.contains("outro") -> "skip-outro"
+                    else -> "seek"
+                }
+                if (partyPlaybackAllowed) watchParty.requestSeek(targetMs, action)
+            } else activeController.seekTo(targetMs)
         }
     }
 
@@ -1703,6 +1728,7 @@ fun PlayerSurface(
     // plays, and credits that run to the last frame end the episode, after which auto-play decides.
     LaunchedEffect(
         autoSkipIntroOutro,
+        partyGuest,
         controller,
         positionMs,
         durationMs,
@@ -1724,7 +1750,7 @@ fun PlayerSurface(
             }
         }
         val activeController = controller ?: return@LaunchedEffect
-        if (!autoSkipIntroOutro) {
+        if (!autoSkipIntroOutro || partyGuest) {
             autoSkipCountdown = null
             return@LaunchedEffect
         }
@@ -1784,7 +1810,7 @@ fun PlayerSurface(
             )
         }
     }
-    val nextEpisodeCardVisible = autoplay &&
+    val nextEpisodeCardVisible = autoplay && !partyGuest &&
         // "Pause at the end of this episode" means the credits run out and nothing follows. A card
         // counting down to the next one would contradict it, and its countdown would only be
         // refused at the end anyway.
@@ -2246,9 +2272,9 @@ fun PlayerSurface(
                 positionMs = positionMs,
                 durationMs = durationMs,
                 dragGestures = playerGestures,
-                slideToSeek = playerSeekGesture,
+                slideToSeek = playerSeekGesture && partyPlaybackAllowed,
                 holdSpeed = holdPlaybackSpeed,
-                holdSpeedEnabled = holdToSpeedEnabled,
+                holdSpeedEnabled = holdToSpeedEnabled && watchParty?.isActive != true,
                 onTap = {
                     phoneControlsVisible = !phoneControlsVisible
                     phoneControlsInteraction++
@@ -2256,19 +2282,20 @@ fun PlayerSurface(
                 // The sides seek by ten seconds (the gesture layer commits that through onSeek);
                 // only the middle toggles playback, which is what double-tap did everywhere before.
                 onDoubleTap = { zone ->
-                    if (zone == PlayerDoubleTapZone.PlayPause) {
+                    if (zone == PlayerDoubleTapZone.PlayPause && partyPlaybackAllowed) {
                         val active = controller ?: return@PlayerGestureControls
-                        playbackGestureIsPlaying = togglePlayerPlayback(active)
+                        playbackGestureIsPlaying = togglePartyPlayback(active, watchParty)
                         if (!device.isTv) com.anilili.ui.easteregg.HiddenSparks.hit("pause", 5, "Even filler episodes have better pacing.", daily = true)
                     } else {
                         phoneControlsInteraction++
                     }
                 },
                 onSeek = { target ->
-                    controller?.seekTo(target)
+                    if (partyPlaybackAllowed) controller?.let { seekPartyPlayback(it, watchParty, target) }
                     phoneControlsInteraction++
                 },
                 onHoldSpeed = { active ->
+                    if (watchParty?.isActive == true) return@PlayerGestureControls
                     val activeController = controller ?: return@PlayerGestureControls
                     if (active) {
                         preHoldSpeed = activeController.playbackParameters.speed
@@ -2297,29 +2324,41 @@ fun PlayerSurface(
                 onSeekAnchorChanged = { controlsSeekAnchor = it },
                 hasPrevious = canGoPrevious,
                 hasNext = hasNextEpisode,
+                playbackControlsEnabled = partyPlaybackAllowed,
                 onPrevious = { currentOnPreviousEpisode?.invoke() },
                 onRewind = {
-                    controller?.seekBack()
+                    if (partyPlaybackAllowed) controller?.let { active ->
+                        if (watchParty?.isActive == true) watchParty.requestSeek((active.currentPosition - 10_000L).coerceAtLeast(0)) else active.seekBack()
+                    }
                     phoneControlsInteraction++
                 },
                 onPlayPause = {
                     if (controller != null && !device.isTv) com.anilili.ui.easteregg.HiddenSparks.hit("pause", 5, "Even filler episodes have better pacing.", daily = true)
-                    controller?.let(::togglePlayerPlayback)
+                    if (partyPlaybackAllowed) controller?.let { togglePartyPlayback(it, watchParty) }
                     phoneControlsInteraction++
                 },
                 onForward = {
-                    controller?.seekForward()
+                    if (partyPlaybackAllowed) controller?.let { active ->
+                        if (watchParty?.isActive == true) watchParty.requestSeek(active.currentPosition + 10_000L) else active.seekForward()
+                    }
                     phoneControlsInteraction++
                 },
                 onNext = { currentOnNextEpisode() },
                 onSeek = { target ->
-                    controller?.seekTo(target)
+                    if (partyPlaybackAllowed) controller?.let { seekPartyPlayback(it, watchParty, target) }
                     phoneControlsInteraction++
                 },
                 onInteract = { phoneControlsInteraction++ },
                 playbackSpeed = playbackSpeed,
                 markers = seekMarkers,
                 topRightIcons = {
+                    if (watchParty != null) {
+                        PlayerControlIconButton(
+                            if (watchParty.isActive) "Watch together · active" else "Watch together",
+                            Icons.Default.Group,
+                            onClick = { watchParty.openPanel(); phoneControlsInteraction++ },
+                        )
+                    }
                     onAddToList?.let { openList ->
                         PlayerControlIconButton(
                             "Add to My List",
@@ -2415,9 +2454,13 @@ fun PlayerSurface(
                 "speed" -> PlayerQuickSpeedSheet(
                     speed = playbackSpeed,
                     onSpeedChange = { value ->
-                        playbackSpeed = value
-                        activeController.setPlaybackSpeed(value)
-                        SettingsStore.setDefaultPlaybackSpeed(value)
+                        if (watchParty?.isActive == true) {
+                            if (partyPlaybackAllowed) { playbackSpeed = value; watchParty.requestSpeed(value) }
+                        } else {
+                            playbackSpeed = value
+                            activeController.setPlaybackSpeed(value)
+                            SettingsStore.setDefaultPlaybackSpeed(value)
+                        }
                     },
                     onDismiss = closeQuickPanel,
                     fullscreen = isFullscreen,
@@ -2490,17 +2533,15 @@ fun PlayerSurface(
                 autoplay = autoplay,
                 onAutoplayChange = SettingsStore::setAutoplay,
                 fullscreen = isFullscreen,
-                speed = playbackSpeed,
+                speed = playbackSpeed.takeIf { partyPlaybackAllowed },
                 onSpeedChange = {
-                    // Moved here as well as on the listener's word: a MediaController reports the
-                    // change back over IPC, and the thumb should not wait a hop behind the finger.
-                    playbackSpeed = it
-                    activeController.setPlaybackSpeed(it)
-                    // Remembered, so a speed chosen once carries into the next episode instead of
-                    // having to be set again every time the credits roll. Only the slider writes
-                    // here — hold-to-speed goes straight to the controller below, so a
-                    // thumb held on the screen never becomes the standing choice.
-                    SettingsStore.setDefaultPlaybackSpeed(it)
+                    if (watchParty?.isActive == true) {
+                        if (partyPlaybackAllowed) { playbackSpeed = it; watchParty.requestSpeed(it) }
+                    } else {
+                        playbackSpeed = it
+                        activeController.setPlaybackSpeed(it)
+                        SettingsStore.setDefaultPlaybackSpeed(it)
+                    }
                 },
                 qualityOptions = qualityOptions,
                 qualityMessage = dataSaverFallbackMessage(defaultQuality, trackHeights),
@@ -2527,7 +2568,8 @@ fun PlayerSurface(
                 skipTimingStatus = skipTimingStatus,
                 skipReport = skipReport,
                 onReportSkipTiming = onReportSkipTiming,
-                onOpenInExternalPlayer = {
+                onOpenInExternalPlayer = if (watchParty?.isActive == true) null else {
+                    {
                     settingsExpanded = false
                     // The other player fetches the stream itself, so this one must let go of it
                     // first: two readers on the same short-lived CDN token is how a source that
@@ -2551,6 +2593,7 @@ fun PlayerSurface(
                         preferredPackage = SettingsStore.externalPlayerPackage.value,
                         session = externalPlaybackSession?.invoke(activeController.duration.coerceAtLeast(0L)),
                     )
+                    }
                 },
             )
         }
@@ -3046,7 +3089,7 @@ fun PlayerSurface(
         val action: Pair<String, () -> Unit>? = when {
             // See panelOwnsScreen: offered here it would be drawn over the panel, and on a TV could
             // take the remote from it. Nor in the mini-player, where nothing can press it.
-            overlaysHidden -> null
+            overlaysHidden || !partyPlaybackAllowed -> null
             // Drawn with or without the controls, unlike the manual skips below: it is about to act
             // on its own, and it lasts seconds rather than the length of an opening. The count is
             // appended where the button is drawn, so this label stays put from one second to the
@@ -3261,6 +3304,17 @@ fun PlayerSurface(
  * Toggle the requested playback intent, not only `isPlaying`. During buffering `isPlaying` is
  * false even though playback is armed, which made a user's pause gesture call play again.
  */
+private fun togglePartyPlayback(controller: MediaController, session: WatchPartySession?): Boolean {
+    if (session?.isActive != true) return togglePlayerPlayback(controller)
+    val willPlay = playerToggleWillPlay(controller.playWhenReady, controller.playbackState)
+    session.requestPlay(willPlay)
+    return willPlay
+}
+
+private fun seekPartyPlayback(controller: MediaController, session: WatchPartySession?, position: Long) {
+    if (session?.isActive == true) session.requestSeek(position) else controller.seekTo(position)
+}
+
 private fun togglePlayerPlayback(controller: MediaController): Boolean {
     val willPlay = playerToggleWillPlay(controller.playWhenReady, controller.playbackState)
     if (willPlay) {
