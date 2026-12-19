@@ -422,6 +422,7 @@ fun SettingsScreen(
     val playerClock by SettingsStore.playerClock.collectAsState()
     val playerAmbientGlow by SettingsStore.playerAmbientGlow.collectAsState()
     val homeAmbientGlow by SettingsStore.homeAmbientGlow.collectAsState()
+    val ambientPerformanceMode by SettingsStore.ambientPerformanceMode.collectAsState()
     val playerAmbientIntensity by SettingsStore.playerAmbientIntensity.collectAsState()
     val tvDoubleBackToExit by SettingsStore.tvDoubleBackToExit.collectAsState()
     val serverPriority by SettingsStore.serverPriority.collectAsState()
@@ -2418,9 +2419,17 @@ fun SettingsScreen(
                 item(key = "Ambient video glow") {
                         MidnightSettingSwitchRow(
                             title = "Ambient video glow",
-                            description = if (device.isTv) "Video-reactive lighting in fitted picture margins on supported devices" else "Soft colours from the current video below the portrait player",
+                            description = if (device.isTv) "Live colours in fitted picture margins" else "Live spatial lighting across the watch page",
                             checked = playerAmbientGlow,
                             onCheckedChange = SettingsStore::setPlayerAmbientGlow,
+                        )
+                    }
+                    item(key = "Ambient performance mode") {
+                        MidnightSettingSwitchRow(
+                            title = "Ambient performance mode",
+                            description = "Use the original softer glow and fewer updates to save power on older devices and TVs",
+                            checked = ambientPerformanceMode,
+                            onCheckedChange = SettingsStore::setAmbientPerformanceMode,
                         )
                     }
                     // Keep this searchable and discoverable even when the glow is off.

@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.anilili.data.settings.SettingsStore
+import com.anilili.ui.components.ImmersiveArtworkAmbient
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,11 @@ import kotlin.coroutines.cancellation.CancellationException
 /** One small artwork sample per title, never a video capture or a per-frame bitmap. */
 @Composable
 internal fun DetailAmbient(artwork: String?, fallback: Color, modifier: Modifier = Modifier, imageLoader: coil.ImageLoader = LocalContext.current.imageLoader) {
+    val performance by SettingsStore.ambientPerformanceMode.collectAsState()
+    if (!performance) {
+        ImmersiveArtworkAmbient(artwork, fallback, modifier, imageLoader)
+        return
+    }
     val context = LocalContext.current
     var target by remember(artwork, fallback) { mutableStateOf(fallback) }
     LaunchedEffect(artwork, fallback) {

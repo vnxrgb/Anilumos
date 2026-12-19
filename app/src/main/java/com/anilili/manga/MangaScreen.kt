@@ -415,6 +415,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val revealChrome = LocalAppChromeReveal.current
     val listState = rememberLazyListState()
     val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
+    val ambientPerformanceMode by SettingsStore.ambientPerformanceMode.collectAsState()
     var activeHero by remember(results) { mutableStateOf(results.firstOrNull()) }
     val homeArtwork = activeHero?.catalogueArtworkCandidates(hero = true, portrait = !device.isTablet && !device.isExpanded && !device.isTv)?.firstOrNull()
     var browseFilters by rememberSaveable { mutableStateOf(true) }
@@ -606,7 +607,25 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             }
         }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.distinctBy { entry -> store.linkedCatalogue(entry.title)?.identity() ?: entry.title.identity() }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { if (it.pageCount > 0) (it.page + 1f) / it.pageCount else 0f }; else -> items } }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (home && ambientEnabled && !device.isTv && homeArtwork != null) HomeAmbient(homeArtwork, listState, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(healthContext))
+            val visibleArtwork by remember(listState, homeArtwork, continueEntries, filtered, recent, genre) {
+                derivedStateOf {
+                    val key = listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                        it.index == listState.firstVisibleItemIndex
+                    }?.key as? String
+                    val title = when {
+                        key == "continue" -> continueEntries.firstOrNull()?.title
+                        key == "popular" -> filtered.firstOrNull()
+                        key == "recent" -> recent.firstOrNull { candidate ->
+                            filtered.none { it.identity() == candidate.identity() } && (genre == null || genre in candidate.genres)
+                        }
+                        key?.startsWith("genre-") == true -> filtered.firstOrNull { key.removePrefix("genre-") in it.genres }
+                        else -> null
+                    }
+                    title?.catalogueArtworkCandidates(hero = false, portrait = true)?.firstOrNull() ?: homeArtwork
+                }
+            }
+            val selectedArtwork = if (ambientPerformanceMode) homeArtwork else visibleArtwork
+            if (home && ambientEnabled && !device.isTv && selectedArtwork != null) HomeAmbient(selectedArtwork, listState, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(healthContext))
             val columns = ((maxWidth.value - railInset.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = side + railInset, end = side, top = if (home && results.isNotEmpty()) 0.dp else padding.calculateTopPadding() + 8.dp,
