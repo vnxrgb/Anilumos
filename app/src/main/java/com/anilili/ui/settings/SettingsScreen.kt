@@ -2982,7 +2982,7 @@ fun SettingsScreen(
                     item(key = "Ambient Home") {
                         MidnightSettingSwitchRow(
                             title = "Ambient Home",
-                            description = "Featured artwork casts a soft, changing glow across Home",
+                            description = "Changing artwork colours on Home and, in immersive mode, Browse",
                             checked = homeAmbientGlow,
                             onCheckedChange = SettingsStore::setHomeAmbientGlow,
                         )

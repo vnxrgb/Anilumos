@@ -87,6 +87,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import eu.wewox.pagecurl.ExperimentalPageCurlApi
 import eu.wewox.pagecurl.page.PageCurl
@@ -607,12 +608,20 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
             }
         }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.distinctBy { entry -> store.linkedCatalogue(entry.title)?.identity() ?: entry.title.identity() }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { if (it.pageCount > 0) (it.page + 1f) / it.pageCount else 0f }; else -> items } }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val visibleArtwork by remember(listState, homeArtwork, continueEntries, filtered, recent, genre) {
+            val columns = ((maxWidth.value - railInset.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
+            val browseRows = remember(browse, filtered, columns) {
+                if (browse) filtered.chunked(columns) else emptyList()
+            }
+            val browseTitles = remember(browseRows) {
+                browseRows.mapIndexed { index, row -> "browse-row-$index-${row.first().identity()}" to row.first() }.toMap()
+            }
+            val visibleArtwork by remember(listState, homeArtwork, continueEntries, filtered, recent, genre, browse, browseTitles) {
                 derivedStateOf {
                     val key = listState.layoutInfo.visibleItemsInfo.firstOrNull {
                         it.index == listState.firstVisibleItemIndex
                     }?.key as? String
                     val title = when {
+                        browse -> key?.let { browseTitles[it] } ?: filtered.firstOrNull()
                         key == "continue" -> continueEntries.firstOrNull()?.title
                         key == "popular" -> filtered.firstOrNull()
                         key == "recent" -> recent.firstOrNull { candidate ->
@@ -625,8 +634,9 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 }
             }
             val selectedArtwork = if (ambientPerformanceMode) homeArtwork else visibleArtwork
-            if (home && ambientEnabled && !device.isTv && selectedArtwork != null) HomeAmbient(selectedArtwork, listState, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(healthContext))
-            val columns = ((maxWidth.value - railInset.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
+            if ((home || (browse && !ambientPerformanceMode)) && ambientEnabled && !device.isTv && selectedArtwork != null) {
+                HomeAmbient(selectedArtwork, listState, Modifier.matchParentSize(), MangaNetwork.catalogueImageLoader(healthContext))
+            }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = side + railInset, end = side, top = if (home && results.isNotEmpty()) 0.dp else padding.calculateTopPadding() + 8.dp,
                     bottom = maxOf(padding.calculateBottomPadding(), bottom + AppChromeListBottomGap)),
@@ -692,7 +702,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                     }
                     if (browse && (filtered.isNotEmpty() || hasMore)) {
                         item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { MangaHeading(if (query.isBlank()) "Discover manga" else "Search results") }; Text("${filtered.size}${if (hasMore) "+" else ""} titles · ${if (order == MangaOrder.POPULAR) "Popular" else "Recent"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                        items(filtered.chunked(columns)) { row ->
+                        itemsIndexed(browseRows, key = { index, row -> "browse-row-$index-${row.first().identity()}" }) { _, row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { manga -> MangaPoster(manga, Modifier.weight(1f)) { selected = manga } }
                                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
