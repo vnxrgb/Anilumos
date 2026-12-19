@@ -18,7 +18,7 @@
 
     <application>
         <!-- Only mobile claims the invite path. The public download and TV pages stay websites. -->
-        <activity android:name="com.anilili.AnililiLinkActivity">
+        <activity android:name="com.anilili.AnililiLinkActivity" android:exported="true">
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
