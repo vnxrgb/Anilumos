@@ -102,7 +102,14 @@ internal fun canonicalPartyEpisode(value: String): String = value.trim().toDoubl
  * One room per mobile app session, with a native anime player attached when available. All player and UI access is on the main dispatcher.
  * The relay transport only receives small encrypted frames; it never sees media URLs or video.
  */
-class WatchPartySession(private var anime: Int, private val scope: CoroutineScope, initialFloatingComments: Boolean = true, private val saveFloatingComments: (Boolean) -> Unit = {}) {
+class WatchPartySession(
+    private var anime: Int,
+    private val scope: CoroutineScope,
+    initialFloatingComments: Boolean = true,
+    initialDisplayName: String = "",
+    private val saveDisplayName: (String) -> Unit = {},
+    private val saveFloatingComments: (Boolean) -> Unit = {},
+) {
     private data class Binding(val player: Player, val animeId: Int, val episode: String, val mediaId: String)
     private data class Peer(val name: String, val seenAt: Long)
     private data class Remote(val frame: PartyFrame, val receivedAt: Long)
@@ -118,6 +125,8 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
     internal var panelVisible by mutableStateOf(false)
         private set
     internal var canHost by mutableStateOf(false)
+        private set
+    internal var preferredName by mutableStateOf(initialDisplayName.trim().take(24))
         private set
     internal var floatingComments by mutableStateOf(initialFloatingComments)
         private set
@@ -252,7 +261,12 @@ class WatchPartySession(private var anime: Int, private val scope: CoroutineScop
             }
         }
         anime = if (hosting) binding?.animeId ?: return else 0
-        nickname = name.trim().take(24).ifEmpty { if (hosting) "Host" else "Guest" }
+        val chosenName = name.trim().take(24)
+        if (chosenName != preferredName) {
+            preferredName = chosenName
+            saveDisplayName(chosenName)
+        }
+        nickname = chosenName.ifEmpty { if (hosting) "Host" else "Guest" }
         room = code
         secret = Secp256k1.secret()
         publicKey = Secp256k1.publicKey(checkNotNull(secret)).toHex()

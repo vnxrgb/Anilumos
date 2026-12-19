@@ -60,13 +60,13 @@ internal fun WatchPartyLobbyAction(tint: Color = MaterialTheme.colorScheme.onSur
     }
 }
 
-private fun copyInvite(context: Context, code: String) {
+private fun copyInvite(context: Context, value: String, link: Boolean = false) {
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-        ?.setPrimaryClip(ClipData.newPlainText("Watch together room code", code))
+        ?.setPrimaryClip(ClipData.newPlainText(if (link) "Watch together invite" else "Watch together room code", value))
 }
 
 private fun shareInvite(context: Context, code: String, url: String?) {
-    val link = url ?: "anilumos://party/$code"
+    val link = url ?: "${PartyInvitation.WEB_ADDRESS}#$code"
     val invite = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, "Join my AniLumos watch party!\n\n$link\n\nRoom code: $code\nOpen Watch together in AniLumos and enter the code if the link does not open.")
@@ -84,7 +84,15 @@ internal fun WatchPartyLobbySheet(session: WatchPartySession, initialInvite: Str
                 Text("Watch together", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Close") }
             }
-            if (session.ui.active) {
+            val incomingCode = remember(initialInvite) { RoomCode.parse(initialInvite)?.pretty }
+            if (session.ui.active && incomingCode != null && incomingCode != session.ui.code) {
+                Text("Join room $incomingCode?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                Text(if (session.ui.hosting) "Joining will end your current room." else "Joining will leave your current room.",
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 10.dp))
+                MidnightPrimaryButton(text = if (session.ui.hosting) "End room and join" else "Leave and join", enabled = true,
+                    onClick = { session.join(initialInvite, session.preferredName) })
+                MidnightQuietAction(text = "Keep current room", onClick = onDismiss)
+            } else if (session.ui.active) {
                 Text(session.ui.status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
                 if (!session.ui.hostReady) LinearProgressIndicator(Modifier.fillMaxWidth())
                 MidnightQuietAction(text = if (session.ui.hosting) "End room" else if (session.ui.hostReady) "Leave room" else "Cancel", onClick = { session.leave() })
@@ -102,7 +110,7 @@ private fun WatchPartyEntry(
     allowHost: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(session.preferredName) }
     val initialCode = remember(initialInvite) { RoomCode.parse(initialInvite)?.pretty ?: initialInvite }
     // Do not place a link's bearer key in a saved-state bundle or display it in the text field
     // for an invitation opened by Android. Preserve the original only while its code is unedited.
@@ -259,6 +267,12 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                             }
                             MidnightSettingRow(title = "Copy room code", value = room.code,
                                 onClick = { copyInvite(context, room.code); copied = true; page = RoomPage.CHAT })
+                            MidnightSettingRow(title = "Copy invite link",
+                                onClick = {
+                                    copyInvite(context, session.invitationUrl() ?: "${PartyInvitation.WEB_ADDRESS}#${room.code}", link = true)
+                                    android.widget.Toast.makeText(context, "Invite link copied", android.widget.Toast.LENGTH_SHORT).show()
+                                    page = RoomPage.CHAT
+                                })
                             MidnightSettingRow(title = "Share invite",
                                 onClick = { shareInvite(context, room.code, session.invitationUrl()); page = RoomPage.CHAT })
                             if (ready) MidnightSettingRow(title = "Resync playback",

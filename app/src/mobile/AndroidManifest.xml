@@ -17,6 +17,17 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application>
+        <!-- Only mobile claims the invite path. The public download and TV pages stay websites. -->
+        <activity android:name="com.anilili.AnililiLinkActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="anilumos.onrender.com" android:path="/join.html" />
+            </intent-filter>
+        </activity>
         <!-- Standard ML Kit provider initializes once; models remain on demand. -->
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync" tools:node="merge" />

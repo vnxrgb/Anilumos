@@ -348,7 +348,7 @@ class MainActivity : FragmentActivity() {
         DiagnosticsLog.snapshot(this, "MainActivity.afterSuper")
         DiagnosticsLog.event(
             "MainActivity intent action=${intent.action ?: "none"} " +
-                "data=${if (intent.data?.host.equals("party", true)) "anilumos://party/[redacted]" else intent.dataString ?: "none"} categories=${intent.categories?.joinToString() ?: "none"} " +
+                "data=${if (intent.data?.host.equals("party", true) || intent.data?.host.equals(PartyInvitation.WEB_HOST, true)) "watch-party/[redacted]" else intent.dataString ?: "none"} categories=${intent.categories?.joinToString() ?: "none"} " +
                 "routeExtra=${intent.getStringExtra(Routes.EXTRA_ROUTE) ?: "none"}",
         )
         // A launch from a television home screen is the one signal that reaches boxes running a
@@ -590,7 +590,7 @@ class MainActivity : FragmentActivity() {
         openAnnouncement(intent)
         DiagnosticsLog.event(
             "MainActivity.onNewIntent pendingRoute=${pendingRoute ?: "none"} " +
-                "action=${intent.action ?: "none"} data=${if (intent.data?.host.equals("party", true)) "anilumos://party/[redacted]" else intent.dataString ?: "none"}",
+                "action=${intent.action ?: "none"} data=${if (intent.data?.host.equals("party", true) || intent.data?.host.equals(PartyInvitation.WEB_HOST, true)) "watch-party/[redacted]" else intent.dataString ?: "none"}",
         )
         handleAuthRedirect(intent)
     }
@@ -602,8 +602,12 @@ class MainActivity : FragmentActivity() {
      */
     private fun readLink(intent: Intent?) {
         val text = intent?.dataString ?: return
-        val partyLink = intent.data?.host.equals("party", ignoreCase = true) &&
+        val legacyPartyLink = intent.data?.host.equals("party", ignoreCase = true) &&
             (intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true) || intent.data?.scheme.equals("anilumos", ignoreCase = true))
+        val webPartyLink = intent.data?.host.equals(PartyInvitation.WEB_HOST, ignoreCase = true) &&
+            intent.data?.path == PartyInvitation.WEB_PATH &&
+            (intent.data?.scheme.equals("https", ignoreCase = true) || intent.data?.scheme.equals("http", ignoreCase = true))
+        val partyLink = legacyPartyLink || webPartyLink
         if (!partyLink && !intent.data?.scheme.equals(AnililiLink.SCHEME, ignoreCase = true)) return
         // Reopening the app from Recents replays the intent that first started its task. That
         // link has been opened once; doing it again would restart an episode the viewer had left.
@@ -887,9 +891,14 @@ private fun MiruroRoot(
     val watchParty = remember(deviceProfile.isTv, partyContext) {
         if (deviceProfile.isTv) null else {
             val prefs = partyContext.getSharedPreferences("watch_together", android.content.Context.MODE_PRIVATE)
-            WatchPartySession(0, partyScope, prefs.getBoolean("floating_comments", true)) { enabled ->
-                prefs.edit().putBoolean("floating_comments", enabled).apply()
-            }
+            WatchPartySession(
+                anime = 0,
+                scope = partyScope,
+                initialFloatingComments = prefs.getBoolean("floating_comments", true),
+                initialDisplayName = prefs.getString("display_name", "").orEmpty(),
+                saveDisplayName = { name -> prefs.edit().putString("display_name", name).apply() },
+                saveFloatingComments = { enabled -> prefs.edit().putBoolean("floating_comments", enabled).apply() },
+            )
         }
     }
     DisposableEffect(watchParty) { onDispose { watchParty?.dispose() } }
@@ -900,9 +909,24 @@ private fun MiruroRoot(
         if (watchParty == null) { onPartyCodeConsumed(); return@LaunchedEffect }
         if (inPictureInPicture) return@LaunchedEffect
         com.anilili.ui.profiles.ProfilesUi.overlay.first { it == null }
+        SettingsStore.awaitLoaded()
         mangaSelected = false
+        val invitation = PartyInvitation.parse(code) ?: run { onPartyCodeConsumed(); return@LaunchedEffect }
+        // Trust the explicit tap, not the current screen: a valid invitation can start on Home,
+        // Manga or a different episode. Never silently leave an existing room for another link.
         partyInvite = code
-        partyLobbyVisible = true
+        if (watchParty.isActive) {
+            if (watchParty.ui.code == invitation.code.pretty && watchParty.ui.hostReady && Routes.hostsPlayer(currentRoute)) {
+                partyInvite = ""
+                partyLobbyVisible = false
+                watchParty.openPanel()
+            } else {
+                partyLobbyVisible = true
+            }
+        } else {
+            partyLobbyVisible = true
+            watchParty.join(code, watchParty.preferredName)
+        }
         onPartyCodeConsumed()
     }
     LaunchedEffect(watchParty?.destination) {
@@ -910,6 +934,7 @@ private fun MiruroRoot(
         val target = session.destination ?: return@LaunchedEffect
         SettingsStore.awaitLoaded()
         partyLobbyVisible = false
+        partyInvite = ""
         mangaSelected = false
         val entry = nav.currentBackStackEntry
         val onWatch = Routes.tabRoute(entry?.destination?.route) == Routes.tabRoute(Routes.WATCH)
@@ -1500,7 +1525,10 @@ private fun MiruroRoot(
             if (partyLobbyVisible && watchParty != null && !inPictureInPicture && journalProfileOverlay == null) {
                 WatchPartyLobbySheet(watchParty, partyInvite) {
                     partyLobbyVisible = false
-                    if (watchParty.isGuest && !watchParty.ui.hostReady) watchParty.leave()
+                    val differentInvite = PartyInvitation.parse(partyInvite)?.code?.pretty
+                        ?.let { it != watchParty.ui.code } == true
+                    partyInvite = ""
+                    if (!differentInvite && watchParty.isGuest && !watchParty.ui.hostReady) watchParty.leave()
                 }
             }
             com.anilili.ui.profiles.ProfilesHost()

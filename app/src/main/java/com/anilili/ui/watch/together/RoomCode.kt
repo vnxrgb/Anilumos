@@ -78,13 +78,24 @@ class RoomCode private constructor(val raw: String) {
 
 /** Never log the raw invitation, which may include a bearer room key. */
 internal class PartyInvitation(val code: RoomCode, val roomKey: ByteArray? = null) {
-    fun toUrl(): String = "anilumos://party/${code.pretty}" +
+    // Fragment is never included in an HTTPS request. It keeps room codes/keys off the static host.
+    fun toUrl(): String = "$WEB_ADDRESS#${code.pretty}" +
         (roomKey?.let { "/${it.toByteString().base64Url().trimEnd('=')}" } ?: "")
 
     companion object {
+        const val WEB_HOST = "anilumos.onrender.com"
+        const val WEB_PATH = "/join.html"
+        const val WEB_ADDRESS = "https://$WEB_HOST$WEB_PATH"
+        private val prefixes = listOf(
+            "$WEB_ADDRESS#",
+            "http://$WEB_HOST$WEB_PATH#",
+            "anilumos://party/",
+            "anilife://party/",
+        )
+
         fun parse(text: String?): PartyInvitation? {
             val input = text?.trim() ?: return null
-            val prefix = listOf("anilumos://party/", "anilife://party/").firstOrNull { input.startsWith(it, ignoreCase = true) }
+            val prefix = prefixes.firstOrNull { input.startsWith(it, ignoreCase = true) }
             val segments = if (prefix != null) input.substring(prefix.length).split('/') else listOf(input)
             if (segments.size !in 1..2) return null
             val code = RoomCode.parseRaw(segments[0]) ?: return null
