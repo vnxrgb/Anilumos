@@ -551,12 +551,26 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val heroScrollClearance = with(androidx.compose.ui.platform.LocalDensity.current) { 100.dp.roundToPx() }
     val overHero = home && results.isNotEmpty() && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < heroScrollClearance
     SideEffect { onHeroUnderBarsChanged(overHero) }
+    val preserveAmbientHeader = (home || browse) && ambientEnabled && !ambientPerformanceMode && !device.isTv
+    val browseAtTop by remember(browse, listState) { derivedStateOf { browse && !listState.canScrollBackward } }
     Scaffold(
         modifier = Modifier.fillMaxSize().glassAtmosphere(), containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             ScrollAwareTopBar {
-                Column(Modifier.fillMaxWidth().then(if (overHero) Modifier.chromeFade(true) else Modifier.browseHeaderGlass(null)).then(if (!overHero) Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = .96f)) else Modifier)) {
+                Column(
+                    Modifier.fillMaxWidth().then(
+                        when {
+                            overHero -> Modifier.chromeFade(true)
+                            home -> Modifier.chromeFade(false, preserveAmbient = preserveAmbientHeader)
+                            browseAtTop -> Modifier
+                            browse -> Modifier.browseHeaderGlass(null, preserveAmbient = preserveAmbientHeader)
+                            // Keep the existing non-ambient Library/Downloads treatment.
+                            else -> Modifier.browseHeaderGlass(null)
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = .96f))
+                        }
+                    )
+                ) {
                     if (home) {
                         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = if (device.isTablet) 16.dp else device.pagePadding, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {

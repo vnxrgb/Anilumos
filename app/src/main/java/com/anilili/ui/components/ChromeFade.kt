@@ -59,7 +59,11 @@ val AppChromeFade = Brush.verticalGradient(
  */
 @OptIn(ExperimentalHazeApi::class)
 @Composable
-fun Modifier.chromeFade(overHero: Boolean, backdrop: HazeState? = null): Modifier {
+fun Modifier.chromeFade(
+    overHero: Boolean,
+    backdrop: HazeState? = null,
+    preserveAmbient: Boolean = false,
+): Modifier {
     val scheme = MaterialTheme.colorScheme
     val backingColor = scheme.surface
     val radius = 12.dp
@@ -71,14 +75,16 @@ fun Modifier.chromeFade(overHero: Boolean, backdrop: HazeState? = null): Modifie
     // The scrolling header transitions from a readable artwork scrim to a neutral
     // translucent glass panel. Never paint an opaque canvas/background rectangle,
     // which previously appeared as a solid black band on every scrolled page.
-    val glassBrush = remember(backingColor, scheme.onSurface) {
-        Brush.verticalGradient(
+    val glassBrush = remember(backingColor, preserveAmbient) {
+        if (preserveAmbient) ambientHeaderBacking(backingColor) else Brush.verticalGradient(
             0f to backingColor.copy(alpha = 0.77f),
             0.78f to backingColor.copy(alpha = 0.67f),
             1f to backingColor.copy(alpha = 0.18f),
         )
     }
-    val frosted = backdrop != null && backdropBlurAvailable
+    // Haze's opaque capture background can replace the animated artwork field with a flat strip.
+    // Ambient pages already supply a spatially blurred field: shade it directly and retain its colors.
+    val frosted = !preserveAmbient && backdrop != null && backdropBlurAvailable
     val glass = if (frosted) {
         Modifier.hazeEffect(
             backdrop!!,
@@ -114,11 +120,20 @@ private val ChromeGlassMask = Brush.verticalGradient(
 )
 
 
+/** Translucent theme scrim over the live artwork field. The bottom never forms a hard edge. */
+private fun ambientHeaderBacking(color: Color) = Brush.verticalGradient(
+    0f to color.copy(alpha = .68f),
+    .54f to color.copy(alpha = .52f),
+    .82f to color.copy(alpha = .28f),
+    1f to Color.Transparent,
+)
+
 /** Browse shares the page canvas at rest; this masked glass is only drawn over scrolled posters. */
 @OptIn(ExperimentalHazeApi::class)
 @Composable
-fun Modifier.browseHeaderGlass(backdrop: HazeState?): Modifier {
+fun Modifier.browseHeaderGlass(backdrop: HazeState?, preserveAmbient: Boolean = false): Modifier {
     val scheme = MaterialTheme.colorScheme
+    if (preserveAmbient) return this.background(ambientHeaderBacking(scheme.surface))
     val tint = scheme.surface.copy(alpha = .55f)
     val radius = 12.dp
     return if (backdrop != null && backdropBlurAvailable) {

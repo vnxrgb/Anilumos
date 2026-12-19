@@ -199,6 +199,7 @@ fun SearchScreen(
     val gridState = rememberLazyGridState()
     val ambientEnabled by SettingsStore.homeAmbientGlow.collectAsState()
     val ambientPerformanceMode by SettingsStore.ambientPerformanceMode.collectAsState()
+    val preserveAmbientHeader = ambientEnabled && !ambientPerformanceMode
     if (!device.isTv) {
         LaunchedEffect(vm.query) {
             kotlinx.coroutines.delay(900)
@@ -249,7 +250,7 @@ fun SearchScreen(
     val headerFloats = !device.isTv
     // What the floating header frosts: the result grid passing under it. Null with Browse's glass
     // switched off, and on TV, where the header does not float.
-    val browseBackdrop = if (headerFloats && glassEnabled(GlassSection.BROWSE)) remember { HazeState() } else null
+    val browseBackdrop = if (headerFloats && !preserveAmbientHeader && glassEnabled(GlassSection.BROWSE)) remember { HazeState() } else null
     val reservedHeaderHeight = if (headerFloats) headerHeight else 0.dp
     // The season bar floats over the grid on a phone, so the last row buys its clearance the way
     // the first row buys the search bar's. On TV it lives in the header and claims its room there.
@@ -321,7 +322,7 @@ fun SearchScreen(
                             // backing (not the text or controls) toward a transparent bottom edge.
                             .then(
                                 if (headerRoomOnScreen) Modifier
-                                else Modifier.browseHeaderGlass(browseBackdrop),
+                                else Modifier.browseHeaderGlass(browseBackdrop, preserveAmbient = preserveAmbientHeader),
                             )
                             .statusBarsPadding()
                     } else {
@@ -330,7 +331,7 @@ fun SearchScreen(
                 ),
         ) {
             SearchTopBar(
-                translucent = headerFloats,
+                translucent = headerFloats || preserveAmbientHeader,
                 vm = vm,
                 options = options,
                 onOpenFilters = { showFilters = true },
@@ -342,7 +343,7 @@ fun SearchScreen(
                     onAnimeClick(suggestion.id)
                 },
             )
-            if (!headerFloats) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .22f))
+            if (!headerFloats && !preserveAmbientHeader) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = .22f))
         }
     }
 
@@ -356,7 +357,7 @@ fun SearchScreen(
     ) {
         // The same artwork field as Home, behind both the floating search header and the grid.
         // Only poster-key changes affect the palette: scrolling within a row does not reload it.
-        if (ambientEnabled && !ambientPerformanceMode) {
+        if (preserveAmbientHeader) {
             val matches = when (val current = state) {
                 is UiState.Success -> current.data
                 else -> emptyList()

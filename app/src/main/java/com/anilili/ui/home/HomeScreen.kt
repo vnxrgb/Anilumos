@@ -312,6 +312,9 @@ fun HomeScreen(
     // through it. Held here rather than inside the bar because the list it watches lives further
     // down the tree than the scaffold slot that draws it.
     val homeListState = rememberLazyListState()
+    val ambientHeaderEnabled by SettingsStore.homeAmbientGlow.collectAsState()
+    val ambientHeaderPerformance by SettingsStore.ambientPerformanceMode.collectAsState()
+    val preserveAmbientHeader = ambientHeaderEnabled && !ambientHeaderPerformance
     val hasSpotlight = (state as? UiState.Success)?.data?.spotlight?.isNotEmpty() == true
     // What the header and its genre pills frost: the feed that scrolls under them. Null with Home's
     // glass switched off, which takes the recording away along with the blur.
@@ -346,6 +349,7 @@ fun HomeScreen(
                     onScheduleClick = onScheduleClick,
                     onGenreClick = onGenreClick,
                     backdrop = homeBackdrop,
+                    preserveAmbient = preserveAmbientHeader,
                     onMoodDiscovery = onMoodDiscovery,
                 )
             }
@@ -442,11 +446,12 @@ private fun HomeTopChrome(
     onScheduleClick: () -> Unit,
     onGenreClick: (String?) -> Unit,
     backdrop: HazeState? = null,
+    preserveAmbient: Boolean = false,
     onMoodDiscovery: () -> Unit,
 ) {
     val device = LocalAppDeviceProfile.current
     val foreground = if (overHero) Color.White else MaterialTheme.colorScheme.onSurface
-    Column(Modifier.fillMaxWidth().chromeFade(overHero, backdrop)) {
+    Column(Modifier.fillMaxWidth().chromeFade(overHero, backdrop, preserveAmbient = preserveAmbient)) {
         TopAppBar(
             title = {
                 if (showWordmark) {

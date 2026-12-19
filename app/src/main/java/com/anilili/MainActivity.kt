@@ -1417,6 +1417,7 @@ private fun MiruroRoot(
             }
             if (!deviceProfile.isTv) com.anilili.ui.journal.JournalOverlay(
                 visible = !inPictureInPicture && currentRoute != null &&
+                    !partyLobbyVisible && watchParty?.panelVisible != true && watchParty?.quickComposerVisible != true &&
                     currentRoute != Routes.SETTINGS && currentRoute != Routes.DOWNLOAD &&
                     (!journalContext.fullscreen || mangaMode) && journalProfileOverlay == null && !showRandomPick && (!chromeTakeover.active || mangaMode) &&
                     (!com.anilili.ui.tour.WhatsNewTour.active || com.anilili.ui.tour.WhatsNewTour.journalButtonDemo),

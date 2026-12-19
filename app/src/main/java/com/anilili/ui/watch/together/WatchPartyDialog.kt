@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anilili.ui.dialogs.MidnightChoiceRow
+import com.anilili.ui.dialogs.MidnightFilledAction
 import com.anilili.ui.dialogs.MidnightConfirmDialog
 import com.anilili.ui.dialogs.MidnightPrimaryButton
 import com.anilili.ui.dialogs.MidnightQuietAction
@@ -291,12 +293,23 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                         }
                     }
                     room.requests.firstOrNull()?.let { request ->
-                        Surface(shape = RoundedCornerShape(12.dp), color = colors.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(horizontal = 9.dp, vertical = 4.dp)) {
-                                Text("${request.name} wants to join" + if (room.requests.size > 1) " (+${room.requests.size - 1})" else "", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSecondaryContainer)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { session.denyJoin(request.id) }) { Text("Decline") }
-                                    TextButton(onClick = { session.approveJoin(request.id) }) { Text("Allow") }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Midnight.Panel2,
+                            contentColor = Midnight.Text,
+                            border = BorderStroke(0.75.dp, Midnight.Line2),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Icon(Icons.Default.Group, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                                    Text("${request.name} wants to join" + if (room.requests.size > 1) " (+${room.requests.size - 1})" else "",
+                                        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                                    MidnightQuietAction(text = "Decline", onClick = { session.denyJoin(request.id) })
+                                    MidnightFilledAction(text = "Allow", onClick = { session.approveJoin(request.id) })
                                 }
                             }
                         }
