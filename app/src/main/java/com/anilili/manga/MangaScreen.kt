@@ -264,7 +264,15 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val scope = rememberCoroutineScope()
     val aniToken by com.anilili.data.auth.AuthManager.token.collectAsState()
     val malLoggedIn by com.anilili.data.auth.MalAuthManager.loggedIn.collectAsState()
-    val account = if (aniToken != null) com.anilili.data.auth.AccountService.ANILIST else if (malLoggedIn) com.anilili.data.auth.AccountService.MAL else null
+    val primaryLibrary by SettingsStore.libraryViewService.collectAsState()
+    val connectedAccounts = remember(aniToken, malLoggedIn) {
+        buildList {
+            if (aniToken != null) add(com.anilili.data.auth.AccountService.ANILIST)
+            if (malLoggedIn) add(com.anilili.data.auth.AccountService.MAL)
+        }
+    }
+    val account = com.anilili.data.auth.AccountService.selectLibraryView(connectedAccounts, primaryLibrary)
+    var showAccountProfile by rememberSaveable { mutableStateOf(false) }
     val tracking = remember(account, aniToken, malLoggedIn, profile) { account?.let { MangaAccountTracking(it, profile) } }
     val chapterTrackers = remember(aniToken, malLoggedIn, profile) {
         com.anilili.data.auth.AccountService.linked.map { it to MangaAccountTracking(it, profile) }
@@ -391,6 +399,16 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 saved = store.all(); removeEntry = null
             }, onDismiss = { removeEntry = null })
     }
+    if (showAccountProfile && account != null) MangaLibraryAccountSheet(
+        service = account,
+        connectedAccounts = connectedAccounts,
+        list = remoteList,
+        loading = accountLoading,
+        failed = accountFailed,
+        onPrimary = { SettingsStore.setLibraryViewService(it.name) },
+        onRefresh = { accountRefresh++ },
+        onDismiss = { showAccountProfile = false },
+    )
     if (accountDialog && account != null && tracking != null) MangaAccountDialog(account, tracking, accountTitle,
         onDismiss = { accountDialog = false }, onOpen = { entry -> accountDialog = false; readImmediately = false; selected = entry },
         onImport = { titles -> titles.forEach { store.bookmark(it, true) }; saved = store.all(); accountDialog = false }, onSaved = { accountRefresh++ })
@@ -522,6 +540,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                             android.widget.Toast.makeText(healthContext, "${service.label} chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
+                    accountRefresh++
                 } },
                 startAtEnd = openPreviousAtEnd,
                 onChapter = { openPreviousAtEnd = false; chapter = it },
@@ -591,7 +610,16 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         MangaSection.LIBRARY -> "My List"
                         MangaSection.DOWNLOADS -> "Downloads"
                         else -> "Manga"
-                    }, subtitle = if (browse) "Find your next obsession" else null, trailing = { if (library) Row { if (account != null) IconButton(onClick = { accountRefresh++ }, enabled = !accountLoading) { Icon(Icons.Default.Refresh, "Refresh account list") }; IconButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/vnd.comicbook+zip", "application/octet-stream")) }, enabled = !importBusy) { Icon(Icons.Default.FolderOpen, "Import local archive") } } })
+                    }, subtitle = if (browse) "Find your next obsession" else null, trailing = {
+                        if (library) Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { importArchive.launch(arrayOf("application/zip", "application/vnd.comicbook+zip", "application/octet-stream")) }, enabled = !importBusy) { Icon(Icons.Default.FolderOpen, "Import local archive") }
+                            if (account != null) com.anilili.ui.profile.LibraryAccountPill(
+                                name = remoteList?.identity?.name ?: account.label,
+                                avatar = remoteList?.identity?.avatar,
+                                onClick = { showAccountProfile = true },
+                            )
+                        }
+                    })
 
                 }
             }
@@ -618,7 +646,12 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                 LibraryFilter.DROPPED -> status == "DROPPED"
                 LibraryFilter.SAVED -> entry.bookmarked
             }
-        }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.distinctBy { entry -> store.linkedCatalogue(entry.title)?.identity() ?: entry.title.identity() }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { if (it.pageCount > 0) (it.page + 1f) / it.pageCount else 0f }; else -> items } }
+        }.filter { query.isBlank() || it.title.title.contains(query, ignoreCase = true) }.distinctBy { entry -> store.linkedCatalogue(entry.title)?.identity() ?: entry.title.identity() }.let { items -> when (librarySort) { "Title" -> items.sortedBy { it.title.title.lowercase() }; "Progress" -> items.sortedByDescending { entry ->
+                val remote = accountFor(entry)
+                val total = remote?.title?.knownChapterCount?.takeIf { it > 0 }
+                if (remote != null && total != null) (remote.progress.toFloat() / total).coerceIn(0f, 1f)
+                else if (entry.pageCount > 0) (entry.page + 1f) / entry.pageCount else 0f
+            }; else -> items } }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = ((maxWidth.value - railInset.value - side.value * 2 + 10) / (device.gridMinWidth.value + 10)).toInt().coerceIn(2, 7)
             val browseRows = remember(browse, filtered, columns) {
@@ -751,7 +784,11 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                             IconButton(onClick = { libraryGrid = !libraryGrid }) { Icon(if (libraryGrid) Icons.Default.ViewList else Icons.Default.GridView, if (libraryGrid) "List view" else "Grid view") }
                         }
                     }
-                    if (list.isEmpty()) item { MangaEmpty("Your reading list is empty", "Bookmark a title or start a chapter to see it here.") }
+                    if (accountLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    if (accountFailed) item {
+                        TextButton(onClick = { accountRefresh++ }) { Text("Couldn't load ${account?.label ?: "account"} list · Retry") }
+                    }
+                    if (list.isEmpty() && !accountLoading && !accountFailed) item { MangaEmpty("Your reading list is empty", "Bookmark a title or start a chapter to see it here.") }
                     if (libraryGrid) items(list.chunked(columns)) { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { entry ->
@@ -769,7 +806,11 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(entry.title.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(accountFor(entry)?.let { "${mangaStatusLabel(it.status)} · ${it.progress} ch" } ?: entry.readLabel(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (entry.pageCount > 0) LinearProgressIndicator(progress = { ((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                                val remote = accountFor(entry)
+                                val total = remote?.title?.knownChapterCount?.takeIf { it > 0 }
+                                if (remote != null && total != null) {
+                                    LinearProgressIndicator(progress = { (remote.progress.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                                } else if (entry.pageCount > 0) LinearProgressIndicator(progress = { ((entry.page + 1f) / entry.pageCount).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                                 if (registry.byId(entry.title.sourceId) == null) Text("Provider unavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { manageEntry = entry }) { Icon(Icons.Default.MoreVert, "Manage list entry") }

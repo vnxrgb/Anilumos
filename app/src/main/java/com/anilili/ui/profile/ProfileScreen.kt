@@ -1473,6 +1473,16 @@ private fun LibraryProfilePill(
     modifier: Modifier = Modifier,
 ) {
     val viewer = (state as? UiState.Success)?.data?.viewer
+    LibraryAccountPill(viewer?.name, viewer?.avatar?.large, onClick, modifier)
+}
+
+@Composable
+internal fun LibraryAccountPill(
+    name: String?,
+    avatar: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val fillFocus1 = rememberFocusFill()
     Surface(
         modifier = modifier
@@ -1488,11 +1498,11 @@ private fun LibraryProfilePill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AccountAvatar(viewer?.avatar?.large, Modifier.size(26.dp), shape = CircleShape)
+            AccountAvatar(avatar, Modifier.size(26.dp), shape = CircleShape)
             Text(
                 // Before the profile lands there is still an account here, and "Account" is a
                 // truthful placeholder where a blank pill would look like a failure.
-                viewer?.name ?: "Account",
+                name ?: "Account",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

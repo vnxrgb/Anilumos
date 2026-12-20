@@ -292,6 +292,7 @@ fun WatchScreen(
             externalPlayer = useExternalPlayer || watchParty?.isGuest == true,
             autoAdvanced = autoAdvanced,
             startAtMs = startAtMs,
+            preferRoomRoute = watchParty?.isGuest == true,
         )
     }
     val state by vm.state.collectAsState()
@@ -585,6 +586,7 @@ fun WatchScreen(
                         if (!device.isTv) HiddenSparks.hit("server", 5, "Searching for the promised server.", daily = true)
                         vm.changeSource(provider, category)
                     },
+                    onMatchPartySource = vm::changePartySource,
                     onChangeCategory = vm::changeCategory,
                     onRequestAllSources = vm::validateRemainingSources,
                     onRetryMiruroSources = vm::retryMiruroServers,
@@ -705,6 +707,7 @@ private fun WatchContent(
     onChangeSource: (String, String) -> Unit,
     onChangeCategory: (String) -> Unit,
     onRequestAllSources: () -> Unit,
+    onMatchPartySource: (String, String) -> Unit = onChangeSource,
     onRetryMiruroSources: () -> Unit,
     onSelectEpisode: (Int) -> Unit,
     onWebFallback: () -> Unit,
@@ -737,6 +740,9 @@ private fun WatchContent(
             val index = data.episodes.indexOfFirst { canonicalPartyEpisode(it.number.toString()) == partyEpisode }
             if (index >= 0) onSelectEpisode(index)
         }
+    }
+    if (!device.isTv && watchParty != null) {
+        com.anilili.ui.watch.together.WatchPartyAutoMatch(watchParty, data, onMatchPartySource, onRequestAllSources)
     }
     val partyPlaybackAllowed = watchParty?.canControlPlayback != false
     val latestEpisodeSelection by rememberUpdatedState(onSelectEpisode)

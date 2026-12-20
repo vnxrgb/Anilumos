@@ -455,8 +455,8 @@ fun PlayerSurface(
     val partyPlaybackAllowed = watchParty?.canControlPlayback != false
     CompiledSeparately {
         if (!device.isTv && watchParty != null) {
-            DisposableEffect(watchParty, controller, animeId, partyEpisode, activeStream.url) {
-                val detach = controller?.let { watchParty.bind(it, animeId, partyEpisode, activeStream.url) }
+            DisposableEffect(watchParty, controller, animeId, partyEpisode, activeStream.url, provider, category) {
+                val detach = controller?.let { watchParty.bind(it, animeId, partyEpisode, activeStream.url, provider, category) }
                 onDispose { detach?.invoke() }
             }
         }
@@ -499,9 +499,15 @@ fun PlayerSurface(
     }
     // Re-applied when the choice changes as well as when a player appears, so switching it takes
     // effect on what is already playing rather than only on the next episode.
-    LaunchedEffect(controller, preferredAudioLanguage, secondaryAudioLanguage) {
+    val partyAudio = watchParty?.remoteSourceHint?.audioLanguage?.takeIf { partyGuest && it.isNotBlank() }
+    LaunchedEffect(controller, preferredAudioLanguage, secondaryAudioLanguage, partyAudio) {
         val activeController = controller ?: return@LaunchedEffect
-        applyPreferredAudioLanguage(activeController, preferredAudioLanguage, secondaryAudioLanguage)
+        if (partyAudio != null) {
+            activeController.trackSelectionParameters = activeController.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .setPreferredAudioLanguages(*(listOf(partyAudio) + preferredLanguageCodes(preferredAudioLanguage.storedValue, secondaryAudioLanguage.storedValue)).distinct().toTypedArray())
+                .build()
+        } else applyPreferredAudioLanguage(activeController, preferredAudioLanguage, secondaryAudioLanguage)
         DiagnosticsLog.event(
             "PlayerSurface preferred audio language=${preferredAudioLanguage.storedValue.ifBlank { "auto" }}",
         )

@@ -944,7 +944,13 @@ private fun MiruroRoot(
         val entry = nav.currentBackStackEntry
         val onWatch = Routes.tabRoute(entry?.destination?.route) == Routes.tabRoute(Routes.WATCH)
         if (!onWatch || entry?.arguments?.getInt(Routes.Arg.ID) != target.animeId) {
-            nav.navigate(Routes.watch(target.animeId, "auto", if (SettingsStore.preferDub.value) "dub" else "sub", target.episode)) {
+            val hint = session.remoteSourceHint
+            val provider = hint?.key?.provider?.takeIf {
+                it in com.anilili.data.ProviderCatalog.selectableProviders(SettingsStore.hideAdultContent.value) &&
+                    it !in SettingsStore.disabledProviders.value
+            } ?: "auto"
+            val variant = hint?.key?.variant ?: if (SettingsStore.preferDub.value) "dub" else "sub"
+            nav.navigate(Routes.watch(target.animeId, provider, variant, target.episode)) {
                 if (onWatch) popUpTo(Routes.WATCH) { inclusive = true }
                 launchSingleTop = true
             }

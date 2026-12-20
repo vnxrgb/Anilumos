@@ -397,6 +397,23 @@ private fun WatchPartyPanelContent(session: WatchPartySession) {
                             }
                         }
                     }
+                    val mismatch = session.cutMismatch
+                    if (mismatch != null && session.sourceSearchExhausted) {
+                        Surface(shape = RoundedCornerShape(14.dp), color = colors.surfaceVariant,
+                            contentColor = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(if (session.watchDifferentCut) "Watching a different episode cut" else "No matching episode cut found",
+                                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Host ${partyPlaybackTime(mismatch.hostDuration)} · You ${partyPlaybackTime(mismatch.localDuration)}",
+                                    style = MaterialTheme.typography.labelSmall)
+                                Text("Scenes may not line up.", style = MaterialTheme.typography.labelSmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = session::retryMatchingSources) { Text("Try again") }
+                                    if (!session.watchDifferentCut) Button(onClick = session::allowDifferentCut) { Text("Watch anyway") }
+                                }
+                            }
+                        }
+                    }
                     room.requests.firstOrNull()?.let { request ->
                         Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant,
                             contentColor = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth()) {

@@ -20,7 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 internal data class MangaAccountEntry(val title: MangaTitle, val status: String, val progress: Int, val score: Double)
-internal data class MangaAccountList(val entries: List<MangaAccountEntry>, val unmatched: Int = 0)
+internal data class MangaAccountIdentity(val name: String, val avatar: String?)
+internal data class MangaAccountList(val entries: List<MangaAccountEntry>, val unmatched: Int = 0, val identity: MangaAccountIdentity? = null)
 private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.intOrNull
 private fun JsonObject.decimal(key: String) = (get(key) as? JsonPrimitive)?.doubleOrNull
@@ -39,13 +40,22 @@ internal class MangaAccountTracking(private val service: AccountService, private
     private val aniToken = AuthManager.current()
     private val session = service.syncSession()
     private var accountId: Int? = null
+    private var accountIdentity: MangaAccountIdentity? = null
     private fun checkSession() {
         check(service in AccountService.linked && session != null && session == service.syncSession() && Profiles.activeId.value == profile) { "Account changed" }
         if (service == AccountService.ANILIST) check(aniToken != null && aniToken == AuthManager.current()) { "Account changed" }
     }
     private suspend fun viewerId(): Int {
         checkSession()
-        val id = if (service == AccountService.ANILIST) AppGraph.aniList.viewer()?.id ?: error("Login required") else mal.viewer().id
+        val id = if (service == AccountService.ANILIST) {
+            val viewer = AppGraph.aniList.viewer() ?: error("Login required")
+            accountIdentity = MangaAccountIdentity(viewer.name, viewer.avatar?.large)
+            viewer.id
+        } else {
+            val viewer = mal.viewer()
+            accountIdentity = MangaAccountIdentity(viewer.name, viewer.picture)
+            viewer.id
+        }
         checkSession()
         check(accountId == null || accountId == id) { "Account changed" }
         accountId = id
@@ -62,7 +72,7 @@ internal class MangaAccountTracking(private val service: AccountService, private
                 val title = (row["media"] as? JsonObject)?.let(::decode) ?: return@mapNotNull null
                 MangaAccountEntry(title, row.string("status") ?: "PLANNING", row.number("progress")?.coerceAtLeast(0) ?: 0, row.decimal("score") ?: 0.0)
             }.distinctBy { it.title.id }
-            return MangaAccountList(entries)
+            return MangaAccountList(entries, identity = accountIdentity)
         }
         val rows = mal.mangaList()
         checkSession()
@@ -77,7 +87,7 @@ internal class MangaAccountTracking(private val service: AccountService, private
             }
         }
         checkSession()
-        return MangaAccountList(mapped.distinctBy { it.title.id }, (byId.size - mapped.mapNotNull { it.title.malId }.distinct().size).coerceAtLeast(0))
+        return MangaAccountList(mapped.distinctBy { it.title.id }, (byId.size - mapped.mapNotNull { it.title.malId }.distinct().size).coerceAtLeast(0), accountIdentity)
     }
     suspend fun entry(title: MangaTitle): MangaAccountEntry? {
         if (title.sourceId != MangaDiscoverySource.ID) return null

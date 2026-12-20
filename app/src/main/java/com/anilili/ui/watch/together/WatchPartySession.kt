@@ -55,6 +55,9 @@ internal data class PartyFrame(
     // Optional v2 additions. Older peers ignore these fields; null means unspecified.
     val avatar: String? = null,
     val memberAvatars: List<String> = emptyList(),
+    val sourceProvider: String = "",
+    val sourceVariant: String = "",
+    val audioLanguage: String = "",
 )
 
 internal data class PartyJoinRequest(val id: String, val name: String, val avatar: String = "")
@@ -119,7 +122,7 @@ class WatchPartySession(
     initialAvatar: String = "",
     private val saveAvatar: (String) -> Unit = {},
 ) {
-    private data class Binding(val player: Player, val animeId: Int, val episode: String, val mediaId: String)
+    private data class Binding(val player: Player, val animeId: Int, val episode: String, val mediaId: String, val source: PartySourceKey)
     private data class Peer(val name: String, val seenAt: Long, val avatar: String = "")
     private data class Remote(val frame: PartyFrame, val receivedAt: Long)
     private data class EpisodeBinding(val animeId: Int, val current: String, val numbers: List<String>, val select: (Int) -> Unit)
@@ -129,6 +132,41 @@ class WatchPartySession(
         private set
     var remoteEpisode by mutableStateOf<String?>(null)
         private set
+    internal var remoteSourceHint by mutableStateOf<PartySourceHint?>(null)
+        private set
+    internal var cutMismatch by mutableStateOf<PartyCutMismatch?>(null)
+        private set
+    internal var sourceSearchExhausted by mutableStateOf(false)
+        private set
+    internal var watchDifferentCut by mutableStateOf(false)
+        private set
+    internal var sourceRetry by mutableStateOf(0)
+        private set
+
+    internal fun finishSourceSearch() {
+        if (!isGuest || cutMismatch == null || watchDifferentCut) return
+        sourceSearchExhausted = true
+        openPanel()
+        follow()
+    }
+    internal fun retryMatchingSources() {
+        if (!isGuest) return
+        sourceSearchExhausted = false
+        watchDifferentCut = false
+        sourceRetry++
+        follow()
+    }
+    internal fun allowDifferentCut() {
+        if (!isGuest || cutMismatch == null || !sourceSearchExhausted) return
+        watchDifferentCut = true
+        follow(force = true)
+    }
+    private fun resetSourceMatch() {
+        cutMismatch = null
+        sourceSearchExhausted = false
+        watchDifferentCut = false
+        sourceRetry++
+    }
     internal var destination by mutableStateOf<PartyDestination?>(null)
         private set
     internal var panelVisible by mutableStateOf(false)
@@ -241,9 +279,10 @@ class WatchPartySession(
         }
     }
 
-    fun bind(player: Player, animeId: Int, episode: String, mediaId: String): () -> Unit {
+    fun bind(player: Player, animeId: Int, episode: String, mediaId: String, provider: String = "", variant: String = ""): () -> Unit {
         binding?.player?.let { runCatching { it.removeListener(listener) } }
-        val next = Binding(player, animeId, canonicalPartyEpisode(episode), mediaId)
+        val next = Binding(player, animeId, canonicalPartyEpisode(episode), mediaId, PartySourceKey(provider, variant))
+        cutMismatch = null
         binding = next
         canHost = next.episode.isNotEmpty()
         if (ui.hosting && animeId == anime && next.episode.isNotEmpty() && next.episode != lastHostEpisode) {
@@ -442,12 +481,17 @@ class WatchPartySession(
         if (b.animeId != anime || b.episode.isEmpty() || b.player.currentMediaItem?.mediaId != b.mediaId) return null
         val p = b.player
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
+        val audioLanguage = p.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            ?.let { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let { group.getTrackFormat(it).language } }
+            .orEmpty()
+        val hint = partySourceHint(b.source.provider, b.source.variant, audioLanguage)
         return PartyFrame(
             type = "state", anime = anime, sequence = 0, timestamp = 0,
             episode = b.episode, position = p.currentPosition.coerceAtLeast(0),
             duration = duration, playing = p.playWhenReady && p.playbackState == Player.STATE_READY,
             speed = p.playbackParameters.speed.coerceIn(0.25f, 4f), members = peers.size + 1, participants = members(),
             memberIds = memberIds(), memberAvatars = memberAvatars(), controlMode = ui.controlMode, controllerId = ui.controllerId, controlRevision = ui.controlRevision,
+            sourceProvider = hint?.key?.provider.orEmpty(), sourceVariant = hint?.key?.variant.orEmpty(), audioLanguage = hint?.audioLanguage.orEmpty(),
         )
     }
 
@@ -457,6 +501,7 @@ class WatchPartySession(
         val now = elapsed()
         val last = lastState
         val changed = last == null || last.episode != snapshot.episode ||
+            last.duration != snapshot.duration || last.sourceProvider != snapshot.sourceProvider || last.sourceVariant != snapshot.sourceVariant || last.audioLanguage != snapshot.audioLanguage ||
             last.playing != snapshot.playing || last.speed != snapshot.speed || last.controlRevision != snapshot.controlRevision ||
             abs(snapshot.position - partyTargetPosition(last, lastSentAt, now)) >= 1_500
         if (!force && (!changed || now - lastSentAt < 500)) return
@@ -724,7 +769,11 @@ class WatchPartySession(
             hostWasDisconnected = false
             appendActivity(UUID.randomUUID().toString(), "Host reconnected")
         }
-        remoteEpisode = canonicalPartyEpisode(frame.episode)
+        val episode = canonicalPartyEpisode(frame.episode)
+        val hint = partySourceHint(frame.sourceProvider, frame.sourceVariant, frame.audioLanguage)
+        if (remoteEpisode != episode || remoteSourceHint?.key != hint?.key) resetSourceMatch()
+        remoteEpisode = episode
+        remoteSourceHint = hint
         acceptPermissions(frame)
         ui = ui.copy(hostReady = true, memberCount = frame.members, participants = frame.participants)
         follow()
@@ -749,10 +798,21 @@ class WatchPartySession(
             return
         }
         val duration = player.duration
-        if (duration != C.TIME_UNSET && duration > 0 && target.frame.duration > 0 &&
-            abs(duration - target.frame.duration) > 20_000) {
+        val differentCut = partyDurationsMismatch(duration, target.frame.duration)
+        if (differentCut) {
+            cutMismatch = PartyCutMismatch(b.source, duration, target.frame.duration)
+            if (!watchDifferentCut) {
+                player.pause()
+                ui = ui.copy(synced = false, status = if (sourceSearchExhausted) "Different episode cut" else "Matching episode source…")
+                return
+            }
+        } else if (duration > 0 && target.frame.duration > 0) {
+            cutMismatch = null
+            sourceSearchExhausted = false
+            watchDifferentCut = false
+        } else if (target.frame.duration > 0 && player.playbackState == Player.STATE_BUFFERING) {
             player.pause()
-            ui = ui.copy(synced = false, status = "Different episode cut · try another source")
+            ui = ui.copy(synced = false, status = "Checking episode duration…")
             return
         }
         val position = partyTargetPosition(target.frame, target.receivedAt, elapsed())
@@ -768,7 +828,7 @@ class WatchPartySession(
         }
         if (player.playWhenReady != target.frame.playing) player.playWhenReady = target.frame.playing
         val synced = player.playbackState == Player.STATE_READY && abs(player.currentPosition - position) <= 1_200
-        ui = ui.copy(synced = synced, status = if (synced) "Synced" else "Syncing…")
+        ui = ui.copy(synced = synced && !differentCut, status = if (differentCut) "Different cut · timing may differ" else if (synced) "Synced" else "Syncing…")
     }
 
     internal fun requestPlay(playing: Boolean): Boolean = requestControl(if (playing) "play" else "pause")
@@ -925,6 +985,8 @@ class WatchPartySession(
         pendingEpisodeAt = 0
         remote = null
         remoteEpisode = null
+        remoteSourceHint = null
+        resetSourceMatch()
         destination = null
         anime = 0
         lastState = null

@@ -567,6 +567,7 @@ class WatchViewModel : ViewModel() {
         externalPlayer: Boolean = false,
         autoAdvanced: Boolean = false,
         startAtMs: Long? = null,
+        preferRoomRoute: Boolean = false,
     ) {
         val key = "$id/$providerName/$categoryApi/$episodeNumber/external=$externalPlayer/startMs=$startAtMs"
         if (key == startedKey && _state.value is UiState.Success) {
@@ -636,7 +637,7 @@ class WatchViewModel : ViewModel() {
                 pipeWarmSession = PipeBridge.acquireWarmSession("initial-watch-$id")
                 val storedPreferred = SettingsStore.preferredProvider.value
                 globalPreferredProvider = storedPreferred
-                preferred = preferredProviderForWatch(storedPreferred, providerName).let { chosen ->
+                preferred = (if (preferRoomRoute && providerName != DEFAULT_PREFERRED_PROVIDER) providerName else preferredProviderForWatch(storedPreferred, providerName)).let { chosen ->
                     // Nobody chose a server, but the viewer asked for a language one server is in:
                     // start there, as if picked. The fast catalogue is built without it, so the
                     // automatic race would otherwise begin before it has even been looked up.
@@ -1716,6 +1717,11 @@ class WatchViewModel : ViewModel() {
     fun changeSource(providerName: String, variantRoute: String) {
         DiagnosticsLog.event("Watch changeSource requested provider=$providerName variant=$variantRoute")
         switchSource(providerName, variantRoute, rememberProvider = false)
+    }
+
+    internal fun changePartySource(providerName: String, variantRoute: String) {
+        requireExternalPlayer = true
+        changeSource(providerName, variantRoute)
     }
 
     fun changeCategory(categoryApi: String) {
