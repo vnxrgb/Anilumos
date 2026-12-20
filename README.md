@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Mobile stable release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Mobile%20Stable"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/1.0.0"><img alt="TV stable v1.0.0" src="https://img.shields.io/badge/TV%20Stable-v1.0.0-8B5CF6?style=for-the-badge"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/tag/1.0.2"><img alt="TV stable v1.0.2" src="https://img.shields.io/badge/TV%20Stable-v1.0.2-8B5CF6?style=for-the-badge"></a>
   <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&label=Downloads"></a>
   <a href="https://github.com/vnxrgb/Anilumos/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vnxrgb/Anilumos?style=for-the-badge"></a>
 </p>
@@ -25,8 +25,8 @@
 
 | Edition | Version | Minimum requirements |
 | --- | --- | --- |
-| **Mobile & tablet** | Stable v2.4.0 | Android 8.0+ |
-| **Android TV & Fire TV** | Stable v1.0.0 | Android 6.0+ (API 23), ARM |
+| **Mobile & tablet** | Stable v2.6.0 | Android 8.0+ |
+| **Android TV & Fire TV** | Stable v1.0.2 | Android 6.0+ (API 23), ARM |
 
 The TV minimum is a build requirement, not a guarantee of compatibility with every older TV model. See the [platform compatibility guide](docs/development/COMPATIBILITY.md) for details.
 
@@ -42,13 +42,14 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 
 | Feature | What's different |
 | --- | --- |
-| **Dual account synchronization** | Connect AniList and MyAnimeList at the same time and sync supported progress, scores and list changes to both accounts. |
+| **Watch Together (mobile/tablet)** | Create a private watch room, send an invitation, synchronize native anime playback, chat with friends and optionally delegate playback controls. [Learn more](docs/features/WATCH_TOGETHER.md). |
+| **Dual account synchronization** | Connect AniList and MyAnimeList at the same time, choose independent primary libraries for anime and manga, and sync supported progress, scores and list changes to both accounts. |
 | **Manga, Manhwa & Manhua (mobile/tablet)** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
 | **Smart Downloads** | Automatically prepare upcoming anime episodes and manga chapters, with a configurable download window, optional watched/read cleanup, Wi-Fi and storage preferences. Manually deleted items stay deleted. [Learn more](docs/features/SMART_NEXT_DOWNLOADS.md). |
 | **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, franchise navigation, plus quick ratings and journal access on mobile/tablet. Play recommendations directly from their posters. |
 | **Optical Glass UI** | Translucent navigation, cards, dialogs and controls, with customizable glass material presets. |
-| **Ambient Cinema** | Video-reactive ambient lighting using adapted Morphe code, integrated into the built-in player, including offline anime playback. |
-| **Ambient Home & details** | Artwork-driven background colors and transitions on Home and anime details. |
+| **Ambient Cinema** | Immersive video-reactive lighting with a performance mode, using adapted Morphe code, including offline anime playback. |
+| **Ambient Home & details** | Immersive artwork-driven background lighting across Home, Browse and anime details. |
 | **Mood Discovery** | Choose a mood and swipe through matching anime suggestions. |
 | **Anime Journal (mobile/tablet)** | Private on-device anime and episode notes, reviews, ratings and favorite moments; searchable, sortable and grouped entries with multi-select and text or artwork-based image sharing. |
 | **Journal personalization (mobile/tablet)** | Draggable floating journal or minimized handle, a permanent My List shortcut, shared display name and optional name inclusion in shares. |
@@ -84,6 +85,7 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | [FillerLists](https://fillerlists.com/data) | Episode classifications. |
 | [AniFillerPedia](https://anifillerpedia.wiki/) | Additional episode classifications. |
 | [Morphe](https://morphe.software) | Adapted ambient-lighting code. |
+| [InterTune](https://github.com/ItzSkyeYT/InterTune) | Adapted Nostr room transport and encryption foundation; original GPL-3.0 notices retained. |
 
 AniSkip and the original recommendation and franchise-list foundations already existed in AniLife. Availability of curated routes, timestamps and classifications varies by anime and service.
 
@@ -158,7 +160,7 @@ Designed for the living room, with the same visual identity as the mobile editio
 - Offline anime playback, franchise watch orders, Afterglow recommendations and AniLumos Wrapped.
 - Hold **Up** on Home to return to the top and navigation bar. Regular directional presses, OK and Back retain their normal behavior.
 
-Manga reading and Anime Journal are mobile/tablet features, not part of the TV interface. Device-specific TV compatibility issues may still occur.
+Manga reading, Anime Journal and Watch Together are mobile/tablet features, not part of the TV interface. Device-specific TV compatibility issues may still occur.
 
 **Install using Downloader by AFTVnews:** Open Downloader on your TV, enter code **9143603**, and follow the installation prompts. [Short link](https://aftv.news/9143603) · [Permanent TV download page](https://anilumos.onrender.com/tv.html) · [Official releases](https://github.com/vnxrgb/Anilumos/releases).
 
