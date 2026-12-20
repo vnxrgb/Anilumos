@@ -308,6 +308,30 @@ fun WatchScreen(
     // showing it again on the way out only put a second, worse copy of it between the viewer and
     // the screen they actually wanted. Everything it offered lives in the player's own panels.
     var fullscreen by rememberSaveable(animeId, device.isTv) { mutableStateOf(device.isTv || startFullscreen) }
+    // The orientation lease belongs to the watch route, not to the chat dock.
+    // A docked player is never visually fullscreen, even if its phone is already landscape.
+    val partyDocked = watchParty?.panelVisible == true && !device.isTv && !inPictureInPicture
+    val partyRoomCode = watchParty?.ui?.code.orEmpty()
+    var returnPartyRoom by rememberSaveable(animeId) { mutableStateOf<String?>(null) }
+    var returnPartyFullscreen by rememberSaveable(animeId) { mutableStateOf(false) }
+    LaunchedEffect(partyDocked, partyRoomCode) {
+        // A manually reopened panel or a different/ended room consumes the return request.
+        if (partyDocked || partyRoomCode != returnPartyRoom) returnPartyRoom = null
+    }
+    val toggleFullscreen: () -> Unit = {
+        val next = watchFullscreenToggle(
+            fullscreen = fullscreen,
+            partyDocked = watchParty?.panelVisible == true && !device.isTv && !inPictureInPicture,
+            roomCode = watchParty?.ui?.code.orEmpty(),
+            returnRoom = returnPartyRoom,
+            returnFullscreen = returnPartyFullscreen,
+        )
+        returnPartyRoom = next.returnRoom
+        returnPartyFullscreen = next.returnFullscreen
+        if (next.closePanel) watchParty?.closePanel()
+        fullscreen = next.fullscreen
+        if (next.reopenPanel) watchParty?.openPanel()
+    }
     val journalReporter = com.anilili.ui.journal.LocalJournalReport.current
     val journalData = (state as? UiState.Success)?.data
     androidx.compose.runtime.SideEffect {
@@ -393,7 +417,7 @@ fun WatchScreen(
 
     PlayerSystemBarsEffect(
         activity = activity,
-        immersive = fullscreen,
+        immersive = fullscreen && !partyDocked,
         controlsVisible = playerControlsVisible,
         isTv = device.isTv,
     )
@@ -428,7 +452,7 @@ fun WatchScreen(
             pauseAndBack()
         }
     }
-    BackHandler(enabled = fullscreen) { if (device.isTv) tvBack() else fullscreen = false }
+    BackHandler(enabled = fullscreen) { if (device.isTv) tvBack() else toggleFullscreen() }
     BackHandler(enabled = !fullscreen) { if (device.isTv) tvBack() else pauseAndBack() }
 
     // Pause however the screen is left (back, Anime page, notification nav) — not just the
@@ -598,7 +622,7 @@ fun WatchScreen(
                         vm.playIndex(index, externalPlayer = useExternalPlayer || watchParty?.isActive == true)
                     },
                     onWebFallback = { webFallback = true },
-                    onToggleFullscreen = { fullscreen = !fullscreen },
+                    onToggleFullscreen = toggleFullscreen,
                     onFullscreenChanged = { fullscreen = it },
                     onProgress = vm::onProgress,
                     onPlaybackError = vm::onPlaybackError,
@@ -1274,8 +1298,9 @@ private fun WatchContent(
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     // Keep the video inset exactly as before, but paint the reserved status-bar
     // region from the same live palette as the details below the player.
-    val insetPlayer = statusBarStaysOutsidePlayer(fullscreen, windowIsLandscape)
-    val statusAmbient = insetPlayer && !fullscreen && !device.isTv && !afterglowPip && playerAmbientGlow
+    val playerOwnsWindow = fullscreen && !partyDock
+    val insetPlayer = statusBarStaysOutsidePlayer(playerOwnsWindow, windowIsLandscape, rotatesForFullscreen = !device.isTablet)
+    val statusAmbient = insetPlayer && !playerOwnsWindow && !device.isTv && !afterglowPip && playerAmbientGlow
     val statusBase = MaterialTheme.colorScheme.background
     val statusActivity = context.findActivity()
     AmbientStatusBarContrast(statusActivity, statusAmbient, statusBase)
@@ -1942,9 +1967,12 @@ internal fun fullscreenPlayerSize(inline: IntSize, window: IntSize, progress: Fl
 internal fun fullscreenDetailAlpha(progress: Float): Float =
     (1f - progress.coerceIn(0f, 1f) * 1.8f).coerceIn(0f, 1f)
 
-/** Keep normal pages inset, but release fullscreen as soon as its landscape rotation completes. */
-internal fun statusBarStaysOutsidePlayer(fullscreen: Boolean, windowIsLandscape: Boolean): Boolean =
-    !fullscreen || !windowIsLandscape
+/** Keep normal pages inset. Phones wait for their fullscreen rotation, tablets do not rotate. */
+internal fun statusBarStaysOutsidePlayer(
+    fullscreen: Boolean,
+    windowIsLandscape: Boolean,
+    rotatesForFullscreen: Boolean = true,
+): Boolean = !fullscreen || (rotatesForFullscreen && !windowIsLandscape)
 
 /**
  * Whether the Back arrow drawn over the windowed player is on screen.

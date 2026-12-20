@@ -26,6 +26,14 @@ class WatchStatusBarLayoutTest {
     }
 
     @Test
+    fun tabletFullscreenUsesTheWholeWindowInEitherOrientation() {
+        assertFalse(statusBarStaysOutsidePlayer(true, false, rotatesForFullscreen = false))
+        assertFalse(statusBarStaysOutsidePlayer(true, true, rotatesForFullscreen = false))
+        assertTrue(statusBarStaysOutsidePlayer(false, false, rotatesForFullscreen = false))
+        assertTrue(statusBarStaysOutsidePlayer(false, true, rotatesForFullscreen = false))
+    }
+
+    @Test
     fun regularPagesAlwaysStayClearOfTheStatusBar() {
         assertTrue(statusBarStaysOutsidePlayer(fullscreen = false, windowIsLandscape = false))
         assertTrue(statusBarStaysOutsidePlayer(fullscreen = false, windowIsLandscape = true))

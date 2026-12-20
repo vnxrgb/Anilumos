@@ -2413,8 +2413,8 @@ fun PlayerSurface(
                 )
                 CastButton(Modifier.size(48.dp))
                 PlayerActionPill(
-                    label = if (isFullscreen) "Exit" else "Fullscreen",
-                    icon = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                    label = if (isFullscreen && watchParty?.panelVisible != true) "Exit" else "Fullscreen",
+                    icon = if (isFullscreen && watchParty?.panelVisible != true) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                     onClick = {
                         onToggleFullscreen?.invoke()
                         phoneControlsInteraction++
