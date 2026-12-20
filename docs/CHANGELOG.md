@@ -2,6 +2,44 @@
 
 Published stable releases for AniLumos, in reverse chronological order (UTC). See [GitHub Releases](https://github.com/vnxrgb/Anilumos/releases) for APKs and full release notes.
 
+## [v2.6.0](https://github.com/vnxrgb/Anilumos/releases/tag/v2.6.0) — mobile & tablet
+
+- Introducing Watch Together with synchronized playback, encrypted chat, floating comments and shareable invitations.
+- Added shared playback controls and customizable room profiles.
+- Enhanced Ambient Cinema with immersive lighting and a performance mode.
+- Added independent AniList and MyAnimeList primary library selection for anime and manga.
+- Improved automatic manga progress tracking and library synchronization.
+- Improved tablet layouts and fullscreen transitions.
+- Fixed manga chapter navigation.
+- UI refinements, bug fixes and performance improvements.
+
+TV remains on its independent v1.0.2 stable release. Watch Together is mobile/tablet only and requires a compatible native online anime source.
+
+## [v2.5.1](https://github.com/vnxrgb/Anilumos/releases/tag/v2.5.1) — 2026-12-17
+
+- Fixed playback glitches and improved fullscreen transitions.
+
+## [v2.5.0](https://github.com/vnxrgb/Anilumos/releases/tag/v2.5.0) — 2026-12-17
+
+- Added anime subtitle and manga translation, Book Mode and realistic page turns.
+- Improved manga reader gestures, zoom and seamless chapter navigation.
+- Redesigned tablet layouts and floating glass navigation.
+- Improved Discover, Franchise Watch Order, downloads and playback.
+- Added primary library selection between AniList and MyAnimeList and improved library synchronization.
+- UI refinements, bug fixes and performance improvements.
+
+## [v2.4.0](https://github.com/vnxrgb/Anilumos/releases/tag/v2.4.0) — 2026-12-15
+
+- Added dual AniList and MyAnimeList tracking.
+- Improved account integration, Discord Rich Presence and anime/manga navigation.
+- UI animations, bug fixes and performance improvements.
+
+## [v2.3.0](https://github.com/vnxrgb/Anilumos/releases/tag/v2.3.0) — 2026-12-13
+
+- Smart Downloads for anime, manga and manhwa.
+- Improved playback, subtitles, offline Ambient Cinema and guided tour.
+- Bug fixes and performance improvements.
+
 ## [v2.2.0](https://github.com/vnxrgb/Anilumos/releases/tag/v2.2.0) — 2026-12-01
 
 - Anime, Manga, Manhwa and Manhua — all in one app now.
