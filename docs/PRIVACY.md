@@ -18,6 +18,12 @@ In a build with a valid configured endpoint, automatic upload can be enabled by 
 
 Local reports may include device and app configuration, performance, playback, network and crash diagnostics. Sensitive fields are redacted by the app; user-selected screenshots can contain personal information. See [diagnostics documentation](development/DIAGNOSTICS.md).
 
+## Watch Together (mobile/tablet)
+
+When you create or join a room, AniLumos connects to public Nostr relays to exchange encrypted room events, including chat, selected display name and avatar, and playback synchronization metadata. Relay operators can observe connection IP addresses, timing and opaque room tags, and may retain traffic according to their own policies. No media streams, source URLs, subtitles, account tokens or watch history are shared with relays by this feature.
+
+Chat history is held in memory during the room. Share invitations only with people you trust: a full invite contains room access material and may permit joining without a separate host approval. Manual code joins require host approval for current rooms. Watch Together is not an independently audited messaging service. See the [feature documentation](features/WATCH_TOGETHER.md) for the protocol and limitations.
+
 ## Third-party services
 
 External services may receive IP addresses, request information, search queries, title or chapter identifiers, and account-related data needed for enabled integrations. Their privacy policies and terms apply. AniLumos does not operate the third-party anime streams or manga reading sources.
