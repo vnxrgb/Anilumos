@@ -901,6 +901,8 @@ private fun MiruroRoot(
                 initialDisplayName = prefs.getString("display_name", "").orEmpty(),
                 saveDisplayName = { name -> prefs.edit().putString("display_name", name).apply() },
                 saveFloatingComments = { enabled -> prefs.edit().putBoolean("floating_comments", enabled).apply() },
+                initialAvatar = prefs.getString("avatar_reference", "").orEmpty(),
+                saveAvatar = { avatar -> prefs.edit().putString("avatar_reference", avatar).apply() },
             )
         }
     }

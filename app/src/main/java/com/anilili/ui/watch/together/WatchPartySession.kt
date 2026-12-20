@@ -52,10 +52,16 @@ internal data class PartyFrame(
     val controlAction: String = "",
     val fromEpisode: String = "",
     val memberIds: List<String> = emptyList(),
+    // Optional v2 additions. Older peers ignore these fields; null means unspecified.
+    val avatar: String? = null,
+    val memberAvatars: List<String> = emptyList(),
 )
 
-internal data class PartyJoinRequest(val id: String, val name: String)
-internal data class PartyChat(val id: String, val name: String, val message: String, val mine: Boolean, val activity: Boolean = false)
+internal data class PartyJoinRequest(val id: String, val name: String, val avatar: String = "")
+internal data class PartyChat(
+    val id: String, val name: String, val message: String, val mine: Boolean,
+    val activity: Boolean = false, val senderId: String = "", val avatar: String = "",
+)
 internal data class PartyUi(
     val code: String = "",
     val hosting: Boolean = false,
@@ -71,6 +77,7 @@ internal data class PartyUi(
     val controllerId: String = "",
     val controlRevision: Long = 0,
     val memberIds: List<String> = emptyList(),
+    val memberAvatars: List<String> = emptyList(),
 ) {
     val active: Boolean get() = code.isNotEmpty()
 }
@@ -109,12 +116,14 @@ class WatchPartySession(
     initialDisplayName: String = "",
     private val saveDisplayName: (String) -> Unit = {},
     private val saveFloatingComments: (Boolean) -> Unit = {},
+    initialAvatar: String = "",
+    private val saveAvatar: (String) -> Unit = {},
 ) {
     private data class Binding(val player: Player, val animeId: Int, val episode: String, val mediaId: String)
-    private data class Peer(val name: String, val seenAt: Long)
+    private data class Peer(val name: String, val seenAt: Long, val avatar: String = "")
     private data class Remote(val frame: PartyFrame, val receivedAt: Long)
     private data class EpisodeBinding(val animeId: Int, val current: String, val numbers: List<String>, val select: (Int) -> Unit)
-    private data class PendingGuest(val name: String, val nonce: String, val exchange: String, val seenAt: Long)
+    private data class PendingGuest(val name: String, val nonce: String, val exchange: String, val seenAt: Long, val avatar: String = "")
 
     internal var ui by mutableStateOf(PartyUi())
         private set
@@ -128,6 +137,38 @@ class WatchPartySession(
         private set
     internal var preferredName by mutableStateOf(initialDisplayName.trim().take(24))
         private set
+    internal var preferredAvatar by mutableStateOf(validPartyAvatarReference(initialAvatar))
+        private set
+    internal fun updateProfile(name: String, avatar: String) {
+        val chosenName = name.trim().take(24)
+        val chosenAvatar = validPartyAvatarReference(avatar)
+        if (chosenName == preferredName && chosenAvatar == preferredAvatar) return
+        if (chosenName != preferredName) {
+            preferredName = chosenName
+            saveDisplayName(chosenName)
+        }
+        if (chosenAvatar != preferredAvatar) {
+            preferredAvatar = chosenAvatar
+            saveAvatar(chosenAvatar)
+        }
+        if (!isActive) return
+        nickname = chosenName.ifEmpty { if (ui.hosting) "Host" else "Guest" }
+        if (ui.hosting) {
+            ui = ui.copy(participants = members(), memberIds = memberIds(), memberAvatars = memberAvatars())
+            publishState(force = true)
+        } else {
+            val ownIndex = ui.memberIds.indexOf(publicKey)
+            if (ownIndex >= 0) {
+                ui = ui.copy(
+                    participants = ui.participants.mapIndexed { i, value -> if (i == ownIndex) nickname else value },
+                    memberAvatars = List(ui.participants.size) { i -> if (i == ownIndex) preferredAvatar else ui.memberAvatars.getOrNull(i).orEmpty() },
+                )
+            }
+            announce(force = true)
+        }
+    }
+    internal fun avatarForMember(id: String): String = if (id == publicKey) preferredAvatar else
+        peers[id]?.avatar ?: ui.memberIds.indexOf(id).let { ui.memberAvatars.getOrNull(it).orEmpty() }
     internal var floatingComments by mutableStateOf(initialFloatingComments)
         private set
     internal fun setFloatingComments(enabled: Boolean) {
@@ -275,7 +316,8 @@ class WatchPartySession(
         publicKey = Secp256k1.publicKey(checkNotNull(secret)).toHex()
         hostKey = publicKey.takeIf { hosting }
         nonce = UUID.randomUUID().toString()
-        ui = PartyUi(code = code.pretty, hosting = hosting, status = "Connecting…", participants = listOf(nickname))
+        ui = PartyUi(code = code.pretty, hosting = hosting, status = "Connecting…", participants = listOf(nickname),
+            memberIds = listOf(publicKey), memberAvatars = listOf(preferredAvatar))
         lastHostAt = elapsed()
         val joinedAt = lastHostAt
         if (hosting) { lastHostEpisode = binding?.episode; chosenRoomSpeed = binding?.player?.playbackParameters?.speed; openPanel() }
@@ -326,6 +368,7 @@ class WatchPartySession(
                         hostReady = ui.relays > 0,
                         participants = members(),
                         memberIds = memberIds(),
+                        memberAvatars = memberAvatars(),
                         synced = ui.relays > 0 && peers.isNotEmpty(),
                         status = if (ui.relays == 0) "Reconnecting…" else if (peers.isEmpty()) "Waiting for friends" else "Room open",
                     )
@@ -362,6 +405,7 @@ class WatchPartySession(
 
     private fun members(): List<String> = listOf(nickname) + peers.values.map { it.name.ifBlank { "Guest" } }
     private fun memberIds(): List<String> = listOf(publicKey) + peers.keys.toList()
+    private fun memberAvatars(): List<String> = listOf(preferredAvatar) + peers.values.map { it.avatar }
     private fun memberName(id: String): String = if (id == publicKey) nickname else
         peers[id]?.name ?: ui.memberIds.indexOf(id).takeIf { it >= 0 }?.let { ui.participants.getOrNull(it) } ?: "Guest"
 
@@ -373,7 +417,7 @@ class WatchPartySession(
         lastControlAt.clear()
         speedCommandJob?.cancel()
         send(PartyFrame("permissions", anime, 0, 0, controlMode = mode, controllerId = id, controlRevision = ui.controlRevision,
-            participants = members(), memberIds = memberIds(), members = peers.size + 1))
+            participants = members(), memberIds = memberIds(), memberAvatars = memberAvatars(), members = peers.size + 1))
         publishState(force = true)
         activity(when (mode) {
             "everyone" -> "$nickname allowed everyone to control playback"
@@ -386,7 +430,11 @@ class WatchPartySession(
         if (frame.controlRevision < ui.controlRevision) return
         if (frame.controlRevision != ui.controlRevision) speedCommandJob?.cancel()
         ui = ui.copy(controlMode = frame.controlMode, controllerId = frame.controllerId, controlRevision = frame.controlRevision,
-            memberIds = frame.memberIds, participants = frame.participants, memberCount = frame.members)
+            memberIds = frame.memberIds, participants = frame.participants, memberCount = frame.members,
+            memberAvatars = frame.participants.indices.map { index ->
+                if (frame.memberIds.getOrNull(index) == publicKey) preferredAvatar
+                else validPartyAvatarReference(frame.memberAvatars.getOrNull(index))
+            })
     }
 
     private fun snapshot(): PartyFrame? {
@@ -399,7 +447,7 @@ class WatchPartySession(
             episode = b.episode, position = p.currentPosition.coerceAtLeast(0),
             duration = duration, playing = p.playWhenReady && p.playbackState == Player.STATE_READY,
             speed = p.playbackParameters.speed.coerceIn(0.25f, 4f), members = peers.size + 1, participants = members(),
-            memberIds = memberIds(), controlMode = ui.controlMode, controllerId = ui.controllerId, controlRevision = ui.controlRevision,
+            memberIds = memberIds(), memberAvatars = memberAvatars(), controlMode = ui.controlMode, controllerId = ui.controllerId, controlRevision = ui.controlRevision,
         )
     }
 
@@ -436,7 +484,8 @@ class WatchPartySession(
         val key = secret ?: return false
         val code = room ?: return false
         return runCatching {
-            val payload = frame.copy(sequence = ++sequence, timestamp = System.currentTimeMillis(), name = nickname)
+            val payload = frame.copy(sequence = ++sequence, timestamp = System.currentTimeMillis(), name = nickname,
+                avatar = preferredAvatar.takeIf { frame.type in setOf("hello", "here", "chat", "state", "welcome", "permissions") })
             val plain = json.encodeToString(PartyFrame.serializer(), payload)
             val sealed = when {
                 code.legacy -> code.seal(plain)
@@ -463,6 +512,8 @@ class WatchPartySession(
         }.getOrNull() ?: return
         if (frame.sequence <= 0 || frame.timestamp !in (System.currentTimeMillis() - 90_000)..(System.currentTimeMillis() + 90_000) ||
             frame.name.length > 24 || frame.episode.length > 24 || frame.message.length > MAX_CHAT ||
+            (frame.avatar?.length ?: 0) > MAX_PARTY_AVATAR_REFERENCE || frame.memberAvatars.size > 8 ||
+            frame.memberAvatars.any { it.length > MAX_PARTY_AVATAR_REFERENCE } ||
             frame.exchange.length > 180 || frame.wrapped.length > 256 || frame.nonce.length > 64 || frame.recipient.length > 64 ||
             frame.controlMode !in setOf("host", "selected", "everyone") || frame.controllerId.length > 64 || frame.controlRevision < 0 ||
             frame.controlAction.length > 20 || frame.fromEpisode.length > 24 || frame.memberIds.size > 8 || frame.memberIds.any { it.length != 64 } ||
@@ -503,8 +554,8 @@ class WatchPartySession(
             refreshRequests()
             val alreadyPresent = event.pubkey in peers
             val returning = disconnectedPeers.remove(event.pubkey) != null
-            peers[event.pubkey] = Peer(frame.name, elapsed())
-            send(snap.copy(type = "welcome", recipient = event.pubkey, nonce = frame.nonce, members = peers.size + 1, participants = members(), memberIds = memberIds()))
+            peers[event.pubkey] = Peer(frame.name, elapsed(), validPartyAvatarReference(frame.avatar))
+            send(snap.copy(type = "welcome", recipient = event.pubkey, nonce = frame.nonce, members = peers.size + 1, participants = members(), memberIds = memberIds(), memberAvatars = memberAvatars()))
             if (!alreadyPresent) activity("${frame.name.ifBlank { "Guest" }} ${if (returning) "reconnected" else "joined the room"}")
             return
         }
@@ -535,11 +586,17 @@ class WatchPartySession(
                 }
                 if (frame.type != "here" || peers.size >= MAX_GUESTS) return
                 disconnectedPeers.remove(event.pubkey)
-                peers[event.pubkey] = Peer(disconnected.name, elapsed())
+                peers[event.pubkey] = disconnected.copy(seenAt = elapsed())
                 activity("${disconnected.name.ifBlank { "Guest" }} reconnected")
                 publishState(force = true)
             }
-            peers[event.pubkey] = Peer(peers[event.pubkey]?.name ?: frame.name, elapsed())
+            val previous = peers[event.pubkey]
+            // Presence is ordered independently of chat and control. A delayed chat
+            // must not overwrite a later profile edit.
+            val avatar = if (frame.type == "here" && frame.avatar != null) validPartyAvatarReference(frame.avatar) else previous?.avatar.orEmpty()
+            val name = if (frame.type == "here") frame.name else previous?.name ?: frame.name
+            peers[event.pubkey] = Peer(name, elapsed(), avatar)
+            if (frame.type == "here" && (previous?.name != name || previous?.avatar != avatar)) publishState(force = true)
         }
         when (frame.type) {
             "state" -> if (isGuest && event.pubkey == hostKey) acceptState(frame)
@@ -555,7 +612,10 @@ class WatchPartySession(
             }
             "activity" -> if (isGuest && event.pubkey == hostKey) appendActivity(event.id, frame.message)
             "here" -> Unit
-            "chat" -> if (ui.hosting || hostKey != null) appendChat(event.id, frame.name, frame.message, false)
+            "chat" -> if (ui.hosting || hostKey != null) appendChat(
+                event.id, frame.name, frame.message, false, event.pubkey,
+                frame.avatar?.let(::validPartyAvatarReference) ?: avatarForMember(event.pubkey),
+            )
             "bye" -> {
                 if (ui.hosting) {
                     val leaving = peers.remove(event.pubkey)
@@ -584,7 +644,7 @@ class WatchPartySession(
     }
 
     private fun refreshRequests() {
-        val requests = pendingGuests.map { (id, guest) -> PartyJoinRequest(id, guest.name) }
+        val requests = pendingGuests.map { (id, guest) -> PartyJoinRequest(id, guest.name, guest.avatar) }
         ui = ui.copy(requests = requests)
     }
 
@@ -628,7 +688,7 @@ class WatchPartySession(
                 send(PartyFrame("full", 0, 0, 0, recipient = sender, nonce = frame.nonce), handshake = true)
                 return
             }
-            pendingGuests[sender] = PendingGuest(frame.name.ifBlank { "Guest" }, frame.nonce, frame.exchange, elapsed())
+            pendingGuests[sender] = PendingGuest(frame.name.ifBlank { "Guest" }, frame.nonce, frame.exchange, elapsed(), validPartyAvatarReference(frame.avatar))
             refreshRequests()
             send(PartyFrame("pending", 0, 0, 0, recipient = sender, nonce = frame.nonce), handshake = true)
             return
@@ -816,7 +876,7 @@ class WatchPartySession(
         val text = message.trim().take(MAX_CHAT)
         if (text.isBlank() || !ui.active || ui.relays == 0 || (!ui.hosting && !ui.hostReady)) return false
         if (send(PartyFrame("chat", anime, 0, 0, message = text))) {
-            appendChat(UUID.randomUUID().toString(), nickname, text, true)
+            appendChat(UUID.randomUUID().toString(), nickname, text, true, publicKey, preferredAvatar)
             return true
         } else {
             ui = ui.copy(status = "Message could not be sent · reconnecting")
@@ -824,9 +884,9 @@ class WatchPartySession(
         }
     }
 
-    private fun appendChat(id: String, name: String, message: String, mine: Boolean) {
+    private fun appendChat(id: String, name: String, message: String, mine: Boolean, senderId: String, avatar: String) {
         if (message.isBlank()) return
-        val line = PartyChat(id, name.ifBlank { "Guest" }, message, mine)
+        val line = PartyChat(id, name.ifBlank { "Guest" }, message, mine, senderId = senderId, avatar = validPartyAvatarReference(avatar))
         ui = ui.copy(chat = (ui.chat + line).takeLast(100))
         _liveChat.tryEmit(line)
     }

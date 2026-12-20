@@ -1672,7 +1672,13 @@ private fun WatchContent(
         }
 
         if (partyDock && watchParty != null) {
-            WatchPartyPanel(watchParty)
+            WatchPartyPanel(
+                watchParty,
+                ambientPalette = ambientPalette,
+                ambientEnabled = playerAmbientGlow,
+                ambientIntensity = playerAmbientIntensity,
+                landscape = windowIsLandscape,
+            )
             return@AdaptiveWatchColumn
         }
         if (!showDetails) return@AdaptiveWatchColumn

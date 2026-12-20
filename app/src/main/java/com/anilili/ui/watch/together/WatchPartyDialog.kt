@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,21 +47,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.anilili.data.settings.SettingsStore
+import com.anilili.data.settings.ThemeBackground
+import com.anilili.ui.watch.VideoAmbientPalette
 import com.anilili.ui.dialogs.MidnightChoiceRow
-import com.anilili.ui.dialogs.MidnightFilledAction
 import com.anilili.ui.dialogs.MidnightConfirmDialog
 import com.anilili.ui.dialogs.MidnightPrimaryButton
 import com.anilili.ui.dialogs.MidnightQuietAction
-import com.anilili.ui.dialogs.MidnightRule
 import com.anilili.ui.dialogs.MidnightSectionLabel
-import com.anilili.ui.dialogs.MidnightSettingRow
-import com.anilili.ui.dialogs.MidnightSettingSwitchRow
 import com.anilili.ui.dialogs.MidnightSheet
 import com.anilili.ui.theme.Midnight
 
@@ -120,7 +124,7 @@ private fun WatchPartyEntry(
     allowHost: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var name by rememberSaveable { mutableStateOf(session.preferredName) }
+    var editingProfile by rememberSaveable { mutableStateOf(false) }
     val initialCode = remember(initialInvite) { RoomCode.parse(initialInvite)?.pretty ?: initialInvite }
     // Do not place a link's bearer key in a saved-state bundle or display it in the text field
     // for an invitation opened by Android. Preserve the original only while its code is unedited.
@@ -128,24 +132,21 @@ private fun WatchPartyEntry(
     val joinValue = if (initialInvite.isNotEmpty() && invite == initialCode) initialInvite else invite
     val colors = MaterialTheme.colorScheme
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Watch anime with friends", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
-            value = name, onValueChange = { name = it.take(24) },
-            placeholder = { Text("Display name (optional)") },
-            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
-        )
+        PartyProfileRow(session) { editingProfile = true }
         if (allowHost) {
-            MidnightPrimaryButton(text = "Create a room", enabled = session.canHost, onClick = { session.create(name) })
+            MidnightPrimaryButton(text = "Create a room", enabled = session.canHost, onClick = { session.create(session.preferredName) })
+            PartyRule()
         }
         OutlinedTextField(
             value = invite, onValueChange = { invite = it.take(160) },
             placeholder = { Text("Room code or invite link") },
             singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
         )
-        MidnightPrimaryButton(text = "Join room", onClick = { session.join(joinValue, name) }, enabled = RoomCode.parse(joinValue) != null)
+        MidnightPrimaryButton(text = "Join room", onClick = { session.join(joinValue, session.preferredName) }, enabled = RoomCode.parse(joinValue) != null)
         if (!allowHost) Text("Enter a friend's room code, or open their invite link.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         if (session.ui.status.isNotBlank()) Text(session.ui.status, color = colors.error, style = MaterialTheme.typography.bodySmall)
     }
+    if (editingProfile) PartyProfileEditor(session) { editingProfile = false }
 }
 
 /** A compact composer used in both the dock and the video overlay. */
@@ -159,7 +160,7 @@ internal fun PartyMessageInput(
 ) {
     val scheme = MaterialTheme.colorScheme
     val textColor = if (overVideo) Color.White else scheme.onSurface
-    val hint = if (overVideo) Color.White.copy(alpha = .65f) else scheme.onSurfaceVariant
+    val hint = if (overVideo) Color.White.copy(alpha = .65f) else partyReadableForeground(scheme.onSurfaceVariant, scheme.surface)
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value = value,
@@ -185,7 +186,50 @@ internal fun PartyMessageInput(
 private enum class RoomPage { CHAT, OPTIONS, CONTROLS }
 
 @Composable
-internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Modifier) {
+internal fun WatchPartyPanel(
+    session: WatchPartySession,
+    modifier: Modifier = Modifier,
+    ambientPalette: VideoAmbientPalette = VideoAmbientPalette.Empty,
+    ambientEnabled: Boolean = false,
+    ambientIntensity: Float = 0f,
+    landscape: Boolean = false,
+) {
+    val base = MaterialTheme.colorScheme
+    val theme by SettingsStore.themeBackground.collectAsState()
+    val sampled = if (landscape) ambientPalette.right else
+        ambientPalette.bottomEdge.getOrNull(1)?.takeIf { it.alpha > 0f } ?: ambientPalette.center
+    val animatedScene by animateColorAsState(
+        targetValue = if (ambientEnabled) sampled else Color.Transparent,
+        animationSpec = tween(durationMillis = 500),
+        label = "watchPartyAmbient",
+    )
+    // One opaque theme surface, a lightweight tint from the existing sampler,
+    // and a subtle glow in the margin. No extra video reads or blurred text.
+    val scene = if (ambientEnabled) animatedScene else Color.Transparent
+    val panel = partyPanelBackground(base.surface, scene, ambientIntensity, theme)
+    val raised = lerp(panel, base.surfaceVariant.copy(alpha = 1f), .75f).copy(alpha = 1f)
+    val scheme = base.copy(
+        surface = panel, onSurface = partyReadableForeground(base.onSurface, panel),
+        surfaceVariant = raised, onSurfaceVariant = partyReadableForeground(base.onSurfaceVariant, raised),
+        primary = partyReadableForeground(base.primary, panel),
+        onPrimary = partyReadableForeground(base.onPrimary, partyReadableForeground(base.primary, panel)),
+        onPrimaryContainer = partyReadableForeground(base.onPrimaryContainer, base.primaryContainer),
+    )
+    val edge = scene.copy(alpha = scene.alpha * ambientIntensity.coerceIn(0f, 1f) * .28f)
+    Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(edge, Color.Transparent))).padding(6.dp)) {
+        MaterialTheme(colorScheme = scheme) {
+            Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(24.dp), color = panel,
+                contentColor = scheme.onSurface,
+                border = if (edge.alpha > .01f) BorderStroke(.75.dp, edge) else null,
+            ) {
+                WatchPartyPanelContent(session)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchPartyPanelContent(session: WatchPartySession) {
     val room = session.ui
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -193,16 +237,17 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
     var draft by rememberSaveable(room.code) { mutableStateOf("") }
     var page by remember(room.code) { mutableStateOf(RoomPage.CHAT) }
     var confirmEnd by remember(room.code) { mutableStateOf(false) }
+    var editingProfile by remember(room.code) { mutableStateOf(false) }
     val goBack: () -> Unit = { page = if (page == RoomPage.CONTROLS) RoomPage.OPTIONS else RoomPage.CHAT }
     BackHandler(enabled = room.active && page != RoomPage.CHAT, onBack = goBack)
     var copied by remember(room.code) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1800); copied = false } }
     val ready = room.active && room.relays > 0 && (room.hosting || room.hostReady)
     val send: () -> Unit = { if (ready && draft.isNotBlank() && session.chat(draft)) draft = "" }
-    Surface(modifier.fillMaxSize(), color = Midnight.Bg2, contentColor = Midnight.Text) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxHeight < 260.dp
-            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
+            val showCodeLabel = maxWidth >= 290.dp
+            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (page == RoomPage.CHAT) {
                         Icon(Icons.Default.Group, contentDescription = null, tint = colors.primary, modifier = Modifier.size(19.dp))
@@ -231,7 +276,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                 if (!room.active) {
                     WatchPartyEntry(session, allowHost = true, modifier = Modifier.weight(1f).fillMaxWidth())
                 } else if (page != RoomPage.CHAT) {
-                    MidnightRule()
+                    PartyRule()
                     val optionsScroll = remember(page) { androidx.compose.foundation.ScrollState(0) }
                     Column(
                         Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().verticalScroll(optionsScroll).padding(vertical = 6.dp),
@@ -251,26 +296,36 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                                 claimInitialFocus = false,
                             )
                             if (session.controlMembers.isNotEmpty()) {
-                                MidnightRule()
+                                PartyRule()
                                 MidnightSectionLabel("Give control to")
-                                session.controlMembers.forEach { (id, name) ->
-                                    MidnightChoiceRow(
-                                        title = name,
-                                        selected = room.controlMode == "selected" && room.controllerId == id,
-                                        onSelect = { session.setControlMode("selected", id); page = RoomPage.CHAT },
-                                        claimInitialFocus = false,
-                                    )
+                                RoomOptionGroup {
+                                    session.controlMembers.forEachIndexed { index, (id, name) ->
+                                        if (index > 0) PartyRule()
+                                        val selected = room.controlMode == "selected" && room.controllerId == id
+                                        Row(
+                                            Modifier.fillMaxWidth().clickable { session.setControlMode("selected", id); page = RoomPage.CHAT }
+                                                .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            PartyAvatar(name, session.avatarForMember(id), 32.dp)
+                                            Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            RadioButton(selected = selected, onClick = null)
+                                        }
+                                    }
                                 }
                             }
                         } else {
+                            PartyProfileRow(session) { editingProfile = true }
+                            Spacer(Modifier.height(8.dp))
                             if (room.hosting || ready) RoomOptionGroup {
                                 if (room.hosting) {
                                     RoomOptionRow(Icons.Default.PlayArrow, "Playback controls", value = when (room.controlMode) {
                                         "everyone" -> "Everyone"
                                         "selected" -> "Selected member"
                                         else -> "Host only"
-                                    }, onClick = { page = RoomPage.CONTROLS })
-                                    if (ready) MidnightRule()
+                                    }, navigates = true, onClick = { page = RoomPage.CONTROLS })
+                                    if (ready) PartyRule()
                                 }
                                 if (ready) RoomOptionRow(Icons.Default.Refresh, "Resync playback", onClick = { session.resync(); page = RoomPage.CHAT })
                             }
@@ -278,13 +333,13 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                             RoomOptionGroup {
                                 RoomOptionRow(Icons.Default.ContentCopy, "Copy room code", value = room.code,
                                     onClick = { copyInvite(context, room.code); copied = true; page = RoomPage.CHAT })
-                                MidnightRule()
+                                PartyRule()
                                 RoomOptionRow(Icons.Default.Link, "Copy invite link", onClick = {
                                     copyInvite(context, session.invitationUrl() ?: "${PartyInvitation.WEB_ADDRESS}#${room.code}", link = true)
                                     android.widget.Toast.makeText(context, "Invite link copied", android.widget.Toast.LENGTH_SHORT).show()
                                     page = RoomPage.CHAT
                                 })
-                                MidnightRule()
+                                PartyRule()
                                 RoomOptionRow(Icons.Default.Share, "Share invite", onClick = { shareInvite(context, room.code, session.invitationUrl()); page = RoomPage.CHAT })
                             }
                             Spacer(Modifier.height(8.dp))
@@ -308,53 +363,62 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(7.dp).background(if (room.synced || room.hosting && room.relays > 0) Midnight.Green else colors.onSurfaceVariant, CircleShape))
-                        Text("${room.status} · ${room.memberCount} watching", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (room.hosting) Text("Host", style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                    }
-                    if (!compact) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            room.participants.take(4).forEach { name ->
-                                Box(Modifier.size(23.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                    Text(name.take(1).uppercase(), color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelSmall)
+                        if (!compact) {
+                            Row(horizontalArrangement = Arrangement.spacedBy((-7).dp)) {
+                                room.participants.take(3).forEachIndexed { index, name ->
+                                    PartyAvatar(name, room.memberAvatars.getOrNull(index), 25.dp,
+                                        Modifier.border(1.dp, colors.surface, CircleShape))
                                 }
                             }
-                            Text(session.controlLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Surface(shape = RoundedCornerShape(14.dp), color = colors.surfaceVariant.copy(alpha = .45f), modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(start = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${room.memberCount} watching", style = MaterialTheme.typography.labelSmall, color = colors.onSurface, maxLines = 1)
+                        Box(Modifier.size(6.dp).background(if (room.synced || room.hosting && room.relays > 0) Midnight.Green else colors.onSurfaceVariant, CircleShape))
+                        Text(room.status.ifBlank { "Connecting…" }, style = MaterialTheme.typography.labelSmall,
+                            color = partyReadableForeground(colors.onSurfaceVariant, colors.surface), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (room.hosting) Surface(shape = CircleShape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                            Text("Host", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                        }
+                    }
+                    if (!compact) {
+                        Text(session.controlLabel, style = MaterialTheme.typography.labelSmall,
+                            color = partyReadableForeground(colors.primary, colors.surface), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant, contentColor = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (showCodeLabel) {
+                                    Text("Room code", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 Text(room.code, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
                                 IconButton(onClick = { copyInvite(context, room.code); copied = true }, modifier = Modifier.size(40.dp)) {
-                                    Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, if (copied) "Code copied" else "Copy room code", tint = if (copied) Midnight.Green else colors.onSurface, modifier = Modifier.size(17.dp))
+                                    Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, if (copied) "Code copied" else "Copy room code", modifier = Modifier.size(17.dp))
                                 }
-                                IconButton(onClick = { shareInvite(context, room.code, session.invitationUrl()) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Default.Share, "Share invite", modifier = Modifier.size(19.dp)) }
+                                IconButton(onClick = { shareInvite(context, room.code, session.invitationUrl()) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.Share, "Share invite", modifier = Modifier.size(19.dp)) }
                             }
                         }
                     }
                     room.requests.firstOrNull()?.let { request ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = Midnight.Panel2,
-                            contentColor = Midnight.Text,
-                            border = BorderStroke(0.75.dp, Midnight.Line2),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    Icon(Icons.Default.Group, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                        Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant,
+                            contentColor = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    PartyAvatar(request.name, request.avatar, 30.dp)
                                     Text("${request.name} wants to join" + if (room.requests.size > 1) " (+${room.requests.size - 1})" else "",
                                         style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    if (showCodeLabel) {
+                                        TextButton(onClick = { session.denyJoin(request.id) }, contentPadding = PaddingValues(horizontal = 5.dp)) { Text("Decline", style = MaterialTheme.typography.labelSmall) }
+                                        Button(onClick = { session.approveJoin(request.id) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Allow", style = MaterialTheme.typography.labelSmall) }
+                                    }
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                                    MidnightQuietAction(text = "Decline", onClick = { session.denyJoin(request.id) })
-                                    MidnightFilledAction(text = "Allow", onClick = { session.approveJoin(request.id) })
+                                if (!showCodeLabel) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { session.denyJoin(request.id) }) { Text("Decline") }
+                                    Button(onClick = { session.approveJoin(request.id) }) { Text("Allow") }
                                 }
                             }
                         }
                     }
-                    MidnightRule()
-                    val reversed = room.chat.asReversed()
+                    val reversed = remember(room.chat) { groupPartyChat(room.chat).asReversed() }
                     LazyColumn(
                         state = messages, reverseLayout = true,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -362,27 +426,28 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
                         if (room.chat.isEmpty()) item {
-                            Text(if (ready) "Say hi to your friends." else "Waiting to connect…", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            Text(if (ready) "Say hi to your friends." else "Waiting to connect…", color = partyReadableForeground(colors.onSurfaceVariant, colors.surface), style = MaterialTheme.typography.bodySmall)
                         }
-                        itemsIndexed(reversed, key = { _, line -> line.id }) { index, line ->
+                        itemsIndexed(reversed, key = { _, group -> group.last().id }) { index, group ->
+                            val line = group.last()
                             if (line.activity) {
-                                Box(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                                    Text(line.message, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
+                                PartyActivityRow(group)
                                 return@itemsIndexed
                             }
-                            val older = reversed.getOrNull(index + 1)
-                            val newGroup = older == null || older.activity || older.name != line.name || older.mine != line.mine
+                            val older = reversed.getOrNull(index + 1)?.lastOrNull()
+                            val newGroup = older == null || older.activity || older.name != line.name ||
+                                older.senderId != line.senderId || older.mine != line.mine
                             Row(Modifier.fillMaxWidth().padding(top = if (newGroup) 5.dp else 0.dp), horizontalArrangement = if (line.mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Top) {
                                 if (!line.mine) {
-                                    if (newGroup) Box(Modifier.size(26.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                        Text(line.name.take(1).uppercase(), color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelMedium)
-                                    } else Spacer(Modifier.size(26.dp))
+                                    if (newGroup) PartyAvatar(line.name, line.avatar, 26.dp)
+                                    else Spacer(Modifier.size(26.dp))
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Column(horizontalAlignment = if (line.mine) Alignment.End else Alignment.Start) {
-                                    if (newGroup) Text(if (line.mine) "You" else line.name, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-                                    Surface(shape = RoundedCornerShape(14.dp), color = if (line.mine) colors.primaryContainer else colors.surfaceVariant, contentColor = if (line.mine) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                                    if (newGroup) Text(if (line.mine) "You" else line.name, style = MaterialTheme.typography.labelSmall, color = partyReadableForeground(colors.onSurfaceVariant, colors.surface), modifier = Modifier.padding(horizontal = 4.dp))
+                                    val bubble = if (line.mine) colors.primaryContainer else colors.surfaceVariant
+                                    val bubbleText = partyReadableForeground(if (line.mine) colors.onPrimaryContainer else colors.onSurfaceVariant, bubble)
+                                    Surface(shape = RoundedCornerShape(18.dp), color = bubble, contentColor = bubbleText) {
                                         Text(line.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(max = 250.dp).padding(horizontal = 11.dp, vertical = 6.dp))
                                     }
                                 }
@@ -392,22 +457,13 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                     LaunchedEffect(room.chat.lastOrNull()?.id) {
                         if (room.chat.isNotEmpty() && (messages.firstVisibleItemIndex <= 1 || room.chat.last().mine)) messages.scrollToItem(0)
                     }
-                    if (!compact) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                            Surface(
-                                onClick = { session.setFloatingComments(!session.floatingComments) },
-                                shape = CircleShape,
-                                color = if (session.floatingComments) colors.secondaryContainer else colors.surfaceVariant.copy(alpha = .55f),
-                                contentColor = if (session.floatingComments) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                            ) {
-                                Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.ChatBubbleOutline, null, modifier = Modifier.size(14.dp))
-                                    Text(if (session.floatingComments) "Floating on" else "Floating off", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        val floating = session.floatingComments
+                        IconToggleButton(checked = floating, onCheckedChange = session::setFloatingComments,
+                            modifier = Modifier.size(42.dp).background(if (floating) colors.primaryContainer else colors.surfaceVariant, CircleShape)) {
+                            Icon(Icons.Default.ChatBubbleOutline, if (floating) "Disable floating comments" else "Enable floating comments",
+                                tint = if (floating) colors.onPrimaryContainer else colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PartyMessageInput(draft, { draft = it }, onSend = send, modifier = Modifier.weight(1f))
                         FilledIconButton(onClick = send, enabled = ready && draft.isNotBlank(), modifier = Modifier.size(42.dp)) {
                             Icon(Icons.Default.Send, "Send message", modifier = Modifier.size(18.dp))
@@ -416,7 +472,7 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
                 }
             }
         }
-    }
+    if (editingProfile) PartyProfileEditor(session) { editingProfile = false }
     if (confirmEnd && room.hosting && room.active) MidnightConfirmDialog(
         kicker = "Watch together",
         title = "End this room?",
@@ -429,22 +485,53 @@ internal fun WatchPartyPanel(session: WatchPartySession, modifier: Modifier = Mo
 
 @Composable
 private fun RoomOptionGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        color = Midnight.Panel2, contentColor = Midnight.Text, border = BorderStroke(.75.dp, Midnight.Line2)) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceVariant, contentColor = colors.onSurfaceVariant) {
         Column(content = content)
     }
 }
 
 @Composable
 private fun RoomOptionRow(icon: ImageVector, title: String, value: String? = null,
-    destructive: Boolean = false, onClick: () -> Unit) {
+    destructive: Boolean = false, navigates: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val tint = if (destructive) colors.error else colors.onSurface
+    val tint = partyReadableForeground(if (destructive) colors.error else colors.onSurfaceVariant, colors.surfaceVariant)
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, null, tint = if (destructive) colors.error else colors.primary, modifier = Modifier.size(19.dp))
+        Icon(icon, null, tint = partyReadableForeground(if (destructive) colors.error else colors.primary, colors.surfaceVariant), modifier = Modifier.size(19.dp))
         Text(title, color = tint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (value != null) Text(value, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        if (!destructive) Icon(Icons.Default.ChevronRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        if (navigates) Icon(Icons.Default.ChevronRight, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun PartyRule() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
+}
+
+@Composable
+private fun PartyActivityRow(lines: List<PartyChat>) {
+    val colors = MaterialTheme.colorScheme
+    val muted = partyReadableForeground(colors.onSurfaceVariant, colors.surface)
+    var expanded by remember(lines.last().id) { mutableStateOf(false) }
+    val visible = if (expanded) lines else listOf(lines.last())
+    Column(Modifier.fillMaxWidth().then(if (lines.size > 1) Modifier.clickable { expanded = !expanded } else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        visible.forEach { line ->
+            val icon = when {
+                line.message.endsWith("paused playback") -> Icons.Default.Pause
+                line.message.endsWith("resumed playback") -> Icons.Default.PlayArrow
+                line.message.endsWith("left the room") || line.message.endsWith("disconnected") -> Icons.Default.ExitToApp
+                else -> Icons.Default.Group
+            }
+            Row(Modifier.padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(icon, null, tint = muted, modifier = Modifier.size(12.dp))
+                Text(line.message + if (!expanded && lines.size > 1) " · ${lines.size} actions" else "",
+                    style = MaterialTheme.typography.labelSmall, color = muted)
+            }
+        }
     }
 }
