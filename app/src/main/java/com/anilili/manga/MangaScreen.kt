@@ -538,7 +538,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                     // Resume references may only contain the previously linked IDs.
                     // Refresh exact metadata when needed; never guess a different title.
                     val resolved = if (completedMangaChapter(activeChapter.chapterNumber) != null)
-                        resultOf { discovery.completeDetails(canonical) }.getOrElse { canonical }
+                        resultOf { (provider as? MangaDiscoverySource)?.completeDetails(canonical) ?: canonical }.getOrElse { canonical }
                     else canonical
                     chapterTrackers.forEach { (service, tracker) ->
                         resultOf { tracker.finishChapter(resolved, activeChapter.chapterNumber) }.onFailure {
