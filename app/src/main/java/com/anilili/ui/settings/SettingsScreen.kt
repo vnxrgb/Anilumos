@@ -276,6 +276,7 @@ private fun videoCacheValue(context: Context, size: VideoCacheSize, budget: Long
 /** Which choice picker is open, if any. One value beats a dozen independent booleans. */
 private enum class SettingsPicker {
     PRIMARY_LIBRARY,
+    PRIMARY_MANGA_LIBRARY,
 
     WATCHED_THRESHOLD,
     DEFAULT_QUALITY,
@@ -343,6 +344,8 @@ fun SettingsScreen(
     val malLoggedIn by MalAuthManager.loggedIn.collectAsState()
     val libraryPreference by SettingsStore.libraryViewService.collectAsState()
     val libraryService = AccountService.selectLibraryView(AccountService.linked, libraryPreference)
+    val mangaLibraryPreference by SettingsStore.mangaLibraryViewService.collectAsState()
+    val mangaLibraryService = AccountService.selectLibraryView(AccountService.linked, mangaLibraryPreference)
     val openSubtitlesLoggedIn by OpenSubtitlesAuthManager.loggedIn.collectAsState()
     val discordLoggedIn by DiscordAuthManager.loggedIn.collectAsState()
     val discordAccount by DiscordAuthManager.account.collectAsState()
@@ -1461,10 +1464,16 @@ fun SettingsScreen(
     val closePicker = { openPicker = null }
     when (openPicker) {
         SettingsPicker.PRIMARY_LIBRARY -> MidnightChoicePicker(
-            kicker = "Accounts & sync", title = "Primary library",
+            kicker = "Accounts & sync", title = "Primary anime library",
             explanation = "Choose which connected account supplies anime status, watched progress, Continue Watching and My List. Both accounts still sync; local custom lists retain their current owner.",
             options = AccountService.linked, selected = libraryService ?: AccountService.ANILIST, label = { it.label },
             onSelect = { SettingsStore.setLibraryViewService(it.name) }, onDismiss = closePicker,
+        )
+        SettingsPicker.PRIMARY_MANGA_LIBRARY -> MidnightChoicePicker(
+            kicker = "Accounts & sync", title = "Primary manga library",
+            explanation = "Choose which connected account supplies your online reading list and chapter progress. Anime is independent, and supported edits still sync to both.",
+            options = AccountService.linked, selected = mangaLibraryService ?: AccountService.ANILIST, label = { it.label },
+            onSelect = { SettingsStore.setMangaLibraryViewService(it.name) }, onDismiss = closePicker,
         )
         SettingsPicker.WATCHED_THRESHOLD -> MidnightChoicePicker(
             kicker = "Player",
@@ -2814,9 +2823,15 @@ fun SettingsScreen(
                         onClick = { loginService = AccountService.MAL },
                     )
                 }
-                if (token != null && malLoggedIn) item(key = "Primary library") {
-                    MidnightSettingRow(title = "Primary library", description = libraryService?.label ?: "AniList",
-                        onClick = { openPicker = SettingsPicker.PRIMARY_LIBRARY })
+                if (token != null && malLoggedIn) {
+                    item(key = "Primary anime library") {
+                        MidnightSettingRow(title = "Primary anime library", description = libraryService?.label ?: "AniList",
+                            onClick = { openPicker = SettingsPicker.PRIMARY_LIBRARY })
+                    }
+                    if (!device.isTv) item(key = "Primary manga library") {
+                        MidnightSettingRow(title = "Primary manga library", description = mangaLibraryService?.label ?: "AniList",
+                            onClick = { openPicker = SettingsPicker.PRIMARY_MANGA_LIBRARY })
+                    }
                 }
                 if (device.isTv) {
                     item(key = "Sign in with QR code") {

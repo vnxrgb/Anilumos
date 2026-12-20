@@ -55,7 +55,7 @@ internal fun MangaLibraryAccountSheet(
             if (data.unmatched > 0) MidnightInlineNotice("${data.unmatched} MAL titles have no exact AniList catalogue match.")
         }
         Spacer(Modifier.height(18.dp))
-        MidnightSectionLabel("Primary library")
+        MidnightSectionLabel("Primary manga library")
         AccountService.entries.forEach { option ->
             val linked = option in connectedAccounts
             MidnightChoiceRow(
@@ -71,7 +71,7 @@ internal fun MangaLibraryAccountSheet(
                 claimInitialFocus = false,
             )
         }
-        MidnightInlineNotice("This preference applies to anime and manga. Reading progress and supported list edits still sync to both connected accounts.")
+        MidnightInlineNotice("Only your manga library changes. Completed chapters and supported list edits sync to both connected accounts.")
         TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Close") }
     }
 }

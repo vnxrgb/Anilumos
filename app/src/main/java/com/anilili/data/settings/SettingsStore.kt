@@ -709,6 +709,12 @@ internal fun coercePlayerBrightness(value: Float): Float = when {
 internal fun holdToSpeedSeed(stored: Boolean?, legacyPlayerGestures: Boolean?): Boolean? =
     if (stored != null) null else legacyPlayerGestures
 
+/** Seed old installs once; subsequent anime and manga choices are independent. */
+internal fun initialMangaLibraryPreference(manga: String?, anime: String?): String =
+    manga?.takeIf { it in setOf("ANILIST", "MAL") }
+        ?: anime?.takeIf { it in setOf("ANILIST", "MAL") }
+        ?: "ANILIST"
+
 /** Transactional DataStore preferences shared by playback and the Library settings UI. */
 object SettingsStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -1358,6 +1364,14 @@ object SettingsStore {
         save(LIBRARY_VIEW_SERVICE, value, _libraryViewService)
         com.anilili.data.library.LibraryStore.refreshRemoteLibrary(force = true)
     }
+    private val _mangaLibraryViewService = MutableStateFlow("ANILIST")
+    val mangaLibraryViewService = _mangaLibraryViewService.asStateFlow()
+    fun setMangaLibraryViewService(value: String) {
+        require(value in setOf("ANILIST", "MAL"))
+        if (_mangaLibraryViewService.value == value) return
+        save(MANGA_LIBRARY_VIEW_SERVICE, value, _mangaLibraryViewService)
+    }
+
     private val loaded = MutableStateFlow(false)
 
     fun init(context: Context) {
@@ -1378,6 +1392,13 @@ object SettingsStore {
                 .onFailure { CrashReporter.logNonFatal("Settings migration failed", it) }
             runCatching { seedHoldToSpeedFromLegacyGestures() }
                 .onFailure { CrashReporter.logNonFatal("Hold-to-speed seed failed", it) }
+            runCatching {
+                store.edit { prefs ->
+                    if (prefs[MANGA_LIBRARY_VIEW_SERVICE] == null) {
+                        prefs[MANGA_LIBRARY_VIEW_SERVICE] = initialMangaLibraryPreference(null, prefs[LIBRARY_VIEW_SERVICE])
+                    }
+                }
+            }.onFailure { CrashReporter.logNonFatal("Manga library preference migration failed", it) }
             store.data
                 .catch { error ->
                     // A settings read must never take the process down; fall back to defaults.
@@ -2062,6 +2083,10 @@ object SettingsStore {
                 prefs[key] = value
                 applied++
             }
+            // Older backups have only the former shared preference. Seed the new key once.
+            if (prefs[MANGA_LIBRARY_VIEW_SERVICE] == null) {
+                prefs[MANGA_LIBRARY_VIEW_SERVICE] = initialMangaLibraryPreference(null, prefs[LIBRARY_VIEW_SERVICE])
+            }
         }
         return applied
     }
@@ -2115,6 +2140,7 @@ object SettingsStore {
 
     private fun applyPreferences(prefs: Preferences) {
         _libraryViewService.value = prefs[LIBRARY_VIEW_SERVICE]?.takeIf { it in setOf("ANILIST", "MAL") } ?: "ANILIST"
+        _mangaLibraryViewService.value = initialMangaLibraryPreference(prefs[MANGA_LIBRARY_VIEW_SERVICE], null)
         _autoplay.value = prefs[AUTOPLAY] ?: true
         _afterglow.value = prefs[AFTERGLOW] ?: true
         _playOnOpen.value = prefs[PLAY_ON_OPEN] ?: true
@@ -2400,6 +2426,7 @@ object SettingsStore {
     private val BROWSE_HIDE_WATCHED = stringPreferencesKey("browse_hide_watched")
     private val EPISODE_DRAWER_LAYOUT = stringPreferencesKey("episode_drawer_layout")
     private val LIBRARY_VIEW_SERVICE = stringPreferencesKey("library_view_service")
+    private val MANGA_LIBRARY_VIEW_SERVICE = stringPreferencesKey("manga_library_view_service")
     private val PREFERRED_PROVIDER = stringPreferencesKey("preferred_provider")
     private val SERVER_PRIORITY = stringPreferencesKey("server_priority")
     private val DISABLED_PROVIDERS = stringPreferencesKey("disabled_providers")
@@ -2586,6 +2613,7 @@ object SettingsStore {
         HIDDEN_MAL_TAGS,
         // Which linked library the viewer prefers to display is a portable preference.
         LIBRARY_VIEW_SERVICE,
+        MANGA_LIBRARY_VIEW_SERVICE,
         // Backed up, unlike the mirror origin below, because it is a decision about who to trust
         // and not an observation about one network: someone whose ISP blocks a source still has
         // that ISP on their next device, and a restore that dropped this would read as the block

@@ -250,8 +250,13 @@ class MalClient(
 
     internal suspend fun mangaStatus(malId: Int): kotlinx.serialization.json.JsonObject? = withContext(Dispatchers.IO) {
         require(malId > 0)
-        val root = json.parseToJsonElement(get("$apiBaseUrl/manga/$malId?fields=my_list_status{status,score,num_chapters_read},num_chapters")) as kotlinx.serialization.json.JsonObject
-        root["my_list_status"] as? kotlinx.serialization.json.JsonObject
+        val root = json.parseToJsonElement(get("$apiBaseUrl/manga/$malId?fields=id,my_list_status{status,score,num_chapters_read},num_chapters")) as kotlinx.serialization.json.JsonObject
+        check((root["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content == malId.toString()) { "Manga identity mismatch" }
+        when (val entry = root["my_list_status"]) {
+            null, kotlinx.serialization.json.JsonNull -> null
+            is kotlinx.serialization.json.JsonObject -> entry
+            else -> error("Invalid manga list status")
+        }
     }
 
     internal suspend fun saveMangaStatus(malId: Int, status: String, chapters: Int, score: Int?): kotlinx.serialization.json.JsonObject = withContext(Dispatchers.IO) {

@@ -17,6 +17,8 @@ import com.anilili.data.profiles.Profiles
 import com.anilili.data.remote.MalClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 internal data class MangaAccountEntry(val title: MangaTitle, val status: String, val progress: Int, val score: Double)
@@ -41,6 +43,7 @@ internal class MangaAccountTracking(private val service: AccountService, private
     private val session = service.syncSession()
     private var accountId: Int? = null
     private var accountIdentity: MangaAccountIdentity? = null
+    private val chapterWrites = Mutex()
     private fun checkSession() {
         check(service in AccountService.linked && session != null && session == service.syncSession() && Profiles.activeId.value == profile) { "Account changed" }
         if (service == AccountService.ANILIST) check(aniToken != null && aniToken == AuthManager.current()) { "Account changed" }
@@ -135,24 +138,36 @@ internal class MangaAccountTracking(private val service: AccountService, private
         check(failures.isEmpty()) { "List update incomplete: ${failures.joinToString(", ")}" }
     }
 
-    /** On a chapter finish, update only an existing reading entry, never lower its progress,
-     * never replace a rating, and never reopen a completed/dropped/paused title automatically. */
+    /** A completed whole chapter may create/advance a reading entry. Never overwrite
+     * ratings, paused/dropped/completed statuses, or already-higher progress. */
     suspend fun finishChapter(title: MangaTitle, number: String?) {
         val completed = completedMangaChapter(number) ?: return
         if (title.sourceId != MangaDiscoverySource.ID) return
-        val current = if (service == AccountService.MAL) {
+        val id = title.id.toIntOrNull()?.takeIf { it > 0 } ?: return
+        val malId = title.malId?.takeIf { it > 0 }
+        if (service == AccountService.MAL && malId == null) return
+        // Serialise chapter reads/writes so rapid chapter turns cannot
+        // apply an earlier count after a later one completes.
+        chapterWrites.withLock {
             viewerId()
-            val id = title.malId ?: return
-            val entry = mal.mangaStatus(id) ?: return
-            MangaAccountEntry(title, malToAniStatus(entry.string("status")), entry.number("num_chapters_read") ?: 0, entry.decimal("score") ?: 0.0)
-        } else {
-            viewerId()
-            val entry = AppGraph.aniList.mangaAccountEntry(title.id.toIntOrNull() ?: return) ?: return
-            MangaAccountEntry(title, entry.string("status") ?: return, entry.number("progress") ?: 0, entry.decimal("score") ?: 0.0)
+            val row = if (service == AccountService.MAL) mal.mangaStatus(requireNotNull(malId))
+                else AppGraph.aniList.mangaAccountEntry(id)
+            checkSession()
+            val status = row?.let {
+                val raw = it.string("status") ?: error("Missing manga status")
+                if (service == AccountService.MAL) {
+                    check(raw in setOf("reading", "completed", "on_hold", "dropped", "plan_to_read"))
+                    malToAniStatus(raw)
+                } else raw
+            }
+            val progress = row?.let {
+                it.number(if (service == AccountService.MAL) "num_chapters_read" else "progress")
+                    ?.takeIf { value -> value >= 0 } ?: error("Missing manga progress")
+            } ?: 0
+            val next = mangaChapterUpdate(status, progress, completed, title.knownChapterCount, title.status == "FINISHED")
+                ?: return@withLock
+            save(title, next.status, next.progress, null)
         }
-        if (current.status != "CURRENT" || completed <= current.progress) return
-        if (title.knownChapterCount != null && completed > title.knownChapterCount) return
-        save(title, if (title.status == "FINISHED" && completed == title.knownChapterCount) "COMPLETED" else "CURRENT", completed, null)
     }
 }
 

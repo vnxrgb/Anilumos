@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -368,13 +369,20 @@ class AniListClient(
         val query = """
             query (${'$'}id: Int) {
               Media(id: ${'$'}id, type: MANGA) {
+                id
                 mediaListEntry { status progress score(format: POINT_10_DECIMAL) }
               }
             }
         """.trimIndent()
         val root = json.parseToJsonElement(post(query, buildJsonObject { put("id", mediaId) }, authenticated = true)).jsonObject
         check((root["errors"] as? JsonArray).isNullOrEmpty()) { "Manga entry request failed" }
-        return (root["data"]?.jsonObject?.get("Media") as? JsonObject)?.get("mediaListEntry") as? JsonObject
+        val media = root["data"]?.jsonObject?.get("Media") as? JsonObject ?: error("Missing manga identity")
+        check(media["id"]?.jsonPrimitive?.intOrNull == mediaId) { "Manga identity mismatch" }
+        return when (val entry = media["mediaListEntry"]) {
+            JsonNull -> null // A confirmed title without a list entry.
+            is JsonObject -> entry
+            else -> error("Missing manga entry response")
+        }
     }
 
     internal suspend fun saveMangaAccountEntry(mediaId: Int, status: String, progress: Int, score: Int?): JsonObject {

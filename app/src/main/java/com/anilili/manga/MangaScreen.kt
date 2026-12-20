@@ -264,7 +264,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
     val scope = rememberCoroutineScope()
     val aniToken by com.anilili.data.auth.AuthManager.token.collectAsState()
     val malLoggedIn by com.anilili.data.auth.MalAuthManager.loggedIn.collectAsState()
-    val primaryLibrary by SettingsStore.libraryViewService.collectAsState()
+    val primaryLibrary by SettingsStore.mangaLibraryViewService.collectAsState()
     val connectedAccounts = remember(aniToken, malLoggedIn) {
         buildList {
             if (aniToken != null) add(com.anilili.data.auth.AccountService.ANILIST)
@@ -405,7 +405,7 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
         list = remoteList,
         loading = accountLoading,
         failed = accountFailed,
-        onPrimary = { SettingsStore.setLibraryViewService(it.name) },
+        onPrimary = { SettingsStore.setMangaLibraryViewService(it.name) },
         onRefresh = { accountRefresh++ },
         onDismiss = { showAccountProfile = false },
     )
@@ -534,9 +534,14 @@ private fun MangaDestination(store: MangaReadingStore, section: MangaSection, on
                         if (offline.read(next) == null && offline.automaticBytes() < offline.smartOptions().limitBytes)
                             runCatching { scheduleMangaOffline(healthContext, offline, title, next, offline.wifiOnly(), automatic = true) }
                     }
-                }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null) scope.launch {
+                }; val canonical = discoveryParent ?: store.linkedCatalogue(title); if (canonical != null && chapterTrackers.isNotEmpty()) scope.launch {
+                    // Resume references may only contain the previously linked IDs.
+                    // Refresh exact metadata when needed; never guess a different title.
+                    val resolved = if (completedMangaChapter(activeChapter.chapterNumber) != null)
+                        resultOf { discovery.completeDetails(canonical) }.getOrElse { canonical }
+                    else canonical
                     chapterTrackers.forEach { (service, tracker) ->
-                        resultOf { tracker.finishChapter(canonical, activeChapter.chapterNumber) }.onFailure {
+                        resultOf { tracker.finishChapter(resolved, activeChapter.chapterNumber) }.onFailure {
                             android.widget.Toast.makeText(healthContext, "${service.label} chapter sync failed; update from My List", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
