@@ -1,9 +1,6 @@
 package com.anilili.ui.watch.together
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -33,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlin.math.roundToInt
@@ -143,18 +142,37 @@ private fun FloatingPartyComment(
     modifier: Modifier,
     onFinished: () -> Unit,
 ) {
-    var measuredWidth by remember { mutableIntStateOf(0) }
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(chat.id) {
-        // Plain text with a contrasting edge; no filled bubble obscures anime or subtitles.
-        progress.animateTo(1f, animationSpec = tween(6_500, easing = LinearEasing))
-        onFinished()
+    var measuredWidth by remember(chat.id) { mutableIntStateOf(0) }
+    var progress by remember(chat.id) { mutableFloatStateOf(0f) }
+    var stationary by remember(chat.id) { mutableStateOf(false) }
+    val edgePadding = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val finished by rememberUpdatedState(onFinished)
+    LaunchedEffect(chat.id, viewportWidth, measuredWidth) {
+        if (measuredWidth <= 0 || viewportWidth <= 0) return@LaunchedEffect
+        progress = 0f
+        val duration = floatingCommentDurationMillis(viewportWidth, measuredWidth)
+        // A live comment needs real reading time, not the system UI transition scale.
+        // Still honour disabled motion by leaving readable stationary comments for the same time.
+        stationary = currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
+        if (stationary) {
+            delay(duration)
+        } else {
+            val startedAt = withFrameNanos { it }
+            do {
+                progress = withFrameNanos { now -> floatingCommentProgress(now - startedAt, duration) }
+            } while (progress < 1f)
+        }
+        finished()
     }
     val text = chat.message.replace(Regex("\\s+"), " ").take(110)
     Text(
         "${if (chat.mine) "You" else chat.name}: $text",
         modifier = modifier
-            .offset { IntOffset((viewportWidth - (viewportWidth + measuredWidth) * progress.value).roundToInt(), topPx) }
+            .offset {
+                val x = if (stationary) (viewportWidth - measuredWidth - edgePadding).coerceAtLeast(0)
+                    else (viewportWidth - (viewportWidth + measuredWidth) * progress).roundToInt()
+                IntOffset(x, topPx)
+            }
             .onSizeChanged { measuredWidth = it.width },
         color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyMedium.copy(
