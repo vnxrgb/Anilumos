@@ -28,7 +28,7 @@
     <div class="room" id="room" hidden><div><small>Room code</small><strong id="code"></strong></div><button class="copy" id="copy" type="button">Copy</button></div>
     <a class="btn primary" id="open" hidden>Open AniLumos</a>
     <a class="btn" id="download" href="/#download">Download AniLumos</a>
-    <p class="caption" id="hint" aria-live="polite">Already installed? Open this invitation again after installing a Watch Together-compatible version of AniLumos.</p>
+    <p class="caption" id="hint" aria-live="polite">Already installed? Open this invitation on your Android phone or tablet after installing a Watch Together-compatible version.</p>
   </section>
   <a class="back" href="/">AniLumos website</a>
 </main>
@@ -59,7 +59,7 @@
   open.hidden = false;
   download.target = "_blank";
   download.rel = "noopener noreferrer";
-  hint.textContent = "If you're new to AniLumos, download it and return to this invitation after installing. Watch Together requires a compatible version.";
+  hint.textContent = "If you're new to AniLumos, install a compatible mobile or tablet version, then return to this invitation. TV rooms and voice chat are not supported.";
   document.getElementById("copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(code);
