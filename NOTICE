@@ -33,3 +33,7 @@ This notice is informational and does not replace, modify or override any licens
 
 PageCurl by Oleksandr Balan (https://github.com/oleksandrbalan/pagecurl),
 used under Apache License 2.0. See licenses/pagecurl/LICENSE.
+
+Watch Together includes Nostr room transport and encryption foundations adapted
+from InterTune (https://github.com/ItzSkyeYT/InterTune), with original GPL-3.0
+notices retained in the relevant source files. See docs/features/WATCH_TOGETHER.md.
