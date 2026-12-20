@@ -20,7 +20,8 @@ val diagnosticBuildSha = providers.environmentVariable("GITHUB_SHA").orNull
             isIgnoreExitValue = true
         }.standardOutput.asText.get().trim()
     }.getOrDefault("unknown").ifBlank { "unknown" }
-val appVersionCode = 28
+// Keep mobile preview upgrades monotonic across distributed APKs; TV has its own version.
+val appVersionCode = 30
 val appVersionName = "2.5.1"
 // Independent TV release numbering; never lower Android versionCode across preview upgrades.
 val tvVersionCode = 29
