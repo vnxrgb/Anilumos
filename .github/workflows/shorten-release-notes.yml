@@ -17,12 +17,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release view v2.0.3 --json body --jq .body > before.txt
-          python - <<'PY'
-          from pathlib import Path
-          s = Path('before.txt').read_text()
-          s = s.replace('AniLife: https://github.com/anilifecommunity/android-and-tv', 'Based on AniLife.')
-          s = s.replace('This app uses code from Morphe. To learn more, visit https://morphe.software', 'This app uses code from Morphe.')
-          Path('notes.txt').write_text(s)
-          PY
-          gh release edit v2.0.3 --notes-file notes.txt
+          tag=v2.6.1
+          for attempt in {1..120}; do
+            if gh release view "$tag" --json targetCommitish --jq .targetCommitish > target.txt 2>/dev/null; then break; fi
+            sleep 10
+          done
+          test "$(cat target.txt)" = "d9b2966d77575c53dc35a43aef0a60c2a734d51a"
+          gh release view "$tag" --json body --jq .body > before.txt
+          grep -q '^Based on AniLife.' before.txt
+          {
+            echo 'Fixed some issues and improved UI.'
+            echo
+            grep '^Based on AniLife.' before.txt
+          } > notes.txt
+          gh release edit "$tag" --notes-file notes.txt
+          gh release view "$tag" --json body --jq .body > after.txt
+          diff -B notes.txt after.txt
+          cat after.txt
