@@ -41,9 +41,13 @@ internal fun readerTapDirection(x: Float, y: Float, zones: ReaderTapZones, rtl: 
     return if (inverted) -raw else raw
 }
 
-/** Unzoomed one-finger motion belongs to the pager/list, not the image. */
-internal fun readerOwnsTransform(pointerCount: Int, zoom: Float): Boolean =
-    pointerCount >= 2 || zoom > 1.001f
+/** Unzoomed one-finger motion belongs to the pager/list, unless a zoom is animating. */
+internal fun readerOwnsTransform(pointerCount: Int, zoom: Float, zoomAnimating: Boolean = false): Boolean =
+    pointerCount >= 2 || zoom > 1.001f || zoomAnimating
+
+/** A second double tap reverses an in-flight zoom rather than restarting it. */
+internal fun readerDoubleTapZoomTarget(zoom: Float, animationTarget: Float? = null): Float =
+    if ((animationTarget ?: zoom) > 1.001f) 1f else 2f
 
 /** Keep the touched point stationary during zoom and constrain panning to the page bounds. */
 internal fun readerZoomAxis(previousPan: Float, oldZoom: Float, newZoom: Float, focus: Float, extent: Float, drag: Float): Float {

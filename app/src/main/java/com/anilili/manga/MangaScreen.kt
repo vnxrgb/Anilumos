@@ -73,6 +73,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -132,6 +133,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import okhttp3.Headers.Companion.toHeaders
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -2201,6 +2203,9 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
     var zoom by remember(page) { mutableFloatStateOf(1f) }
     var pan by remember(page) { mutableStateOf(Offset.Zero) }
     var measured by remember(page) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val zoomScope = rememberCoroutineScope()
+    var zoomAnimation by remember(page) { mutableStateOf<Job?>(null) }
+    var zoomAnimationTarget by remember(page) { mutableStateOf<Float?>(null) }
     val tap by rememberUpdatedState(onTap)
     val loaded by rememberUpdatedState(onLoaded)
     var imageReady by remember(page) { mutableStateOf(false) }
@@ -2208,21 +2213,59 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
     val context = LocalContext.current
     val gate = LocalReaderZoomGate.current
     val artwork = if (fit) LocalReaderArtwork.current else null
-    LaunchedEffect(page, magnifierActive, interactive) { if (magnifierActive || !interactive) { zoom = 1f; pan = Offset.Zero; gate?.update(page, false) } }
-    DisposableEffect(page, gate, interactive) { onDispose { if (interactive) gate?.update(page, false) } }
-    fun applyZoom(next: Float, focus: Offset, drag: Offset) {
-        val old = zoom
+    fun cancelZoomAnimation() {
+        zoomAnimation?.cancel()
+        zoomAnimation = null
+        zoomAnimationTarget = null
+        gate?.update(page, zoom > 1.001f)
+    }
+    LaunchedEffect(page, magnifierActive, interactive) {
+        if (magnifierActive || !interactive) {
+            cancelZoomAnimation()
+            zoom = 1f
+            pan = Offset.Zero
+            gate?.update(page, false)
+        }
+    }
+    DisposableEffect(page, gate, interactive, magnifierActive) {
+        onDispose {
+            zoomAnimation?.cancel()
+            zoomAnimation = null
+            zoomAnimationTarget = null
+            if (interactive) gate?.update(page, false)
+        }
+    }
+    fun applyZoom(next: Float, focus: Offset, drag: Offset, startZoom: Float = zoom, startPan: Offset = pan) {
         val target = next.coerceIn(1f, 4f)
         pan = Offset(
-            readerZoomAxis(pan.x, old, target, focus.x, measured.width.toFloat(), drag.x),
-            readerZoomAxis(pan.y, old, target, focus.y, measured.height.toFloat(), drag.y),
+            readerZoomAxis(startPan.x, startZoom, target, focus.x, measured.width.toFloat(), drag.x),
+            readerZoomAxis(startPan.y, startZoom, target, focus.y, measured.height.toFloat(), drag.y),
         )
         zoom = target
-        gate?.update(page, target > 1.001f)
+        gate?.update(page, zoomAnimationTarget != null || target > 1.001f)
+    }
+    fun animateDoubleTap(focus: Offset) {
+        val target = readerDoubleTapZoomTarget(zoom, zoomAnimationTarget)
+        cancelZoomAnimation()
+        val startZoom = zoom
+        val startPan = pan
+        zoomAnimationTarget = target
+        // Prevent page turns throughout both zoom-in and zoom-out, including the first frame.
+        gate?.update(page, true)
+        zoomAnimation = zoomScope.launch {
+            // Use the same starting transform for every frame, avoiding accumulated pan drift
+            // when zooming against the page edges. Compose handles the device's motion scale.
+            animate(startZoom, target, animationSpec = tween(240, easing = FastOutSlowInEasing)) { value, _ ->
+                applyZoom(value, focus, Offset.Zero, startZoom, startPan)
+            }
+            zoomAnimationTarget = null
+            applyZoom(target, focus, Offset.Zero, startZoom, startPan)
+            zoomAnimation = null
+        }
     }
     // A page at its natural scale must not consume a one-finger swipe: Compose's parent
     // pager or LazyColumn owns that gesture. Pinches and zoomed panning remain local.
-    val transforms = if (!magnifierActive && interactive) Modifier.pointerInput(page) {
+    val transforms = if (!magnifierActive && interactive) Modifier.pointerInput(page, gate) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             var captured = false
@@ -2232,11 +2275,12 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
                 if (event.changes.any { it.isConsumed && it.position != it.previousPosition }) break
                 val count = event.changes.count { it.pressed }
                 if (count == 0) break
-                if (readerOwnsTransform(count, zoom)) {
+                if (readerOwnsTransform(count, zoom, zoomAnimationTarget != null)) {
                     val drag = event.calculatePan()
                     accumulated += drag
                     if (count >= 2 || captured || accumulated.getDistance() > viewConfiguration.touchSlop) {
                         captured = true
+                        if (zoomAnimationTarget != null) cancelZoomAnimation()
                         val focus = event.calculateCentroid(useCurrent = false)
                         if (focus != Offset.Unspecified) applyZoom(zoom * event.calculateZoom(), focus, drag)
                         event.changes.forEach { if (it.position != it.previousPosition) it.consume() }
@@ -2245,12 +2289,15 @@ private fun ReaderImage(page: MangaPage, modifier: Modifier, fit: Boolean, onTap
             } while (event.changes.any { it.pressed })
         }
     } else Modifier
-    val imageModifier = modifier.onSizeChanged { measured = it }.clipToBounds().then(transforms)
-        .then(if (interactive) Modifier.pointerInput(page, magnifierActive) {
+    val imageModifier = modifier.onSizeChanged { size ->
+        val interrupted = zoomAnimationTarget != null && measured != size
+        if (interrupted) cancelZoomAnimation()
+        measured = size
+        if (interrupted) applyZoom(zoom, Offset(size.width / 2f, size.height / 2f), Offset.Zero)
+    }.clipToBounds().then(transforms)
+        .then(if (interactive) Modifier.pointerInput(page, gate, magnifierActive) {
             detectTapGestures(
-                onDoubleTap = if (magnifierActive) null else ({ point ->
-                    applyZoom(if (zoom > 1.001f) 1f else 2f, point, Offset.Zero)
-                }),
+                onDoubleTap = if (magnifierActive) null else ({ point -> animateDoubleTap(point) }),
                 onTap = { point -> tap(point.x / measured.width.coerceAtLeast(1), point.y / measured.height.coerceAtLeast(1)) },
             )
         } else Modifier)
