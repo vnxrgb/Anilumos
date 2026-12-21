@@ -6,7 +6,7 @@ Watch anime with friends in a synchronized room on AniLumos for Android phones a
 
 1. Open an anime episode and select **Watch Together** in the player controls.
 2. Create a room and share its invitation link or room code.
-3. Friends can open the invitation directly in AniLumos or enter the room code from the app. Manual room-code requests require approval from the host.
+3. Friends can open the invitation directly in AniLumos or tap the Watch Together icon on the anime Home toolbar to enter a room code or invitation link. Manual room-code requests require approval from the host.
 4. Once connected, everyone follows the host's playback. Use the room controls to chat, resynchronize playback or manage participants.
 
 No separate Watch Together account or subscription is required. All participants need a compatible build of AniLumos and access to a compatible online source.
