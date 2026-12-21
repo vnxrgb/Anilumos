@@ -69,6 +69,26 @@ class ReaderNavigationTest {
         assertEquals(true, readerOwnsTransform(2, 1f))
         assertEquals(true, readerOwnsTransform(1, 2f))
         assertEquals(false, readerOwnsTransform(1, 1.0001f))
+        assertEquals(true, readerOwnsTransform(1, 1f, zoomAnimating = true))
+    }
+
+    @Test fun doubleTapZoomTogglesAndReversesInFlight() {
+        assertEquals(2f, readerDoubleTapZoomTarget(1f), .001f)
+        assertEquals(1f, readerDoubleTapZoomTarget(2f), .001f)
+        assertEquals(1f, readerDoubleTapZoomTarget(3.5f), .001f)
+        assertEquals(1f, readerDoubleTapZoomTarget(1f, 2f), .001f)
+        assertEquals(2f, readerDoubleTapZoomTarget(1.5f, 1f), .001f)
+    }
+
+    @Test fun animatedZoomFramesKeepTheTapPointAndRestoreThePage() {
+        for (scale in listOf(1.1f, 1.25f, 1.5f, 1.75f, 2f)) {
+            val pan = readerZoomAxis(0f, 1f, scale, 75f, 100f, 0f)
+            assertEquals(75f, 50f + 25f * scale + pan, .001f)
+            val edgePan = readerZoomAxis(0f, 1f, scale, 100f, 100f, 0f)
+            assertEquals(-50f * (scale - 1f), edgePan, .001f)
+        }
+        assertEquals(-12.5f, readerZoomAxis(-25f, 2f, 1.5f, 75f, 100f, 0f), .001f)
+        assertEquals(0f, readerZoomAxis(-25f, 2f, 1f, 75f, 100f, 0f), .001f)
     }
 
     @Test fun zoomKeepsFocusAndClampsPan() {

@@ -67,9 +67,12 @@ import com.anilili.ui.dialogs.MidnightSheet
 import com.anilili.ui.theme.Midnight
 
 @Composable
-internal fun WatchPartyLobbyAction(tint: Color = MaterialTheme.colorScheme.onSurface) {
+internal fun WatchPartyLobbyAction(
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier,
+) {
     val open = LocalOpenWatchPartyLobby.current ?: return
-    IconButton(onClick = open) {
+    IconButton(onClick = open, modifier = modifier) {
         Icon(Icons.Default.Group, contentDescription = "Watch together", tint = tint)
     }
 }

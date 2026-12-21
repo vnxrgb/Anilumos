@@ -69,7 +69,7 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | **Appearance and accessibility** | Optical Glass material choices, custom background readability and artwork-aware status bar contrast. |
 | **Adaptive layouts** | Improved phone/tablet landscape navigation, discovery, Afterglow layouts and transparent system bars. |
 | **Metadata performance** | Reuses fresh cached anime metadata and batches compatible AniList requests to reduce redundant calls. |
-| **Guided tour** | A streamlined 10-step What's New walkthrough covering anime discovery, playback, the journal, manga and Smart Downloads. |
+| **Guided tour** | A streamlined 11-step What's New walkthrough covering anime discovery, Watch Together, playback, the journal, manga and Smart Downloads. |
 | **Playback & subtitles** | Improved automatic provider selection, server recovery and subtitle handling, including offline subtitle downloads. |
 | **In-app updates** | Uses independent mobile and TV release selection and verifies downloaded APKs before installation. |
 

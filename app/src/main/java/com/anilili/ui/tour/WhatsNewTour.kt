@@ -85,7 +85,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The things on screen a tour step can point at. Each is tagged where it is drawn ([tourTarget]). */
-enum class TourTarget { FOR_YOU, BECAUSE, ROW_HANDLE, DICE, ARRANGE_SETTINGS, NAV_HOME, NAV_LIST, NAV_BROWSE, NAV_DOWNLOADS, NAV_PROFILE, JOURNAL_FLOATING, JOURNAL_LIBRARY, FRANCHISE_CARD, FRANCHISE_GUIDE, CONTENT_SWITCH, MANGA_DISCOVER }
+enum class TourTarget { FOR_YOU, BECAUSE, ROW_HANDLE, DICE, ARRANGE_SETTINGS, NAV_HOME, NAV_LIST, NAV_BROWSE, NAV_DOWNLOADS, NAV_PROFILE, JOURNAL_FLOATING, JOURNAL_LIBRARY, FRANCHISE_CARD, FRANCHISE_GUIDE, CONTENT_SWITCH, MANGA_DISCOVER, WATCH_TOGETHER }
 
 /**
  * One step: what it points at (null for a card on its own), what it says, and what it adds when
@@ -141,6 +141,7 @@ internal fun tourSteps(isTv: Boolean): List<TourStep> = listOf(
 
 internal fun mobileReleaseSteps() = listOf(
     TourStep(TourTarget.DICE, "Discover by mood", "Choose a mood in Discover on Home or explore anime in Browse.", destination = "home"),
+    TourStep(TourTarget.WATCH_TOGETHER, "Watch Together", "Tap the people icon on Home to join a friend’s room via an invitation link or code. To host, open an anime episode and choose Watch Together in the player controls. Enjoy synchronized playback, chat and live comments.", destination = "home"),
     TourStep(TourTarget.FRANCHISE_CARD, "Franchise Watch Order", "Open Franchise Watch Order from anime details. Explore seasons, movies and specials in timeline or curated order, and find your next unfinished title.", whenMissing = "Available when related titles are found.", destination = "franchise-card"),
     TourStep(TourTarget.NAV_LIST, "Your anime library", "Pick up unfinished episodes from Continue Watching on Home. Find collections and AniLumos Wrapped in My List.", destination = "more"),
     TourStep(TourTarget.NAV_DOWNLOADS, "Smart Downloads", "Enable Smart Downloads in Settings → Downloads. At 60% of offline playback, prepare the next 1, 2, 3 or 5 episodes. Replace watched downloads removes finished copies when the next episode is ready and the old one is no longer open.", destination = "downloads"),
@@ -162,8 +163,9 @@ internal fun mobileReleaseSteps() = listOf(
  */
 object WhatsNewTour {
     /** Change this for the next release's tour; every install then shows it once more. */
-    const val TOUR_ID = "anime-manga-smart-downloads-2026-12-v3"
+    const val TOUR_ID = "watch-together-mobile-2026-12-v5"
     const val FRANCHISE_DEMO_ID = 19603
+    val watchTogetherButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.WATCH_TOGETHER
     val journalButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.JOURNAL_FLOATING
     val franchiseCardDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_CARD
     val franchiseGuideDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_GUIDE
