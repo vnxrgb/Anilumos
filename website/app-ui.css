@@ -70,7 +70,7 @@
   background: var(--app-glass);
   border-color: var(--app-rim);
 }
-.nav-shell .nav-links .btn { min-height: 40px; }
+.nav-shell .nav-links .btn { min-height: 40px; border-radius: var(--app-pill); }
 
 /* Native glass surfaces: rounded cards and a subtle contrast-aware rim, not heavy boxes. */
 .download-card, .feature, .studio-panel, .gallery-shell, .tv-band, .community,
