@@ -3,7 +3,7 @@
 
   # AniLumos
 
-  A cinematic anime experience for Android, based on [AniLife](https://github.com/anilifecommunity/android-and-tv). Discover, watch and download anime with Glass UI and Ambient Cinema. Read manga, manhwa and manhua on mobile and tablet, or enjoy a dedicated big-screen edition on Android TV and Fire TV.
+  A cinematic anime experience for Android, based on [AniLife](https://github.com/anilifecommunity/android-and-tv). Discover, watch and download anime with Optical Glass and Ambient Cinema. Read manga, manhwa and manhua on mobile and tablet, or enjoy a dedicated big-screen edition on Android TV and Fire TV.
 
   [All releases](https://github.com/vnxrgb/Anilumos/releases) · [Report a bug](https://github.com/vnxrgb/Anilumos/issues)
 </div>
@@ -47,7 +47,7 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | **Manga, Manhwa & Manhua (mobile/tablet)** | Switch from anime to manga using the Home logo, discover titles, read chapters, manage reading progress and download eligible chapters for offline reading. |
 | **Smart Downloads** | Automatically prepare upcoming anime episodes and manga chapters, with a configurable download window, optional watched/read cleanup, Wi-Fi and storage preferences. Manually deleted items stay deleted. [Learn more](docs/features/SMART_NEXT_DOWNLOADS.md). |
 | **Afterglow** | A cinematic end-of-anime experience with personalized recommendations, franchise navigation, plus quick ratings and journal access on mobile/tablet. Play recommendations directly from their posters. |
-| **Optical Glass UI** | Translucent navigation, cards, dialogs and controls, with customizable glass material presets. |
+| **Optical Glass** | Translucent navigation, cards, dialogs and controls, with customizable glass material presets. |
 | **Ambient Cinema** | Immersive video-reactive lighting with a performance mode, using adapted Morphe code, including offline anime playback. |
 | **Ambient Home & details** | Immersive artwork-driven background lighting across Home, Browse and anime details. |
 | **Mood Discovery** | Choose a mood and swipe through matching anime suggestions. |
@@ -66,7 +66,7 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | **Episode classifications** | Expands basic filler flags to canon, mixed, anime canon and recap labels, plus optional filler filtering and skipping. |
 | **Player controls & Up Next** | Rounded glass playback controls, refined seekbar layout, and a compact animated next-episode countdown. |
 | **Navigation and screens** | Floating glass navigation, redesigned Home, details, search, settings and dialogs. |
-| **Appearance and accessibility** | Glass material choices, custom background readability and artwork-aware status bar contrast. |
+| **Appearance and accessibility** | Optical Glass material choices, custom background readability and artwork-aware status bar contrast. |
 | **Adaptive layouts** | Improved phone/tablet landscape navigation, discovery, Afterglow layouts and transparent system bars. |
 | **Metadata performance** | Reuses fresh cached anime metadata and batches compatible AniList requests to reduce redundant calls. |
 | **Guided tour** | A streamlined 10-step What's New walkthrough covering anime discovery, playback, the journal, manga and Smart Downloads. |
@@ -101,7 +101,7 @@ Mobile and tablet screenshots — from cinematic anime playback to manga discove
 ### Anime
 
 <p align="center">
-  <a href="docs/store/screenshots/01-home.jpg"><img src="docs/store/screenshots/01-home.jpg" width="23%" alt="Home and Glass UI"></a>
+  <a href="docs/store/screenshots/01-home.jpg"><img src="docs/store/screenshots/01-home.jpg" width="23%" alt="Home and Optical Glass"></a>
   <a href="docs/store/screenshots/02-anime-details.jpg"><img src="docs/store/screenshots/02-anime-details.jpg" width="23%" alt="Anime details"></a>
   <a href="docs/store/screenshots/franchise-watch-order-entry.jpg"><img src="docs/store/screenshots/franchise-watch-order-entry.jpg" width="23%" alt="Franchise guide entry"></a>
   <a href="docs/store/screenshots/franchise-watch-order-screen.jpg"><img src="docs/store/screenshots/franchise-watch-order-screen.jpg" width="23%" alt="Franchise watch order"></a>

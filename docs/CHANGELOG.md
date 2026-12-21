@@ -44,7 +44,7 @@ TV remains on its independent v1.0.2 stable release. Watch Together is mobile/ta
 
 - Anime, Manga, Manhwa and Manhua — all in one app now.
 - Added offline reading and chapter downloads.
-- Improved ambient lighting and glass UI across the app.
+- Improved ambient lighting and Optical Glass across the app.
 - Bug fixes and performance improvements.
 
 ## [v2.1.1](https://github.com/vnxrgb/Anilumos/releases/tag/v2.1.1) — 2026-11-26
@@ -78,7 +78,7 @@ TV remains on its independent v1.0.2 stable release. Watch Together is mobile/ta
 
 ## [v2.0.0](https://github.com/vnxrgb/Anilumos/releases/tag/v2.0.0) — 2026-11-25
 
-- Redesigned Glass UI and new theme presets.
+- Redesigned Optical Glass and new theme presets.
 - Added mood-based anime discovery.
 - Added AniLumos Wrapped with image sharing.
 - Added Netflix-style Skip Intro and Outro.
@@ -110,7 +110,7 @@ TV remains on its independent v1.0.2 stable release. Watch Together is mobile/ta
 
 - New package com.anilumos.app, separate from AniLife
 - Theme-aware A-and-candle logo on an always-black splash screen
-- Liquid Glass mobile UI, cinematic player and video-reactive side ambient lighting
+- Optical Glass for mobile, cinematic player and video-reactive side ambient lighting
 - Personalized About page, clickable AniLife repository credit, retained AniLife and Morphe attribution
 - Existing sources, library, profiles, downloads and player retained
 - Signed universal Android mobile APK

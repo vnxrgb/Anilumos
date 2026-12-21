@@ -20,7 +20,7 @@ Technical reference for the Android application: architecture, anime playback, m
 | Guide | Description |
 | --- | --- |
 | [Feature implementations](features/FEATURE_IMPLEMENTATIONS.md) | Journal, Afterglow, Wrapped, discovery and franchise guides |
-| [Interface and playback](features/UI_AND_PLAYBACK.md) | Glass UI, ambient rendering, player controls and adaptive layouts |
+| [Interface and playback](features/UI_AND_PLAYBACK.md) | Optical Glass, ambient rendering, player controls and adaptive layouts |
 | [Smart Downloads](features/SMART_NEXT_DOWNLOADS.md) | Automatic anime and manga downloads, cleanup and user controls |
 | [Manga and reader](features/MANGA_V2_ENGINE.md) | Reading catalogue, provider selection, chapter navigation and offline storage |
 | [Data and integrations](development/DATA_AND_RELEASES.md) | Metadata, caching, account integrations and release identity |

@@ -6,13 +6,15 @@ We built the visual layer on AniLife's Compose and Media3 foundations. The secti
 
 ## Contents
 
-- [Optical Glass UI](#optical-glass-ui)
+- [Optical Glass](#optical-glass)
 - [Artwork ambient effects](#artwork-ambient-effects)
 - [Ambient Cinema](#ambient-cinema)
 - [Player controls, skip timing and Up Next](#player-controls-skip-timing-and-up-next)
 - [Responsive layout and accessibility](#responsive-layout-and-accessibility)
 
-## Optical Glass UI
+<a name="optical-glass-ui"></a>
+
+## Optical Glass
 
 We separated translucent neutral surfaces from live optical effects to avoid unnecessary backdrop sampling. GlassSurface.glassCard provides rounded translucent Material surfaces with a fine rim; OpticalGlass samples a supplied LayerBackdrop only for floating chrome, avoiding a scrolling surface sampling itself. Its implementation uses Kyant Backdrop blur, optional lens refraction and highlight. On Android below API 31, disabled effects or absent backdrop, it falls back to a clipped solid surface and border. Lens refraction is conditional on API 33 and later. Navigation backing colors and opacity protect contrast against variable artwork.
 

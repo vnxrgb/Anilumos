@@ -13,7 +13,7 @@ AniLumos is an Android anime and manga companion built on AniLife, with independ
 | [Smart Downloads](../features/SMART_NEXT_DOWNLOADS.md) | Automatic download and safe cleanup policies |
 | [Manga and reader](../features/MANGA_V2_ENGINE.md) | Reading catalogue, provider selection, reader controls and offline chapters |
 | [Original features](../features/FEATURE_IMPLEMENTATIONS.md) | Afterglow, Anime Journal, Wrapped, mood discovery, franchise guides, recommendations, personalization and Hidden Sparks |
-| [Interface and cinematic playback](../features/UI_AND_PLAYBACK.md) | Optical glass, ambient artwork and video, responsive layouts, skip controls and Up Next |
+| [Interface and cinematic playback](../features/UI_AND_PLAYBACK.md) | Optical Glass, ambient artwork and video, responsive layouts, skip controls and Up Next |
 | [Data, integrations and releases](DATA_AND_RELEASES.md) | Metadata APIs, cache, diagnostics, inherited infrastructure, update security, website, validation and release boundaries |
 | [Contribution and license map](../legal/CONTRIBUTION_MAP.md) | Original implementation boundaries, adapted work, inherited functionality and attribution |
 
