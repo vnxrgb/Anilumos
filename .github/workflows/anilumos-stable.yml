@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+  GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8
 
 jobs:
   publish:
@@ -138,16 +138,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in 1 2 3; do
-            if ./gradlew :app:testMobileDebugUnitTest :app:lintMobileDebug :app:assembleMobileRelease --max-workers=2 --no-configuration-cache --console=plain > gradle-build.log 2>&1; then
-              cat gradle-build.log
-              exit 0
-            fi
-            cat gradle-build.log
-            if ! grep -Eq 'Received status code 429|Too Many Requests|HTTP 429' gradle-build.log; then exit 1; fi
-            if [ "$attempt" -eq 3 ]; then exit 1; fi
-            sleep $((attempt * 120))
-          done
+          # Kotlin Debug and Release compilation in one build exhausted the
+          # shared compiler heap. Isolate the phases and keep one worker.
+          run_gradle() {
+            local log="$1"
+            shift
+            local attempt
+            for attempt in 1 2 3; do
+              if ./gradlew "$@" --max-workers=1 --no-daemon --no-configuration-cache --console=plain -Pkotlin.compiler.execution.strategy=in-process > "$log" 2>&1; then
+                cat "$log"
+                return 0
+              fi
+              cat "$log"
+              if ! grep -Eq 'Received status code 429|Too Many Requests|HTTP 429' "$log"; then return 1; fi
+              if [ "$attempt" -eq 3 ]; then return 1; fi
+              sleep $((attempt * 120))
+            done
+          }
+          run_gradle gradle-debug-checks.log :app:testMobileDebugUnitTest :app:lintMobileDebug
+          run_gradle gradle-release-build.log :app:assembleMobileRelease
 
       - name: Verify universal release APK and signer's identity
         shell: bash
