@@ -12,7 +12,7 @@ These are the features we added or extended in AniLumos. The original implementa
 - [Mood Discovery](#mood-discovery)
 - [Personalized recommendations](#personalized-recommendations)
 - [Franchise watch order](#franchise-watch-order)
-- [Guided tour and Hidden Sparks](#guided-tour-and-hidden-sparks)
+- [Guided Tour](#guided-tour)
 - [Smart Downloads](SMART_NEXT_DOWNLOADS.md)
 
 ## Afterglow
@@ -22,8 +22,6 @@ We added Afterglow to give a completed series its own ending screen. Media3's ep
 The dialog loads up to three recommendations via Recommendations.afterglow, with a seven-second timeout and an empty fallback on failure. The selected title seeds the recommendation engine; known titles and the seed are excluded. Actions open details or start playback of a suggested title, open the franchise guide where available, return Home, and offer rating and journal editing. Portrait and landscape layouts differ. The existing playback callbacks and recommendation infrastructure are reused.
 
 **Code:** [AfterglowCompletionDialog.kt](../../app/src/main/java/com/anilili/ui/watch/AfterglowCompletionDialog.kt) · [WatchScreen.kt](../../app/src/main/java/com/anilili/ui/watch/WatchScreen.kt) · [Recommendations.kt](../../app/src/main/java/com/anilili/data/recs/Recommendations.kt).
-
-**Regression coverage and device checks:** final episode/movie versus ongoing series, missing count, next episode present, sleep timer, PiP, disabled setting, missing recommendations. See [AfterglowCompletionTest](../../app/src/test/java/com/anilili/ui/watch/AfterglowCompletionTest.kt).
 
 ## Anime Journal and personalization
 
@@ -37,8 +35,6 @@ JournalImageShare draws a PNG on an Android Canvas using text layouts and availa
 
 **Code:** [JournalStore.kt](../../app/src/main/java/com/anilili/data/journal/JournalStore.kt) · [JournalOverlay.kt](../../app/src/main/java/com/anilili/ui/journal/JournalOverlay.kt) · [JournalImageShare.kt](../../app/src/main/java/com/anilili/ui/journal/JournalImageShare.kt) · [WatchScreen.kt](../../app/src/main/java/com/anilili/ui/watch/WatchScreen.kt) · [ProfileScreen.kt](../../app/src/main/java/com/anilili/ui/profile/ProfileScreen.kt).
 
-**Regression coverage and device checks:** note round-trip, normalized episode identity, empty draft, large input, delete/restore, missing artwork, image save/share, floating position and name privacy.
-
 ## AniLumos Wrapped
 
 We built Wrapped from the existing activity and watch-history data, with a local image exporter for sharing the yearly summary.
@@ -49,8 +45,6 @@ WrappedExport renders an image locally and shares it through FileProvider. The s
 
 **Code:** [AnimeWrappedScreen.kt](../../app/src/main/java/com/anilili/ui/profile/AnimeWrappedScreen.kt) · [WrappedExport.kt](../../app/src/main/java/com/anilili/ui/profile/WrappedExport.kt) · [JournalStore.kt](../../app/src/main/java/com/anilili/data/journal/JournalStore.kt) · [LibraryStore.kt](../../app/src/main/java/com/anilili/data/library/LibraryStore.kt).
 
-**Regression coverage and device checks:** year rollover, no history, sparse activity, streak calculation, missing artwork, shared name and exported PNG readability.
-
 ## Mood Discovery
 
 We added mood-based decks to narrow random discovery to titles that match the selected mood.
@@ -58,8 +52,6 @@ We added mood-based decks to narrow random discovery to titles that match the se
 The selected mood is mapped to a genre by the dice-source model. RandomAnimeViewModel creates a mood-specific deck using discovery requests with excluded genres and started-title filtering; personalized results provide additional candidates. MoodPolicy requires the selected genre, removes incompatible genres, excludes unreleased/cancelled titles, and checks strong non-spoiler tags (rank at least 65). For example, Slice of Life excludes Action, Horror, Thriller, Psychological and Ecchi, and rejects strong Gore, Tragedy, Bullying, Survival and Body Horror tags. Other moods have their own rules. Selection is persisted and the deck supports preload and skip behavior. Recommendations depend on catalogue metadata, which may be incomplete.
 
 **Code:** [DiceSource.kt](../../app/src/main/java/com/anilili/ui/random/DiceSource.kt) · [MoodPolicy.kt](../../app/src/main/java/com/anilili/ui/random/MoodPolicy.kt) · [RandomAnimeDeck.kt](../../app/src/main/java/com/anilili/ui/random/RandomAnimeDeck.kt) · [RandomAnimeViewModel.kt](../../app/src/main/java/com/anilili/ui/random/RandomAnimeViewModel.kt) · [RandomAnimeUi.kt](../../app/src/main/java/com/anilili/ui/random/RandomAnimeUi.kt).
-
-**Regression coverage and device checks:** [MoodPolicyTest](../../app/src/test/java/com/anilili/ui/random/MoodPolicyTest.kt), incompatible genre, contradictory tag, empty deck, network failure and repeated picks.
 
 ## Personalized recommendations
 
@@ -75,13 +67,11 @@ AniLumos adds dedicated franchise-guide presentation and curated route integrati
 
 **Credits:** [Anime Watch Order API](https://github.com/Bas1874/Anime-Watch-Order-Api), based on r/anime community guides; [Anime Metadata DB](https://github.com/michael-freling/anime-metadata-db), ODbL/DbCL. Their data is not covered by the AniLumos GPLv3 grant.
 
-## Guided tour and Hidden Sparks
+## Guided Tour
 
-We shortened the mobile walkthrough to ten steps, covering discovery, franchise order, the library, Smart Downloads, Ambient Cinema, the journal and manga. WhatsNewTour uses versioned steps, registered UI targets and a progress indicator. It records completion, waits for target positioning and provides a fallback when targets are missing. HiddenSparks is a separate local feature that receives events such as episode completion, theme changes and deliberate interactions, then publishes short messages with sequence IDs. Occurrence conditions determine when each message appears. 
+The mobile walkthrough introduces discovery, franchise watch order, the library, Smart Downloads, Ambient Cinema, the journal and manga. Versioned tour steps highlight relevant interface elements and display a standalone explanation if a target is unavailable. The tour opens once per tour version and can be replayed from About.
 
-**Code:** [WhatsNewTour.kt](../../app/src/main/java/com/anilili/ui/tour/WhatsNewTour.kt) · [HiddenSparks.kt](../../app/src/main/java/com/anilili/ui/easteregg/HiddenSparks.kt).
-
-**Regression coverage and device checks:** first-run and reopened tour, missing target, theme readability and message lifecycle.
+**Code:** [WhatsNewTour.kt](../../app/src/main/java/com/anilili/ui/tour/WhatsNewTour.kt).
 
 ---
 
