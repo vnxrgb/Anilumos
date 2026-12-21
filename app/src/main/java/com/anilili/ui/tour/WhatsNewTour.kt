@@ -140,6 +140,7 @@ internal fun tourSteps(isTv: Boolean): List<TourStep> = listOf(
 )
 
 internal fun mobileReleaseSteps() = listOf(
+    TourStep(null, "Watch Together", "Open an anime episode and select Watch Together in the player controls. Create a room, share its invitation link or code, and enjoy synchronized playback, chat and live comments with friends.", destination = "home"),
     TourStep(TourTarget.DICE, "Discover by mood", "Choose a mood in Discover on Home or explore anime in Browse.", destination = "home"),
     TourStep(TourTarget.FRANCHISE_CARD, "Franchise Watch Order", "Open Franchise Watch Order from anime details. Explore seasons, movies and specials in timeline or curated order, and find your next unfinished title.", whenMissing = "Available when related titles are found.", destination = "franchise-card"),
     TourStep(TourTarget.NAV_LIST, "Your anime library", "Pick up unfinished episodes from Continue Watching on Home. Find collections and AniLumos Wrapped in My List.", destination = "more"),
@@ -162,7 +163,7 @@ internal fun mobileReleaseSteps() = listOf(
  */
 object WhatsNewTour {
     /** Change this for the next release's tour; every install then shows it once more. */
-    const val TOUR_ID = "anime-manga-smart-downloads-2026-12-v3"
+    const val TOUR_ID = "watch-together-mobile-2026-12-v4"
     const val FRANCHISE_DEMO_ID = 19603
     val journalButtonDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.JOURNAL_FLOATING
     val franchiseCardDemo: Boolean get() = active && mobileReleaseSteps().getOrNull(step)?.target == TourTarget.FRANCHISE_CARD
