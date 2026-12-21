@@ -765,7 +765,7 @@ private fun WatchContent(
             if (index >= 0) onSelectEpisode(index)
         }
     }
-    if (!device.isTv && watchParty != null) {
+    if (watchParty != null) {
         com.anilili.ui.watch.together.WatchPartyAutoMatch(watchParty, data, onMatchPartySource, onRequestAllSources)
     }
     val partyPlaybackAllowed = watchParty?.canControlPlayback != false
@@ -1695,13 +1695,16 @@ private fun WatchContent(
             ) {
                 BackButton(onBack, Modifier.align(Alignment.TopStart))
             }
-            if (!partyDock && !device.isTv && !afterglowPip && watchParty?.isActive == true && playerKind == "native" && !loadingOverlayVisible) {
-                WatchPartyOverlay(watchParty, controlsVisible = playerControlsVisible, modifier = Modifier.matchParentSize())
+            if (!partyDock && !afterglowPip && watchParty?.isActive == true && playerKind == "native" && !loadingOverlayVisible) {
+                WatchPartyOverlay(watchParty, controlsVisible = playerControlsVisible, modifier = Modifier.matchParentSize(), tvMode = device.isTv)
             }
             } }
             }
         }
 
+        if (device.isTv && watchParty?.panelVisible == true) {
+            com.anilili.ui.watch.together.TvWatchPartyPanel(watchParty, onDismiss = watchParty::closePanel)
+        }
         if (partyDock && watchParty != null) {
             WatchPartyPanel(
                 watchParty,

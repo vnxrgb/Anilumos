@@ -48,12 +48,13 @@ internal fun WatchPartyOverlay(
     session: WatchPartySession,
     controlsVisible: Boolean,
     modifier: Modifier = Modifier,
+    tvMode: Boolean = false,
 ) {
     val room = session.ui
     val commentsEnabled = session.floatingComments
     var flying by remember(room.code) { mutableStateOf(emptyList<FlyingPartyComment>()) }
     var draft by remember(room.code) { mutableStateOf("") }
-    val composing = session.quickComposerVisible
+    val composing = !tvMode && session.quickComposerVisible
     val keyboard = LocalSoftwareKeyboardController.current
     val requestFocus = remember { FocusRequester() }
     val ready = room.relays > 0 && (room.hosting || room.hostReady)
@@ -76,7 +77,7 @@ internal fun WatchPartyOverlay(
         val density = LocalDensity.current
         val screenWidth = with(density) { maxWidth.roundToPx() }
         val lanes = if (maxHeight < 145.dp) 1 else if (maxHeight < 220.dp) 2 else 3
-        val top = if (controlsVisible) 44.dp else 10.dp
+        val top = if (tvMode) 48.dp else if (controlsVisible) 44.dp else 10.dp
         val laneSpacing = 21.dp
         LaunchedEffect(session, room.code, commentsEnabled, lanes) {
             flying = emptyList()
@@ -96,7 +97,13 @@ internal fun WatchPartyOverlay(
             }
         }
 
-        if (composing) {
+        if (tvMode) {
+            if (controlsVisible || room.requests.isNotEmpty() || !room.synced && !room.hosting) {
+                Surface(Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 24.dp), shape = CircleShape, color = Color.Black.copy(alpha = .68f), contentColor = Color.White) {
+                    Text(if (room.requests.isNotEmpty()) "Join request · Open Watch together" else "●  Watch together · ${room.memberCount} · ${if (room.synced) "Synced" else room.status}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
+            }
+        } else if (composing) {
             Surface(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp, vertical = 9.dp).widthIn(max = 410.dp).fillMaxWidth(.94f),
                 shape = RoundedCornerShape(26.dp), color = Color.Black.copy(alpha = .84f),

@@ -1,5 +1,6 @@
 package com.anilili.ui.watch
 
+import com.anilili.ui.watch.together.TvPartyMediaKeys
 import com.anilili.ui.watch.together.WatchPartySession
 import androidx.compose.material.icons.filled.Group
 
@@ -454,7 +455,7 @@ fun PlayerSurface(
     val partyGuest = watchParty?.isGuest == true
     val partyPlaybackAllowed = watchParty?.canControlPlayback != false
     CompiledSeparately {
-        if (!device.isTv && watchParty != null) {
+        if (watchParty != null) {
             DisposableEffect(watchParty, controller, animeId, partyEpisode, activeStream.url, provider, category) {
                 val detach = controller?.let { watchParty.bind(it, animeId, partyEpisode, activeStream.url, provider, category) }
                 onDispose { detach?.invoke() }
@@ -1106,12 +1107,12 @@ fun PlayerSurface(
     // burst coalescing below covers both: a digit pressed in the middle of a run of Left presses is
     // still one seek, not two racing each other.
     val queueTvSeekTo: (Long, String) -> Unit = { targetMs, reason ->
-        pendingTvSeekTargetMs = targetMs
-        positionMs = targetMs
-        tvSeekRequest++
-        DiagnosticsLog.event(
-            "PlayerSurface TV seek queued $reason targetMs=$targetMs request=$tvSeekRequest",
-        )
+        if (partyPlaybackAllowed) {
+            pendingTvSeekTargetMs = targetMs
+            positionMs = targetMs
+            tvSeekRequest++
+            DiagnosticsLog.event("PlayerSurface TV seek queued $reason targetMs=$targetMs request=$tvSeekRequest")
+        }
     }
     val queueTvSeek: (Long) -> Unit = { offsetMs ->
         controller?.let { activeController ->
@@ -1130,7 +1131,7 @@ fun PlayerSurface(
         }
     }
     CompiledSeparately {
-    LaunchedEffect(controller, activeStream.url, tvSeekRequest) {
+    LaunchedEffect(controller, activeStream.url, tvSeekRequest, partyPlaybackAllowed) {
         val activeController = controller ?: return@LaunchedEffect
         val targetMs = pendingTvSeekTargetMs ?: return@LaunchedEffect
         // A remote can generate presses much faster than a TV decoder can cancel and restart its
@@ -1141,7 +1142,7 @@ fun PlayerSurface(
         lastUserSeekRealtimeMs = SystemClock.elapsedRealtime()
         seekErrorRecoveryDone = false
         pendingTvSeekTargetMs = null
-        activeController.seekTo(targetMs)
+        if (partyPlaybackAllowed) seekPartyPlayback(activeController, watchParty, targetMs)
         DiagnosticsLog.event("PlayerSurface TV seek committed targetMs=$targetMs")
     }
     // Measure elapsed real playback independently of resume positions and seeks.
@@ -1455,6 +1456,31 @@ fun PlayerSurface(
     val currentHasNext by rememberUpdatedState(hasNextEpisode)
     val currentHasPrevious by rememberUpdatedState(hasPreviousEpisode)
     val canGoPrevious = hasPreviousEpisode && onPreviousEpisode != null
+    CompiledSeparately {
+        if (device.isTv && watchParty?.isActive == true) {
+            DisposableEffect(watchParty, controller) {
+                val handle: (Int) -> Unit = { key ->
+                    if (watchParty.isActive && watchParty.canControlPlayback) {
+                        when (key) {
+                            AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> watchParty.requestPlay(true)
+                            AndroidKeyEvent.KEYCODE_MEDIA_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_STOP -> watchParty.requestPlay(false)
+                            AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_HEADSETHOOK ->
+                                controller?.let { watchParty.requestPlay(!it.playWhenReady) }
+                            AndroidKeyEvent.KEYCODE_MEDIA_NEXT -> if (currentHasNext) currentOnNextEpisode()
+                            AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (currentHasPrevious) currentOnPreviousEpisode?.invoke()
+                            AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD, AndroidKeyEvent.KEYCODE_MEDIA_REWIND ->
+                                controller?.let { player ->
+                                    val offset = if (key == AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD) TV_SEEK_STEP_MS else -TV_SEEK_STEP_MS
+                                    watchParty.requestSeek(tvSeekTargetMs(player.currentPosition, player.duration, offset))
+                                }
+                        }
+                    }
+                }
+                TvPartyMediaKeys.handler = handle
+                onDispose { if (TvPartyMediaKeys.handler === handle) TvPartyMediaKeys.handler = null }
+            }
+        }
+    }
     val playerControls = remember(controller, hasNextEpisode, canGoPrevious) {
         controller?.let { activeController ->
             EpisodeControlPlayer(
@@ -1908,6 +1934,7 @@ fun PlayerSurface(
                     }
                 }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (watchParty?.isActive == true && TvPartyMediaKeys.consume(event.nativeKeyEvent)) return@onPreviewKeyEvent true
                 val mediaSeekOffsetMs = when (event.nativeKeyEvent.keyCode) {
                     AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> -TV_SEEK_STEP_MS
                     AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> TV_SEEK_STEP_MS
@@ -2892,17 +2919,18 @@ fun PlayerSurface(
                 },
                 onPlayPause = {
                     DiagnosticsLog.event("PlayerSurface TV control playPause")
-                    controller?.let(::togglePlayerPlayback)
+                    if (partyPlaybackAllowed) controller?.let { togglePartyPlayback(it, watchParty) }
                 },
                 onForward = {
                     DiagnosticsLog.event("PlayerSurface TV control forward")
                     queueTvSeek(TV_SEEK_STEP_MS)
                 },
-                onSeek = { target ->
-                    DiagnosticsLog.event("PlayerSurface TV scrub seek targetMs=$target")
-                    controller?.seekTo(target)
+                onSeek = if (partyPlaybackAllowed) { target ->
+                    controller?.let { seekPartyPlayback(it, watchParty, target) }
                     tvControlsInteraction++
-                },
+                } else null,
+                playbackControlsEnabled = partyPlaybackAllowed,
+                onWatchTogether = watchParty?.let { it::openPanel },
                 markers = seekMarkers,
                 // A pointer dragging the bar reaches none of the key handling that normally keeps
                 // the row up, so it says so itself.

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -393,6 +394,8 @@ internal fun TvPlayerControls(
     onForward: () -> Unit,
     onNext: () -> Unit,
     onSeek: ((Long) -> Unit)? = null,
+    playbackControlsEnabled: Boolean = true,
+    onWatchTogether: (() -> Unit)? = null,
     /** The episode's intro/outro/recap windows, drawn on the timeline; empty where none are known. */
     markers: List<PlayerSeekMarker> = emptyList(),
     onEpisodes: (() -> Unit)? = null,
@@ -466,11 +469,11 @@ internal fun TvPlayerControls(
             TvControlButton("Previous episode", enabled = hasPrevious, onFocused = { focusedLabel = it }, onClick = onPrevious) {
                 Icon(Icons.Default.SkipPrevious, contentDescription = null)
             }
-            TvControlButton("Rewind 10 seconds", onFocused = { focusedLabel = it }, onClick = onRewind) {
+            TvControlButton("Rewind 10 seconds", enabled = playbackControlsEnabled, onFocused = { focusedLabel = it }, onClick = onRewind) {
                 Icon(Icons.Default.FastRewind, contentDescription = null)
             }
             TvControlButton(
-                label = if (isPlaying) "Pause" else "Play",
+                label = if (!playbackControlsEnabled) "Host controls playback" else if (isPlaying) "Pause" else "Play",
                 onClick = onPlayPause,
                 onFocused = { focusedLabel = it },
                 large = true,
@@ -484,7 +487,7 @@ internal fun TvPlayerControls(
                     modifier = Modifier.size(30.dp),
                 )
             }
-            TvControlButton("Forward 10 seconds", onFocused = { focusedLabel = it }, onClick = onForward) {
+            TvControlButton("Forward 10 seconds", enabled = playbackControlsEnabled, onFocused = { focusedLabel = it }, onClick = onForward) {
                 Icon(Icons.Default.FastForward, contentDescription = null)
             }
             TvControlButton("Next episode", enabled = hasNext, onFocused = { focusedLabel = it }, onClick = onNext) {
@@ -686,6 +689,11 @@ internal fun TvPlayerControls(
                         onClick = skip.onSkip,
                     ) {
                         Icon(Icons.Default.KeyboardDoubleArrowRight, contentDescription = null)
+                    }
+                }
+                onWatchTogether?.let { callback ->
+                    TvControlButton("Watch together", onFocused = { focusedLabel = it }, onClick = callback) {
+                        Icon(Icons.Default.Group, contentDescription = null)
                     }
                 }
                 onEpisodes?.let { callback ->

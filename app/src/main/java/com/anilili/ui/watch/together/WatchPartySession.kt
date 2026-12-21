@@ -109,7 +109,7 @@ internal fun canonicalPartyEpisode(value: String): String = value.trim().toDoubl
     ?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() } ?: ""
 
 /**
- * One room per mobile app session, with a native anime player attached when available. All player and UI access is on the main dispatcher.
+ * One room per app session, with a native anime player attached when available. All player and UI access is on the main dispatcher.
  * The relay transport only receives small encrypted frames; it never sees media URLs or video.
  */
 class WatchPartySession(
@@ -831,6 +831,61 @@ class WatchPartySession(
         ui = ui.copy(synced = synced && !differentCut, status = if (differentCut) "Different cut · timing may differ" else if (synced) "Synced" else "Syncing…")
     }
 
+    internal var companionServer by mutableStateOf<TvCompanionServer?>(null)
+        private set
+    internal suspend fun startCompanion(): Boolean {
+        if (!isActive) return false
+        stopCompanion()
+        val code = ui.code
+        var opened: TvCompanionServer? = null
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { opened = TvCompanionServer.open() }
+        } catch (failure: Exception) { opened?.close(); throw failure }
+        val server = opened ?: return false
+        if (ui.code != code) { server.close(); return false }
+        companionServer = server
+        server.start(scope, ::companionCommand) {
+            if (companionServer === server) companionServer = null
+        }
+        return true
+    }
+    internal fun stopCompanion() {
+        companionServer?.close()
+        companionServer = null
+    }
+
+    private fun companionCommand(command: TvCompanionCommand): TvCompanionState {
+        if (!isActive) return TvCompanionState(status = "Room ended", accepted = false)
+        val player = binding?.player
+        val allowed = canControlPlayback && player != null
+        val accepted = when (command.action) {
+            "status", "disconnect" -> true
+            "play" -> allowed && requestPlay(true)
+            "pause" -> allowed && requestPlay(false)
+            "rewind", "forward" -> allowed && player != null && requestSeek(
+                (player.currentPosition + if (command.action == "forward") 10_000 else -10_000)
+                    .coerceIn(0L, player.duration.takeIf { it > 0L } ?: 86_400_000L))
+            "chat" -> chat(command.value)
+            "floating" -> { setFloatingComments(command.value == "true"); true }
+            "resync" -> { resync(); true }
+            "approve" -> ui.hosting && ui.requests.any { it.id == command.value }.also { if (it) approveJoin(command.value) }
+            "deny" -> ui.hosting && ui.requests.any { it.id == command.value }.also { if (it) denyJoin(command.value) }
+            "host", "everyone" -> ui.hosting.also { if (it) setControlMode(command.action) }
+            "delegate" -> ui.hosting && controlMembers.any { it.first == command.value }.also { if (it) setControlMode("selected", command.value) }
+            else -> false
+        }
+        return TvCompanionState(
+            active = isActive, code = ui.code, status = ui.status, control = controlLabel,
+            canControl = allowed, hosting = ui.hosting, playing = player?.playWhenReady == true,
+            position = player?.currentPosition?.coerceAtLeast(0L) ?: 0L, floating = floatingComments,
+            members = ui.participants.take(8),
+            chat = ui.chat.takeLast(12).map { "${it.name.take(24)}: ${it.message.take(240)}" },
+            requests = ui.requests.take(8).map { TvCompanionPerson(it.id, it.name.take(24)) },
+            delegates = controlMembers.take(8).map { TvCompanionPerson(it.first, it.second.take(24)) },
+            accepted = accepted,
+        )
+    }
+
     internal fun requestPlay(playing: Boolean): Boolean = requestControl(if (playing) "play" else "pause")
     internal fun requestSeek(position: Long, action: String = "seek"): Boolean = requestControl(action, position = position)
     internal fun requestSpeed(speed: Float): Boolean {
@@ -952,6 +1007,7 @@ class WatchPartySession(
     }
 
     fun leave() {
+        stopCompanion()
         if (ui.active) send(PartyFrame("bye", anime, 0, 0))
         jobs.forEach { it.cancel() }
         jobs.clear()

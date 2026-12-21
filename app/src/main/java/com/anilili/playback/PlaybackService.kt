@@ -398,6 +398,7 @@ class PlaybackService : MediaSessionService() {
                         )
                         return true
                     }
+                    if (key != null && com.anilili.ui.watch.together.TvPartyMediaKeys.consume(key)) return true
                     // Media3 1.8.1 caches whether its notification controller is connected, then
                     // force-unwraps a second nullable lookup. Controller removal/session teardown
                     // between those reads throws from inside applyMediaButtonKeyEvent. Handle the
