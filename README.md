@@ -85,7 +85,6 @@ AniLumos is built on [AniLife](https://github.com/anilifecommunity/android-and-t
 | [FillerLists](https://fillerlists.com/data) | Episode classifications. |
 | [AniFillerPedia](https://anifillerpedia.wiki/) | Additional episode classifications. |
 | [Morphe](https://morphe.software) | Adapted ambient-lighting code. |
-| [InterTune](https://github.com/ItzSkyeYT/InterTune) | Adapted Nostr room transport and encryption foundation; original GPL-3.0 notices retained. |
 
 AniSkip and the original recommendation and franchise-list foundations already existed in AniLife. Availability of curated routes, timestamps and classifications varies by anime and service.
 
@@ -190,7 +189,9 @@ You'll need JDK 17, Android SDK 36 and the Gradle wrapper included in this repos
 
 **Anilumos is a fork, not an app built from scratch.** Most of the underlying functionality comes from [AniLife](https://github.com/anilifecommunity/android-and-tv), and credit for that belongs to the [AniLife contributors](https://github.com/anilifecommunity/android-and-tv/graphs/contributors).
 
-Ambient lighting uses adapted code from [Morphe](https://github.com/MorpheApp/morphe-patches). You can read the [implementation notes](docs/features/MORPHE_AMBIENT_PORT.md).
+Ambient lighting uses adapted code from [Morphe](https://github.com/MorpheApp/morphe-patches). See the [implementation notes](docs/features/MORPHE_AMBIENT_PORT.md).
+
+Watch Together includes adapted room transport code from [InterTune](https://github.com/ItzSkyeYT/InterTune). The original GPL-3.0 notices are retained; see [NOTICE](NOTICE).
 
 Other libraries used in the app include [AndroidX / Jetpack Compose / Media3](https://github.com/androidx/androidx), [Haze](https://github.com/chrisbanes/haze), [Coil](https://github.com/coil-kt/coil), [OkHttp](https://github.com/square/okhttp), [Okio](https://github.com/square/okio), [MaterialKolor](https://github.com/jordond/MaterialKolor), and [Nayuki's QR Code generator](https://github.com/nayuki/QR-Code-generator).
 
