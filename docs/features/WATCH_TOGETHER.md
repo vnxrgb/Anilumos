@@ -1,21 +1,43 @@
 # Watch Together
 
-Private, text-only watch parties using the native anime player. TV, embedded/external playback, offline downloads, and cross-season route handoff are not supported. No paid backend or account is required. Guests can join from Home, Browse, My List, anime details or the player, or use a shared HTTPS invitation that opens AniLumos through Android App Links. A verified welcome identifies the host's anime and episode, and the guest's own native source is resolved. Both users should use v2.6.0 or a compatible version for new eight-character rooms; older twelve-character codes and anilife://party/ invitations remain readable. No media files, source URLs, subtitles, accounts, or watch history are sent to the relay.
+Watch anime with friends in a synchronized room on AniLumos for Android phones and tablets. Watch Together combines shared playback, in-room text chat and live comments with the native anime player.
 
-## Transport and attribution
-- The Nostr event/relay pool and room-code encryption were adapted from [InterTune](https://github.com/ItzSkyeYT/InterTune/tree/066984189f81bdadbd9178b577c689cf991a8dd1/app/src/main/java/com/dd3boh/outertune/together) with permission indicated by the AniLumos maintainer. Original GPL-3.0 notices remain in those source files. BitChord and Syncplay were studied for architecture; their code is not included.
-- AniLumos uses its existing ACINQ secp256k1 dependency for BIP-340 event signatures; new room payloads use AES-GCM with an independent random 256-bit room key. Eight-character codes identify short-lived rooms and encrypt only discovery/approval frames. Hosts approve manual code joins; an ephemeral P-256 ECDH exchange and context-bound HKDF-SHA256 envelope deliver the room key to the approved guest. A full invite link carries the separate room key and skips approval. Share full links only with trusted friends; an invite bearer can join. Legacy rooms retain their v1 twelve-character code protocol. Separate app-specific namespaces isolate v1 and v2. This is an experimental protocol, not an independently audited end-to-end chat service.
-- Nine public Nostr relays are configured for ephemeral encrypted events, with staggered connections, adaptive retry/backoff and deduplication. Availability can change; Damus and the two other original relays remain configured. No private credentials, payment, or deployed backend. Public relay acceptance, uptime, privacy/retention policy, and rate limits are outside our control; relay operators can observe timing, IP addresses, and opaque room tags. Only share room codes with trusted friends.
-- The host is authoritative for the playback position, play/pause, speed and episode number. The host can choose host-only, host plus one selected member, or everyone in the room; only admitted members with current permission can send control requests. The host serializes and applies requests, then publishes state. The host can reclaim controls and automatically does so if a selected guest leaves. Host-signed activity entries are separate from user chat and never appear as floating comments. Hold-to-speed and external-player handoff are unavailable while a room is active. Guests independently resolve sources, preferring the host's server and audio variant. Large duration mismatches pause for bounded source matching; the guest can explicitly choose Watch anyway if no compatible cut is found.
-- Maximum eight participants is a conservative design choice, not a paid service quota. Chat is in-memory, capped at 100 lines. A room closes when its watch route is left; hiding the chat dock does not leave. The host does not migrate: playback control delegation is not ownership transfer. The chat dock stays beside video in landscape and below it in portrait. With the dock closed, live comments glide across the top of the video, with a quick composer and a local persistent toggle; only up to three concurrent messages animate; text moves using real elapsed time independently of the device animation scale and stays in chat history. Join, leave, disconnect, reconnect and playback activity are chat-only. Profiles can use the cached anime-character avatars.
+## Getting started
 
-## Two-device testing
-1. Install the same compatible mobile build on two devices, open a playable anime in the host's native player. Leave the guest on Home or another anime.
-2. On host, open player controls > Watch together (group icon), create private room and copy/share the code. Join from the guest using Home's group icon; approve the guest on the host. Verify automatic title and episode navigation. Repeat from Browse and with a shared HTTPS invitation, which should not require manual approval. Test a declined request and an invalid code.
-3. Confirm both report connected relay(s), then verify play, pause, seek, speed, and in-series episode changes; guest should follow the host.
-4. Send chat in both directions; confirm each message appears once. Hide/reopen the dock without ending the room. Verify floating comments only show new messages, the quick composer works, subtitles remain readable, and a disabled toggle persists after reopening the app. In the host's room menu, grant a guest control, test pause/resume, seek, speed, skip intro/outro and in-series episode selection. Ensure each activity appears once in chat but never floats. Switch to everyone, revoke while a guest has a seek/settings panel open, then test the selected guest leaving and automatic reclaim. Verify the entire video remains visible in landscape and portrait.
-5. Switch guest Wi-Fi/mobile data, wait for reconnect, use Resync now. Test buffering and a different source.
-6. Try joining while already on a different anime, wrong room code, leave, host end, rotation, light/dark/AMOLED, and regular playback without room.
-7. Verify TV and offline player have no watch party button. Check cold start and battery use.
+1. Open an anime episode and select **Watch Together** in the player controls.
+2. Create a room and share its invitation link or room code.
+3. Friends can open the invitation directly in AniLumos or enter the room code from the app. Manual room-code requests require approval from the host.
+4. Once connected, everyone follows the host's playback. Use the room controls to chat, resynchronize playback or manage participants.
 
-The protocol and player integration require live-device verification. Public relay connectivity is best effort; no claim of unlimited usage or guaranteed delivery. Automated checks do not replace live-device testing. Voice chat and Android TV rooms are not included in v2.6.0.
+No separate Watch Together account or subscription is required. All participants need a compatible build of AniLumos and access to a compatible online source.
+
+## Features
+
+| Feature | Description |
+| --- | --- |
+| Synchronized playback | Play, pause, seek, adjust playback speed and change episodes together. |
+| Private rooms | Invite up to eight participants, including the host, using a room code or shareable link. |
+| Playback permissions | The host can retain control, delegate it to a selected participant or allow everyone to control playback. |
+| Text chat and live comments | Send messages in the room or display new messages over the player. Live comments can be disabled independently. |
+| Room profiles | Choose a display name and an anime character avatar. |
+| Adaptive layout | Chat adapts to portrait and landscape playback on phones and tablets. Collapsing the chat panel keeps the room connected. |
+
+## Playback and connectivity
+
+The host maintains the authoritative playback state. Each participant resolves their own video source; streams and subtitles are not transferred between devices. AniLumos prefers a matching server and audio variant and attempts to match the episode cut when durations differ.
+
+The feature uses public Nostr relays with encrypted room events, connection recovery and message deduplication. Relay availability may vary.
+
+## Privacy and invitations
+
+Room communications use encrypted payloads. Eight-character room codes protect discovery and approval frames; current rooms use separate random room keys for admitted participants. Full invitation links contain access material, so share them only with trusted friends. Public relay operators can observe connection metadata such as IP addresses, timing and opaque room identifiers.
+
+Chat history is held in memory during the room. AniLumos does not send video files, source URLs, subtitles, account tokens or watch history to the relays. See the [Privacy Policy](../PRIVACY.md) for more information.
+
+## Availability
+
+Watch Together is available on compatible AniLumos mobile and tablet builds beginning with v2.6.0. Android TV, Fire TV, voice chat, offline playback and external or embedded players are not supported. Playback control delegation does not transfer room ownership.
+
+For implementation credits and applicable licenses, see [NOTICE](../../NOTICE).
+
+[Back to documentation](../README.md)
