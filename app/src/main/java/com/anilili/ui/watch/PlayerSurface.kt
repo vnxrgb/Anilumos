@@ -454,7 +454,7 @@ fun PlayerSurface(
     val partyGuest = watchParty?.isGuest == true
     val partyPlaybackAllowed = watchParty?.canControlPlayback != false
     CompiledSeparately {
-        if (!device.isTv && watchParty != null) {
+        if (watchParty != null) {
             DisposableEffect(watchParty, controller, animeId, partyEpisode, activeStream.url, provider, category) {
                 val detach = controller?.let { watchParty.bind(it, animeId, partyEpisode, activeStream.url, provider, category) }
                 onDispose { detach?.invoke() }
@@ -1106,12 +1106,12 @@ fun PlayerSurface(
     // burst coalescing below covers both: a digit pressed in the middle of a run of Left presses is
     // still one seek, not two racing each other.
     val queueTvSeekTo: (Long, String) -> Unit = { targetMs, reason ->
-        pendingTvSeekTargetMs = targetMs
-        positionMs = targetMs
-        tvSeekRequest++
-        DiagnosticsLog.event(
-            "PlayerSurface TV seek queued $reason targetMs=$targetMs request=$tvSeekRequest",
-        )
+        if (partyPlaybackAllowed) {
+            pendingTvSeekTargetMs = targetMs
+            positionMs = targetMs
+            tvSeekRequest++
+            DiagnosticsLog.event("PlayerSurface TV seek queued $reason targetMs=$targetMs request=$tvSeekRequest")
+        }
     }
     val queueTvSeek: (Long) -> Unit = { offsetMs ->
         controller?.let { activeController ->
@@ -1130,7 +1130,7 @@ fun PlayerSurface(
         }
     }
     CompiledSeparately {
-    LaunchedEffect(controller, activeStream.url, tvSeekRequest) {
+    LaunchedEffect(controller, activeStream.url, tvSeekRequest, partyPlaybackAllowed) {
         val activeController = controller ?: return@LaunchedEffect
         val targetMs = pendingTvSeekTargetMs ?: return@LaunchedEffect
         // A remote can generate presses much faster than a TV decoder can cancel and restart its
@@ -1141,7 +1141,7 @@ fun PlayerSurface(
         lastUserSeekRealtimeMs = SystemClock.elapsedRealtime()
         seekErrorRecoveryDone = false
         pendingTvSeekTargetMs = null
-        activeController.seekTo(targetMs)
+        if (partyPlaybackAllowed) seekPartyPlayback(activeController, watchParty, targetMs)
         DiagnosticsLog.event("PlayerSurface TV seek committed targetMs=$targetMs")
     }
     // Measure elapsed real playback independently of resume positions and seeks.
@@ -2892,17 +2892,18 @@ fun PlayerSurface(
                 },
                 onPlayPause = {
                     DiagnosticsLog.event("PlayerSurface TV control playPause")
-                    controller?.let(::togglePlayerPlayback)
+                    if (partyPlaybackAllowed) controller?.let { togglePartyPlayback(it, watchParty) }
                 },
                 onForward = {
                     DiagnosticsLog.event("PlayerSurface TV control forward")
                     queueTvSeek(TV_SEEK_STEP_MS)
                 },
-                onSeek = { target ->
-                    DiagnosticsLog.event("PlayerSurface TV scrub seek targetMs=$target")
-                    controller?.seekTo(target)
+                onSeek = if (partyPlaybackAllowed) { target ->
+                    controller?.let { seekPartyPlayback(it, watchParty, target) }
                     tvControlsInteraction++
-                },
+                } else null,
+                playbackControlsEnabled = partyPlaybackAllowed,
+                onWatchTogether = watchParty?.let { it::openPanel },
                 markers = seekMarkers,
                 // A pointer dragging the bar reaches none of the key handling that normally keeps
                 // the row up, so it says so itself.

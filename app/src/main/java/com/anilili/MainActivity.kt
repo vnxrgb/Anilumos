@@ -87,6 +87,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DateRange
@@ -891,8 +892,8 @@ private fun MiruroRoot(
     val mangaMode = mangaSelected && !deviceProfile.isTv && !inPictureInPicture
     val partyScope = rememberCoroutineScope()
     val partyContext = LocalContext.current.applicationContext
-    val watchParty = remember(deviceProfile.isTv, partyContext) {
-        if (deviceProfile.isTv) null else {
+    val watchParty: WatchPartySession? = remember(deviceProfile.isTv, partyContext) {
+        run {
             val prefs = partyContext.getSharedPreferences("watch_together", android.content.Context.MODE_PRIVATE)
             WatchPartySession(
                 anime = 0,
@@ -1534,13 +1535,15 @@ private fun MiruroRoot(
                 }
             }
             if (partyLobbyVisible && watchParty != null && !inPictureInPicture && journalProfileOverlay == null) {
-                WatchPartyLobbySheet(watchParty, partyInvite) {
+                val dismissParty: () -> Unit = {
                     partyLobbyVisible = false
                     val differentInvite = PartyInvitation.parse(partyInvite)?.code?.pretty
                         ?.let { it != watchParty.ui.code } == true
                     partyInvite = ""
                     if (!differentInvite && watchParty.isGuest && !watchParty.ui.hostReady) watchParty.leave()
                 }
+                if (deviceProfile.isTv) com.anilili.ui.watch.together.TvWatchPartyPanel(watchParty, partyInvite, dismissParty)
+                else WatchPartyLobbySheet(watchParty, partyInvite, dismissParty)
             }
             com.anilili.ui.profiles.ProfilesHost()
         }
@@ -1705,7 +1708,7 @@ private fun AppTvTopNavigation(
         val wide = maxWidth >= 1050.dp
         val compact = maxWidth < 900.dp || LocalDensity.current.fontScale > 1.10f
         val showCurrentLabel = compact && maxWidth >= 480.dp
-        val slot = ((maxWidth - (if (showCurrentLabel) 112.dp else 20.dp)) / 9).coerceIn(28.dp, 46.dp)
+        val slot = ((maxWidth - (if (showCurrentLabel) 112.dp else 20.dp)) / 10).coerceIn(28.dp, 46.dp)
         Row(
             Modifier.opticalGlass(RoundedCornerShape(32.dp), enabled = glass, navigation = true, darkChrome = false)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1722,6 +1725,17 @@ private fun AppTvTopNavigation(
                     navigationFocusTarget = navigationTarget.takeIf { selected },
                     onLongClick = onRefreshCurrent?.takeIf { selected },
                     compact = compact, slot = slot)
+            }
+            val openParty = com.anilili.ui.watch.together.LocalOpenWatchPartyLobby.current
+            if (openParty != null) {
+                val partyFocus = rememberFocusFill()
+                IconButton(onClick = openParty,
+                    colors = partyFocus.iconButtonColors(IconButtonDefaults.iconButtonColors()),
+                    modifier = Modifier.size(slot).tvFocusHandoff(Key.DirectionDown, contentFocusTarget)
+                        .focusFill(partyFocus, CircleShape, focusedScale = 1.02f)) {
+                    Icon(androidx.compose.material.icons.Icons.Default.Group, "Watch together",
+                        tint = partyFocus.content(colors.onSurface))
+                }
             }
             val randomFocus = rememberFocusFill()
             IconButton(onClick = onRandomClick,

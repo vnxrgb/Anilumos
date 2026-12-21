@@ -146,6 +146,7 @@ private fun WatchPartyEntry(
             singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
         )
         MidnightPrimaryButton(text = "Join room", onClick = { session.join(joinValue, session.preferredName) }, enabled = RoomCode.parse(joinValue) != null)
+        ScanTvPartyCode()
         if (!allowHost) Text("Enter a friend's room code, or open their invite link.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         if (session.ui.status.isNotBlank()) Text(session.ui.status, color = colors.error, style = MaterialTheme.typography.bodySmall)
     }
