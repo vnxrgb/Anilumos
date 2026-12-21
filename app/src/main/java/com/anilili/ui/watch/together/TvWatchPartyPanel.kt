@@ -1,5 +1,10 @@
 package com.anilili.ui.watch.together
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +33,39 @@ private fun TvRoomButton(label: String, modifier: Modifier = Modifier, enabled: 
     Button(onClick = click, enabled = enabled, shape = CircleShape,
         colors = focus.buttonColors(ButtonDefaults.filledTonalButtonColors()),
         modifier = modifier.fillMaxWidth().focusFill(focus, CircleShape)) { Text(label) }
+}
+
+/** A remote can walk past a field without the IME taking over the D-pad. */
+@Composable
+private fun TvRoomField(label: String, value: String, limit: Int, change: (String) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    val button = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    var restore by remember { mutableStateOf(false) }
+    if (!editing) {
+        TvRoomButton(if (value.isBlank()) label else "$label · $value", Modifier.focusRequester(button)) {
+            editing = true
+        }
+        LaunchedEffect(restore) {
+            if (restore) { withFrameNanos { }; button.requestFocus(); restore = false }
+        }
+    } else {
+        val keyboard = LocalSoftwareKeyboardController.current
+        val done: () -> Unit = { keyboard?.hide(); editing = false; restore = true }
+        androidx.activity.compose.BackHandler { done() }
+        OutlinedTextField(value, { change(it.take(limit)) }, label = { Text(label) },
+            singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(field)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown &&
+                        (event.key == Key.DirectionDown || event.key == Key.DirectionUp || event.key == Key.Enter)) {
+                        done()
+                        true
+                    } else false
+                },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { done() }))
+        LaunchedEffect(Unit) { withFrameNanos { }; field.requestFocus(); keyboard?.show() }
+    }
 }
 
 @Composable
@@ -67,12 +105,12 @@ internal fun TvWatchPartyPanel(session: WatchPartySession, initialInvite: String
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!room.active) {
-                                OutlinedTextField(name, { name = it.take(24) }, label = { Text("Display name") }, singleLine = true)
                                 if (session.canHost) TvRoomButton("Create a room") { session.create(name) }
                                 else Text("Play an episode to create a room.")
-                                OutlinedTextField(code, { code = it.take(160) }, label = { Text("Room code") }, singleLine = true)
+                                TvRoomField("Room code", code, 32) { code = it }
                                 val invite = if (code == RoomCode.parse(initialInvite)?.pretty) initialInvite else code
                                 TvRoomButton("Join room", enabled = RoomCode.parse(invite) != null) { session.join(invite, name) }
+                                TvRoomField("Display name", name, 24) { name = it }
                                 if (room.status.isNotBlank()) Text(room.status)
                             } else if (page == "pair") {
                                 if (server == null) {
@@ -90,7 +128,7 @@ internal fun TvWatchPartyPanel(session: WatchPartySession, initialInvite: String
                                     page = "room"
                                 }
                             } else if (page == "chat") {
-                                PartyMessageInput(draft, { draft = it }, { if (session.chat(draft)) draft = "" })
+                                TvRoomField("Message", draft, 500) { draft = it }
                                 TvRoomButton("Send", enabled = draft.isNotBlank()) { if (session.chat(draft)) draft = "" }
                                 room.chat.takeLast(20).asReversed().forEach { Text(if (it.activity) it.message else it.name + " · " + it.message) }
                             } else if (page == "controls") {
