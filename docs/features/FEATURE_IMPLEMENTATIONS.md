@@ -69,7 +69,7 @@ AniLumos adds dedicated franchise-guide presentation and curated route integrati
 
 ## Guided Tour
 
-The mobile walkthrough introduces Watch Together, discovery, franchise watch order, the library, Smart Downloads, Ambient Cinema, the journal and manga. Versioned tour steps highlight relevant interface elements and display a standalone explanation if a target is unavailable. The tour opens once per tour version and can be replayed from About.
+The mobile walkthrough introduces discovery, Watch Together, franchise watch order, the library, Smart Downloads, Ambient Cinema, the journal and manga. Versioned tour steps highlight relevant interface elements and display a standalone explanation if a target is unavailable. The tour opens once per tour version and can be replayed from About.
 
 **Code:** [WhatsNewTour.kt](../../app/src/main/java/com/anilili/ui/tour/WhatsNewTour.kt).
 
