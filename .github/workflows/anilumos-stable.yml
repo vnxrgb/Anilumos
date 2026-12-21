@@ -50,10 +50,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq 'val appVersionCode = 35' app/build.gradle.kts
-          grep -Fq 'val appVersionName = "2.6.0"' app/build.gradle.kts
-          if gh release view "v2.6.0" >/dev/null 2>&1; then
-            echo "::error::Release v2.6.0 already exists; refusing overwrite."
+          grep -Fq 'val appVersionCode = 41' app/build.gradle.kts
+          grep -Fq 'val appVersionName = "2.6.1"' app/build.gradle.kts
+          if gh release view "v2.6.1" >/dev/null 2>&1; then
+            echo "::error::Release v2.6.1 already exists; refusing overwrite."
             exit 1
           fi
 
@@ -172,12 +172,12 @@ jobs:
           test "${fingerprint,,}" = "${ANDROID_SIGNING_CERT_SHA256,,}"
           package_line="$("$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$apk" | head -n 1)"
           [[ "$package_line" == *"name='com.anilumos.app'"* ]]
-          [[ "$package_line" == *"versionName='2.6.0'"* ]]
-          [[ "$package_line" == *"versionCode='35'"* ]]
+          [[ "$package_line" == *"versionName='2.6.1'"* ]]
+          [[ "$package_line" == *"versionCode='41'"* ]]
           cp "$apk" dist/Anilumos.apk
           printf '%s\n' "$fingerprint" > dist/SIGNING-CERTIFICATE-SHA256.txt
           (cd dist && sha256sum Anilumos.apk SIGNING-CERTIFICATE-SHA256.txt > SHA256SUMS)
-          printf '%s\n' "Anilumos 2.6.0 release: main commit $GITHUB_SHA" > dist/BUILD-REVISION.txt
+          printf '%s\n' "Anilumos 2.6.1 release: main commit $GITHUB_SHA" > dist/BUILD-REVISION.txt
 
       - name: Verify release checksum manifest
         shell: bash
@@ -190,19 +190,18 @@ jobs:
         run: |
           set -euo pipefail
           cat > release-notes.txt <<'EOF'
-          ## What's New
-          
-          - Introducing Watch Together with synchronized playback, encrypted chat, floating comments and shareable invitations.
-          - Added shared playback controls and customizable room profiles.
-          - Enhanced Ambient Cinema with immersive lighting and a performance mode.
-          - Added independent AniList and MyAnimeList primary library selection for anime and manga.
-          - Improved automatic manga progress tracking and library synchronization.
-          - Improved tablet layouts and fullscreen transitions.
-          - Fixed manga chapter navigation.
-          - UI refinements, bug fixes and performance improvements.
-          
+          ## What's new on mobile and tablet
+
+          - The guided tour now highlights Watch Together on Home and explains how to join or host a room.
+          - Double-tap in the manga reader to zoom smoothly around the spot you tapped.
+          - Switch between Anime and Manga using a refreshed Optical Glass drop-down that adapts to tablet layouts.
+
           Based on AniLife. Uses code from Morphe and InterTune. See LICENSE and notices.
           EOF
-          gh release create "v2.6.0" dist/Anilumos.apk \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AniLumos v2.6.0" --notes-file release-notes.txt --latest
-          echo "Stable APK: https://github.com/$GITHUB_REPOSITORY/releases/download/v2.6.0/Anilumos.apk" >> "$GITHUB_STEP_SUMMARY"
+          gh release create "v2.6.1" dist/Anilumos.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AniLumos v2.6.1" --notes-file release-notes.txt --latest
+          gh release download "v2.6.1" --repo "$GITHUB_REPOSITORY" --pattern Anilumos.apk --dir verified-release
+          cmp dist/Anilumos.apk verified-release/Anilumos.apk
+          sha256sum verified-release/Anilumos.apk
+          echo "Verified published mobile APK for v2.6.1 build 41"
+          echo "Stable APK: https://github.com/$GITHUB_REPOSITORY/releases/download/v2.6.1/Anilumos.apk" >> "$GITHUB_STEP_SUMMARY"

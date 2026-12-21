@@ -1,1 +1,1 @@
-v2.6.0 — Watch Together and immersive Ambient Cinema (mobile build 35; sequential compiler retry)
+v2.6.1 — Mobile and tablet build 41
