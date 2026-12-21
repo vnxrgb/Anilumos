@@ -24,7 +24,7 @@ Technical reference for the Android application: architecture, anime playback, m
 | [Smart Downloads](features/SMART_NEXT_DOWNLOADS.md) | Automatic anime and manga downloads, cleanup and user controls |
 | [Manga and reader](features/MANGA_V2_ENGINE.md) | Reading catalogue, provider selection, chapter navigation and offline storage |
 | [Data and integrations](development/DATA_AND_RELEASES.md) | Metadata, caching, account integrations and release identity |
-| [Watch Together](features/WATCH_TOGETHER.md) | Mobile rooms, join links, synchronized playback, chat, privacy and validation |
+| [Watch Together](features/WATCH_TOGETHER.md) | Mobile rooms, invitations, playback controls, chat and privacy |
 | [Morphe ambient integration](features/MORPHE_AMBIENT_PORT.md) | Renderer provenance and implementation |
 
 ## Maintenance and operations
