@@ -1,0 +1,215 @@
+name: Watch Together TV D-pad validation
+on:
+  push:
+    branches: [validation/party-tv-remote]
+permissions:
+  contents: read
+jobs:
+  remote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TV_RESOLUTION: 1920x1080
+      TV_DENSITY: 240
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+      - name: Build TV debug
+        run: |
+          mkdir -p tv-ui-results tv-apk app/src/debug/assets
+          python3 - <<'PY'
+          import wave
+          with wave.open('app/src/debug/assets/silence.wav', 'wb') as w:
+              w.setparams((1, 2, 16000, 0, 'NONE', 'NONE'))
+              w.writeframes(bytes(16000*2*60))
+          PY
+          ./gradlew :app:assembleTvDebug -PtvEmulatorBuild=true --max-workers=2 --no-configuration-cache --console=plain
+          cp app/build/outputs/apk/tv/debug/Anilumos-debug_tv.apk tv-apk/Anilumos-TV-emulator.apk
+      - name: Prepare SDK and KVM
+        id: sdk
+        timeout-minutes: 2
+        run: |
+          echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Restore cached Android TV system image
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.sdk.outputs.root }}/system-images/android-34
+          key: tv-system-image-linux-api34-v1
+      - name: Install only necessary TV SDK components
+        timeout-minutes: 6
+        run: |
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDK" --list > tv-ui-results/sdk-images.txt
+          IMAGE=""
+          for target in android-tv google-tv; do
+            for arch in x86_64 x86; do
+              candidate="system-images;android-34;$target;$arch"
+              if grep -Fq "$candidate " tv-ui-results/sdk-images.txt; then IMAGE="$candidate"; break 2; fi
+            done
+          done
+          test -n "$IMAGE"
+          echo "$IMAGE" > tv-ui-results/system-image.txt
+          (yes || true) | "$SDK" --licenses > tv-ui-results/sdk-licenses.log 2>&1
+          "$SDK" "emulator" "platform-tools" "$IMAGE" > tv-ui-results/sdk-install.log 2>&1
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/emulator/emulator"
+      - name: Save downloaded TV system image
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.sdk.outputs.root }}/system-images/android-34
+          key: tv-system-image-linux-api34-v1
+      - name: Boot emulator and capture screenshots in the same step
+        timeout-minutes: 16
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/tv-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          IMAGE=$(cat tv-ui-results/system-image.txt)
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n anilumos-tv -k "$IMAGE" > tv-ui-results/avd-create.log 2>&1
+          CONFIG="$ANDROID_AVD_HOME/anilumos-tv.avd/config.ini"
+          test -f "$CONFIG"
+          python3 - "$CONFIG" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          props = dict(line.split("=", 1) for line in p.read_text().splitlines() if "=" in line)
+          props.update({"hw.lcd.width":"1920","hw.lcd.height":"1080","hw.lcd.density":"240","hw.ramSize":"2048","hw.keyboard":"yes","hw.dPad":"yes","hw.touchScreen":"no"})
+          p.write_text("".join(f"{k}={v}\n" for k,v in props.items()))
+          PY
+          timeout 15 adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd anilumos-tv -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > tv-ui-results/emulator.log 2>&1 &
+          EMU_PID=$!
+          # Bounded polling avoids an indefinitely blocked adb wait-for-device.
+          BOOTED=0
+          for attempt in $(seq 1 45); do
+            if ! kill -0 "$EMU_PID" 2>/dev/null; then
+              echo "Emulator exited during startup"; tail -80 tv-ui-results/emulator.log; exit 1
+            fi
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then BOOTED=1; break; fi
+            sleep 3
+          done
+          if [ "$BOOTED" != 1 ]; then echo "Emulator boot deadline exceeded"; tail -80 tv-ui-results/emulator.log; exit 1; fi
+          timeout 10 adb shell input keyevent KEYCODE_WAKEUP
+          timeout 10 adb shell wm size "$TV_RESOLUTION"
+          timeout 10 adb shell wm density "$TV_DENSITY"
+          timeout 10 adb shell pm list features > tv-ui-results/device-features.txt
+          grep -Eq 'android.software.leanback|android.hardware.type.television' tv-ui-results/device-features.txt
+          timeout 10 adb shell getprop > tv-ui-results/device-properties.txt
+          timeout 90 adb install -r tv-apk/Anilumos-TV-emulator.apk
+          timeout 10 adb logcat -c
+          adb shell am start -W -n com.anilumos.app.debug/com.anilili.ui.watch.together.PartyProbe
+          check_marker() {
+            for i in $(seq 1 35); do
+              if adb logcat -d -s PartyProbe:I | grep -q "$1"; then echo "$1"; return 0; fi
+              sleep 1
+            done
+            adb logcat -d -s AndroidRuntime:E PartyProbe:I | tail -40
+            exit 1
+          }
+          check_marker READY
+          sleep 2
+          python3 - <<'PY'
+          import subprocess,time,xml.etree.ElementTree as ET
+          def adb(*args):
+              return subprocess.check_output(['adb',*args],timeout=15).decode(errors='replace')
+          def key(code):
+              adb("shell","input","keyevent","KEYCODE_"+code)
+              time.sleep(1)
+          def ui():
+              for _ in range(4):
+                  try:
+                      adb("shell","uiautomator","dump","/sdcard/check.xml")
+                      return ET.fromstring(adb("exec-out","cat","/sdcard/check.xml"))
+                  except Exception: time.sleep(1)
+              raise RuntimeError("could not dump UI")
+          def label(n):
+              return " ".join((x.get("text","")+" "+x.get("content-desc","")).strip() for x in n.iter("node")).strip()
+          def click(labelText):
+              for i in range(7):
+                  root=ui()
+                  focused=[n for n in root.iter("node") if n.get("focused")=="true"]
+                  print("Focused",[(label(n), n.get('bounds')) for n in focused],flush=True)
+                  print("Visible",[label(n) for n in root.iter("node") if n.get("clickable")=="true"][:12],flush=True)
+                  if any(labelText in label(n) for n in focused):
+                      key("DPAD_CENTER")
+                      time.sleep(2)
+                      return True
+                  if any("inputmethod" in n.get("package","") for n in root.iter("node")): key("BACK")
+                  else: key("DPAD_DOWN")
+              print("D-pad could not reach "+labelText,flush=True)
+              return False
+          assert click("Create a room")
+          assert click("Pair phone")
+          PY
+          check_marker PASSED
+          echo 'Passed TV room creation, D-pad pairing, local companion, playback, comments and disconnect.'
+          adb shell am force-stop com.anilumos.app.debug
+          python3 - <<'PYTHON'
+          import pathlib
+          src = pathlib.Path("scripts/tv-ui-smoke.py").read_text()
+          prefix = src.split('    if not home_visible(root):')[0]
+          exec(prefix + """
+              def focused(ui):
+                  return [node for node in ui.iter("node") if node.get("focused")=="true"]
+              def details(ui):
+                  return [(node.get("bounds"), [label(k) for k in node.iter("node") if label(k)][:4]) for node in focused(ui)]
+              for i in range(28):
+                  root = wait_tree(attempts=2)
+                  if contains(root, TOUR):
+                      dismiss_tour(root)
+                      continue
+                  print("Focused", details(root), flush=True)
+                  targets = [n for n in root.iter("node") if matches(n, r"^Watch together$")]
+                  if not i:
+                      print("Nav", [(n.get("bounds"),label(n)) for n in root.iter("node") if label(n)][:15], flush=True)
+                  if any(contains(n, r"^Watch together$") for n in focused(root)):
+                      key("DPAD_CENTER")
+                      break
+                  if not targets or not focused(root):
+                      key("DPAD_UP")
+                      continue
+                  def center(node):
+                      x,y,u,v = map(int,re.findall(r"[0-9]+",node.get("bounds")))
+                      return (x+u)//2,(y+v)//2
+                  x,y = center(focused(root)[0])
+                  u,v = center(targets[0])
+                  if y>v+48: key("DPAD_UP")
+                  elif x<u-8: key("DPAD_RIGHT")
+                  elif x>u+8: key("DPAD_LEFT")
+                  else:
+                      key("DPAD_CENTER")
+                      break
+              root = wait_tree(lambda ui: contains(ui, "Join room"))
+              assert contains(root, "Join room"), "Lobby unreachable"
+              print("TV lobby reached via D-pad", focus_label(root), flush=True)
+              key("DPAD_DOWN")
+              root = wait_tree()
+              print("First input", focus_label(root), flush=True)
+              assert any(contains(n, "Room code") for n in focused(root)), "Room code unavailable"
+              key("DPAD_CENTER")
+              assert any("EditText" in n.get("class","") for n in focused(wait_tree())), "Editor unavailable"
+              key("DPAD_DOWN")
+              key("DPAD_DOWN")
+              assert any(contains(n, "Display name") for n in focused(wait_tree())), "Cannot exit editor"
+              key("BACK")
+              root = wait_tree()
+              if contains(root, "Join room"):
+                  key("BACK")
+              assert not contains(wait_tree(), "Join room") and alive() and foreground(), "Back did not restore TV app"
+              print("PASS: remote navigation, lobby focus and Back", flush=True)
+              return True
+          """)
+          assert main(), "TV onboarding did not complete"
+          PYTHON
