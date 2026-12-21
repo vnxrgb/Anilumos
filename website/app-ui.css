@@ -1,0 +1,116 @@
+/* AniLumos app UI tokens. Mirrors the native FloatingNavigationBar capsule,
+   CinematicButtons action hierarchy and GlassSurface 22dp card shape. */
+:root {
+  --app-pill: 999px;
+  --app-card: 22px;
+  --app-dialog: 28px;
+  --app-ink: var(--bg, #100e16);
+  --app-primary: var(--text, #f8f6fa);
+  --app-glass: var(--surface, var(--card, #17151e));
+  --app-rim: var(--outline, var(--line, #ffffff26));
+}
+@supports (color: color-mix(in srgb, white, black)) {
+  :root {
+    --app-primary: color-mix(in srgb, var(--text, #f8f6fa) 96%, var(--accent, #d1b9ff) 4%);
+    --app-glass: color-mix(in srgb, var(--surface, var(--card, #17151e)) 92%, transparent);
+    --app-rim: color-mix(in srgb, var(--text, #f8f6fa) 15%, transparent);
+  }
+}
+
+/* The solid main action and frosted secondary action use the same capsule silhouette. */
+.btn, #mobile-apk, #tv-apk, #apk, .skip-link, .card .copy,
+.downloader-info button, .studio-tabs button, .studio-controls button,
+.artwork-switch button, .faq-search {
+  border-radius: var(--app-pill);
+}
+#main-content .btn:not(.outline), .nav-shell .nav-links .btn,
+.card .btn.primary, #apk {
+  background: var(--app-primary);
+  color: var(--app-ink);
+  border: 1px solid var(--app-rim);
+  box-shadow: inset 0 1px 1px #ffffff24;
+}
+#main-content .btn:not(.outline):hover, .nav-shell .nav-links .btn:hover,
+.card .btn.primary:hover, #apk:hover {
+  background: var(--app-primary);
+  color: var(--app-ink);
+  filter: brightness(1.05);
+}
+#main-content .btn.outline, .card .btn:not(.primary),
+.downloader-info button {
+  background: var(--app-glass);
+  border-color: var(--app-rim);
+  color: var(--text);
+  box-shadow: inset 0 1px 1px #ffffff0c;
+}
+#main-content .btn.outline:hover, .card .btn:not(.primary):hover {
+  background: var(--panel, var(--card, #17151e));
+  border-color: var(--accent);
+  color: var(--text);
+}
+#main-content .btn, #apk { min-height: 48px; }
+#apk { display: inline-flex; align-items: center; justify-content: center; }
+
+/* Floating app navigation and circular toolbar actions. */
+.nav-shell nav, :root[data-theme] .nav-shell nav {
+  border-radius: var(--app-pill);
+  background: var(--nav);
+  border-color: var(--app-rim);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.nav-links > .theme-toggle, .nav-links .accent-toggle,
+.arrows button, .dialog-controls button, .dialog-bar button,
+.faq details summary::after, .feature .icon, .download-card .icon {
+  border-radius: 50%;
+}
+.nav-links > .theme-toggle, .nav-links .accent-toggle {
+  width: 40px; height: 40px;
+  background: var(--app-glass);
+  border-color: var(--app-rim);
+}
+.nav-shell .nav-links .btn { min-height: 40px; }
+
+/* Native glass surfaces: rounded cards and a subtle contrast-aware rim, not heavy boxes. */
+.download-card, .feature, .studio-panel, .gallery-shell, .tv-band, .community,
+.history-fold, .cinema-stage, .glass-preview, .gallery figure a, #screen-dialog {
+  border-radius: var(--app-card);
+}
+.card { border-radius: var(--app-dialog); }
+.download-card:not(.primary):not(.recommended), .feature, .studio-panel,
+.community, :root[data-theme] .feature, :root[data-theme] .studio-panel,
+:root[data-theme] .community {
+  background: var(--app-glass);
+  border-color: var(--app-rim);
+}
+.download-card.primary, .download-card.recommended {
+  border-color: var(--outline);
+}
+.download-card.recommended { border-color: var(--accent); }
+.feature .icon, .download-card .icon { border: 1px solid var(--app-rim); }
+.studio-tabs button, .studio-controls button, .artwork-switch button {
+  background: var(--app-glass);
+  border-color: var(--app-rim);
+}
+.studio-tabs button[aria-pressed=true], .studio-controls button[aria-pressed=true],
+.artwork-switch button[aria-pressed=true] {
+  background: var(--chip);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#tv-apk, #mobile-apk { border-radius: var(--app-pill); min-height: 48px; }
+@media(max-width:720px) {
+  .nav-shell nav { padding-inline: 12px; }
+  .nav-links > .theme-toggle, .nav-links .accent-toggle { width: 38px; height: 38px; }
+  .nav-shell .nav-links .btn { min-height: 38px; }
+  #main-content .hero .actions .btn { min-height: 45px; }
+}
+@media(max-width:360px) {
+  .nav-shell nav { padding-inline: 9px; }
+  .nav-links > .theme-toggle, .nav-links .accent-toggle { width: 34px; height: 34px; }
+  .nav-shell .nav-links .btn { min-height: 35px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .btn, #apk, .theme-toggle { transition: none; transform: none; }
+}
