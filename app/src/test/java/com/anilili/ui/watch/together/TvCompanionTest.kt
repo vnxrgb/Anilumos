@@ -11,6 +11,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TvCompanionTest {
+    @Test fun mediaKeysLeaveNavigationAndVolumeToTv() {
+        assertTrue(TvPartyMediaKeys.isTransport(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertTrue(TvPartyMediaKeys.isTransport(android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+        assertFalse(TvPartyMediaKeys.isTransport(android.view.KeyEvent.KEYCODE_VOLUME_UP))
+        assertFalse(TvPartyMediaKeys.isTransport(android.view.KeyEvent.KEYCODE_BACK))
+        assertFalse(TvPartyMediaKeys.isTransport(android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
     @Test fun tvQrDecodesWithIndependentReader() {
         val original = TvCompanionInvite(listOf("192.168.1.142", "10.0.0.51"), 45678, PartyCrypto.roomKey())
         val qr = QrCode.encodeText(original.encode(), QrCode.Ecc.MEDIUM)
@@ -53,6 +61,8 @@ class TvCompanionTest {
             assertEquals(listOf("Hello 🌙"), phone.send("chat", "Hello 🌙").chat)
             assertFalse(TvCompanionClient(server.invite).send().accepted)
             assertEquals(listOf("status", "chat"), received.toList())
+            assertTrue(phone.send("disconnect").active)
+            assertTrue(runCatching { phone.send() }.isFailure)
         } finally { server.close() }
     }
 }

@@ -80,7 +80,18 @@ private fun PhonePartyRemote(invite: TvCompanionInvite, dismiss: () -> Unit) {
             delay(if (connected) 1500L else 3500L)
         }
     }
-    Dialog(onDismissRequest = dismiss) {
+    var closing by remember { mutableStateOf(false) }
+    val close: () -> Unit = {
+        if (!connected) dismiss()
+        else if (!closing) {
+            closing = true
+            scope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(4000L) { request("disconnect") }
+                dismiss()
+            }
+        }
+    }
+    Dialog(onDismissRequest = close) {
         Surface(shape = RoundedCornerShape(28.dp)) {
             Column(Modifier.fillMaxWidth().imePadding().padding(18.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,7 +138,7 @@ private fun PhonePartyRemote(invite: TvCompanionInvite, dismiss: () -> Unit) {
                         }
                     } else TextButton({ send("resync") }, enabled = !busy) { Text("Resync playback") }
                 }
-                TextButton(dismiss) { Text("Close remote") }
+                TextButton(close, enabled = !closing) { Text(if (closing) "Disconnecting…" else "Close remote") }
             }
         }
     }

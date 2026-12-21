@@ -1,5 +1,6 @@
 package com.anilili.ui.watch
 
+import com.anilili.ui.watch.together.TvPartyMediaKeys
 import com.anilili.ui.watch.together.WatchPartySession
 import androidx.compose.material.icons.filled.Group
 
@@ -1455,6 +1456,31 @@ fun PlayerSurface(
     val currentHasNext by rememberUpdatedState(hasNextEpisode)
     val currentHasPrevious by rememberUpdatedState(hasPreviousEpisode)
     val canGoPrevious = hasPreviousEpisode && onPreviousEpisode != null
+    CompiledSeparately {
+        if (device.isTv && watchParty?.isActive == true) {
+            DisposableEffect(watchParty, controller) {
+                val handle: (Int) -> Unit = { key ->
+                    if (watchParty.isActive && watchParty.canControlPlayback) {
+                        when (key) {
+                            AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> watchParty.requestPlay(true)
+                            AndroidKeyEvent.KEYCODE_MEDIA_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_STOP -> watchParty.requestPlay(false)
+                            AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_HEADSETHOOK ->
+                                controller?.let { watchParty.requestPlay(!it.playWhenReady) }
+                            AndroidKeyEvent.KEYCODE_MEDIA_NEXT -> if (currentHasNext) currentOnNextEpisode()
+                            AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (currentHasPrevious) currentOnPreviousEpisode?.invoke()
+                            AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD, AndroidKeyEvent.KEYCODE_MEDIA_REWIND ->
+                                controller?.let { player ->
+                                    val offset = if (key == AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD) TV_SEEK_STEP_MS else -TV_SEEK_STEP_MS
+                                    watchParty.requestSeek(tvSeekTargetMs(player.currentPosition, player.duration, offset))
+                                }
+                        }
+                    }
+                }
+                TvPartyMediaKeys.handler = handle
+                onDispose { if (TvPartyMediaKeys.handler === handle) TvPartyMediaKeys.handler = null }
+            }
+        }
+    }
     val playerControls = remember(controller, hasNextEpisode, canGoPrevious) {
         controller?.let { activeController ->
             EpisodeControlPlayer(
@@ -1908,6 +1934,7 @@ fun PlayerSurface(
                     }
                 }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (watchParty?.isActive == true && TvPartyMediaKeys.consume(event.nativeKeyEvent)) return@onPreviewKeyEvent true
                 val mediaSeekOffsetMs = when (event.nativeKeyEvent.keyCode) {
                     AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> -TV_SEEK_STEP_MS
                     AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> TV_SEEK_STEP_MS

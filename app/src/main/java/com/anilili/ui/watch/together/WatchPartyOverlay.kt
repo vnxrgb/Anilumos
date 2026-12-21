@@ -99,8 +99,8 @@ internal fun WatchPartyOverlay(
 
         if (tvMode) {
             if (controlsVisible || room.requests.isNotEmpty() || !room.synced && !room.hosting) {
-                Surface(Modifier.align(Alignment.TopEnd).padding(18.dp), shape = CircleShape, color = Color.Black.copy(alpha = .68f), contentColor = Color.White) {
-                    Text(if (room.requests.isNotEmpty()) "Join request · Open Watch together" else "●  Watch together · ${room.memberCount} · ${if (room.hosting || room.synced) "Synced" else room.status}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                Surface(Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 24.dp), shape = CircleShape, color = Color.Black.copy(alpha = .68f), contentColor = Color.White) {
+                    Text(if (room.requests.isNotEmpty()) "Join request · Open Watch together" else "●  Watch together · ${room.memberCount} · ${if (room.synced) "Synced" else room.status}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
         } else if (composing) {

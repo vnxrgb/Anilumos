@@ -109,7 +109,7 @@ internal fun canonicalPartyEpisode(value: String): String = value.trim().toDoubl
     ?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() } ?: ""
 
 /**
- * One room per mobile app session, with a native anime player attached when available. All player and UI access is on the main dispatcher.
+ * One room per app session, with a native anime player attached when available. All player and UI access is on the main dispatcher.
  * The relay transport only receives small encrypted frames; it never sees media URLs or video.
  */
 class WatchPartySession(
@@ -859,7 +859,7 @@ class WatchPartySession(
         val player = binding?.player
         val allowed = canControlPlayback && player != null
         val accepted = when (command.action) {
-            "status" -> true
+            "status", "disconnect" -> true
             "play" -> allowed && requestPlay(true)
             "pause" -> allowed && requestPlay(false)
             "rewind", "forward" -> allowed && player != null && requestSeek(

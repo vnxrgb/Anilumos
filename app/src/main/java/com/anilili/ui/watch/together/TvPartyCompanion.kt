@@ -125,13 +125,14 @@ internal class TvCompanionServer private constructor(
                             val response = PartyCrypto.seal(invite.key, "tv-party/v1/$challenge/response",
                                 companionJson.encodeToString(TvCompanionState.serializer(), result).encodeToByteArray())
                             if (response.length <= MAX_FRAME) { output.writeUTF(response); output.flush() }
+                            if (request.action == "disconnect" && request.client == clientId) closeSockets()
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { /* Invalid/expired connection; never log bearer data. */ }
                     finally { currentSocket = null }
                 }
-            } catch (failure: java.net.SocketException) {
-                if (!closed) throw failure
+            } catch (_: java.io.IOException) {
+                // Network teardown closes this listener. The TV can start a new pairing.
             } finally {
                 closeSockets()
                 withContext(main) { ended() }
@@ -154,7 +155,7 @@ internal class TvCompanionServer private constructor(
         fun open(main: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Main.immediate): TvCompanionServer? {
             val addresses = localPairingAddresses().map { it.second }.filter(::isCompanionAddress).distinct().take(4)
             if (addresses.isEmpty()) return null
-            val socket = ServerSocket()
+            val socket = runCatching { ServerSocket() }.getOrNull() ?: return null
             return try {
                 socket.soTimeout = 1_000
                 socket.bind(InetSocketAddress(0))
