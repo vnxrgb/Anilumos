@@ -140,6 +140,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import com.anilili.ui.tour.RegisterTourScroller
 import com.anilili.ui.tour.TourTarget
+import com.anilili.ui.tour.WhatsNewTour
 import com.anilili.ui.tour.tourTarget
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -176,6 +177,7 @@ import androidx.compose.animation.animateContentSize
 import com.anilili.ui.components.LocalAppChromeBottomInset
 import com.anilili.ui.components.PullRefreshContainer
 import com.anilili.ui.components.ScrollAwareTopBar
+import com.anilili.ui.components.LocalAppChromeVisible
 import com.anilili.ui.components.SeriesLogo
 import com.anilili.ui.components.ShrinkingTitle
 import com.anilili.ui.components.TvTopNavigationHeight
@@ -337,7 +339,7 @@ fun HomeScreen(
         modifier = modifier.then(if (device.isTv) Modifier.appCanvas() else Modifier.glassAtmosphere()),
         containerColor = if (device.isTv) canvasColor() else Color.Transparent,
         topBar = {
-            ScrollAwareTopBar {
+            ScrollAwareTopBar(visible = LocalAppChromeVisible.current || WhatsNewTour.watchTogetherButtonDemo) {
                 HomeTopChrome(
                     // The wordmark is the Anime/Manga switch on handhelds, including
                     // landscape tablets whose navigation rail used to hide it.
@@ -460,7 +462,10 @@ private fun HomeTopChrome(
                 }
             },
             actions = {
-                com.anilili.ui.watch.together.WatchPartyLobbyAction(tint = foreground)
+                com.anilili.ui.watch.together.WatchPartyLobbyAction(
+                    tint = foreground,
+                    modifier = Modifier.tourTarget(TourTarget.WATCH_TOGETHER),
+                )
                 if (!device.isTv) {
                     IconButton(onClick = onMoodDiscovery, modifier = Modifier.tourTarget(TourTarget.DICE)) {
                         Icon(Icons.Default.Casino, contentDescription = "Mood discovery", tint = if (overHero) foreground else MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
@@ -669,6 +674,10 @@ private fun HomeContent(
         // to just below the top bar. Item 0 is the spotlight; the rows follow in drawn order.
         val tourTopPx = with(LocalDensity.current) { (topOverlay + 12.dp).roundToPx() }
         RegisterTourScroller { target ->
+            if (target == TourTarget.WATCH_TOGETHER) {
+                listState.scrollToItem(0)
+                return@RegisterTourScroller
+            }
             val row = when (target) {
                 TourTarget.FOR_YOU -> HomeRow.FOR_YOU
                 TourTarget.BECAUSE -> HomeRow.BECAUSE
