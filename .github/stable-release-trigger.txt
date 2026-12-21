@@ -1,1 +1,1 @@
-v2.6.1 — Mobile and tablet build 41
+v2.6.1 — Mobile and tablet build 41, verified artifact and final release notes
