@@ -50,7 +50,6 @@ jobs:
             echo "::error::No common history with upstream. Manual review is required."
             exit 1
           fi
-          mapfile -d '' paths < <(git diff --no-renames --name-only -z "$base" upstream/main --             'app/src/main/java/com/anilili/data/ProviderCatalog.kt'             'app/src/main/java/com/anilili/data/remote/*Provider.kt'             'app/src/main/java/com/anilili/data/remote/*Extractor.kt'             'app/src/main/java/com/anilili/data/remote/*Resolver.kt'             'app/src/main/java/com/anilili/data/remote/*Parsers.kt'             'app/src/main/java/com/anilili/data/remote/*Client.kt'             'app/src/main/java/com/anilili/data/remote/*TokenPool.kt'             'app/src/main/java/com/anilili/ui/*ResolverWebView.kt'             'app/src/test/java/com/anilili/data/*Provider*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Provider*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Extractor*Test.kt'             'app/src/test/java/com/anilili/data/remote/*Parser*Test.kt')
           : > /tmp/provider-proposed.txt
           : > /tmp/provider-blocked.txt
           for path in "${paths[@]}"; do
