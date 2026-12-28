@@ -12,7 +12,14 @@
   <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Mobile stable release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Mobile%20Stable"></a>
   <a href="https://github.com/vnxrgb/Anilumos/releases/tag/1.0.2"><img alt="TV beta stable v1.0.2" src="https://img.shields.io/badge/TV%20Beta%20Stable-v1.0.2-8B5CF6?style=for-the-badge"></a>
   <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&label=Downloads"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/blob/main/docs/COPYRIGHT.md"><img alt="License details: mixed licensing" src="https://img.shields.io/badge/License-Mixed-blue?style=for-the-badge"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/blob/main/LICENSE-ANILUMOS"><img alt="GPLv3" src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <a href="https://anilumos.onrender.com"><img alt="Official website" src="https://img.shields.io/badge/Website-Visit-0A7B83?style=for-the-badge&logo=googlechrome&logoColor=white"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Download APK" src="https://img.shields.io/badge/Download-APK-2EA44F?style=for-the-badge&logo=android&logoColor=white"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/releases/latest"><img alt="Release notes" src="https://img.shields.io/badge/Release-Notes-6F42C1?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/Report-a%20Bug-D73A49?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
 <p align="center">
