@@ -12,7 +12,7 @@
   <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Mobile stable release" src="https://img.shields.io/github/v/release/vnxrgb/Anilumos?style=for-the-badge&label=Mobile%20Stable"></a>
   <a href="https://github.com/vnxrgb/Anilumos/releases/tag/1.0.2"><img alt="TV beta stable v1.0.2" src="https://img.shields.io/badge/TV%20Beta%20Stable-v1.0.2-8B5CF6?style=for-the-badge"></a>
   <a href="https://github.com/vnxrgb/Anilumos/releases"><img alt="APK downloads" src="https://img.shields.io/github/downloads/vnxrgb/Anilumos/total?style=for-the-badge&label=Downloads"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/vnxrgb/Anilumos?style=for-the-badge"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/blob/main/docs/COPYRIGHT.md"><img alt="License details: mixed licensing" src="https://img.shields.io/badge/License-Mixed-blue?style=for-the-badge"></a>
 </p>
 
 <p align="center">
