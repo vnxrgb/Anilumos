@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/vnxrgb/Anilumos/actions/workflows/"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/vnxrgb/Anilumos/android.yml?branch=main&style=for-the-badge&label=Build"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/actions/workflows/"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/vnxrgb/Anilumos/ci.yml?branch=main&style=for-the-badge&label=Android%20CI"></a>
 </p>
 
 <p align="center">
