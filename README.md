@@ -16,10 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://anilumos.onrender.com"><img alt="Official website" src="https://img.shields.io/badge/Website-Visit-0A7B83?style=for-the-badge&logo=googlechrome&logoColor=white"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/releases/latest/download/Anilumos.apk"><img alt="Download APK" src="https://img.shields.io/badge/Download-APK-2EA44F?style=for-the-badge&logo=android&logoColor=white"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/releases/latest"><img alt="Release notes" src="https://img.shields.io/badge/Release-Notes-6F42C1?style=for-the-badge&logo=github&logoColor=white"></a>
-  <a href="https://github.com/vnxrgb/Anilumos/issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/Report-a%20Bug-D73A49?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://github.com/vnxrgb/Anilumos/actions/workflows/"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/vnxrgb/Anilumos/android.yml?branch=main&style=for-the-badge&label=Build"></a>
 </p>
 
 <p align="center">
